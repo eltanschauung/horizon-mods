@@ -1,5 +1,6 @@
 pub mod api;
 pub mod quick_equip;
+mod inline;
 mod menu;
 
 use std::collections::HashSet;
@@ -74,6 +75,7 @@ impl Hooks for Curios {
     fn register(&self, reg: &mut dyn Registrar, _: &RegistrationContext) {
         menu::register(reg);
         quick_equip::register(reg);
+        inline::register(reg);
         for n in 1..=Slot::ALL.len() {
             reg.menu_part(&format!("{}{n}", menu::PREFIX), SlotRules);
         }
@@ -265,18 +267,34 @@ impl Hooks for Curios {
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
-        let mask = host
-            .local_player()
+        let player = host.local_player();
+        let mask = player
             .and_then(|p| api::enabled_slots(host, p))
             .unwrap_or(0);
         CLIENT_MASK.store(mask, Relaxed);
+        inline::tick(host, player, mask);
         if OPEN_REQUESTED.swap(false, Relaxed) && mask != 0 {
             let _ = host.send_chat("/curios");
         }
     }
 
-    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
-        if let Some(bounds) = button(event.screen) {
+    fn screen_exclusion_areas(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut ScreenExclusionAreasEvent<'_>,
+    ) {
+        inline::exclusion(host, event, CLIENT_MASK.load(Relaxed));
+    }
+
+    fn screen_render_foreground(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut ScreenRenderForegroundEvent<'_>,
+    ) {
+        let mask = CLIENT_MASK.load(Relaxed);
+        if let Some(rect) = inline::panel(host, event.screen, mask) {
+            inline::draw(event.draw, rect, mask, event.screen.mouse);
+        } else if let Some(bounds) = button(host, event.screen) {
             let texture = if contains(bounds, event.screen.mouse) {
                 "button_highlighted"
             } else {
@@ -288,82 +306,90 @@ impl Hooks for Curios {
                 bounds,
                 None,
             );
-            if contains(bounds, event.screen.mouse) {
-                let _ = event
-                    .draw
-                    .gui_tooltip(&[Text::literal("Accessories")], event.screen.mouse);
-            }
-            return;
-        }
-        if !event
-            .screen
-            .menu
-            .is_some_and(|id| id.starts_with(menu::PREFIX))
-        {
-            return;
-        }
-        let Some(data) = host
-            .screen_extra_data()
-            .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
-        else {
-            return;
-        };
-        let mask = u16::from_le_bytes(data);
-        let Some(menu) = host.local_player().and_then(|p| p.container_menu(host)) else {
-            return;
-        };
-        let [x, y, _, _] = event.screen.rect;
-        for (i, slot) in menu::slots(mask).enumerate() {
-            if !matches!(menu.slot(host, i), Some(None)) {
-                continue;
-            }
-            let bounds = [x + 8.0 + 18.0 * i as f32, y + 18.0, 16.0, 16.0];
-            event.draw.sprite(
-                "curios_horizon:gui/sprites/curios/inventory",
-                [7.0, 7.0, 16.0, 16.0],
-                bounds,
-                None,
-            );
-            event.draw.sprite(
-                &format!("curios_horizon:gui/sprites/curios/{}", slot.name()),
-                [0.0, 0.0, 16.0, 16.0],
-                bounds,
-                None,
-            );
-            if contains(bounds, event.screen.mouse) {
-                let title = format!(
-                    "{}{}",
-                    slot.name()[..1].to_ascii_uppercase(),
-                    &slot.name()[1..]
+        } else {
+            submenu_empty_slots(host, event.screen, |slot, bounds| {
+                event.draw.sprite(
+                    "curios_horizon:gui/sprites/curios/inventory",
+                    [7.0, 7.0, 16.0, 16.0],
+                    bounds,
+                    None,
                 );
+                inline::draw_icon(event.draw, slot, bounds);
+            });
+        }
+    }
+
+    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
+        let mask = CLIENT_MASK.load(Relaxed);
+        let mouse = event.screen.mouse;
+        if let Some(rect) = inline::panel(host, event.screen, mask) {
+            inline::tooltip(host, event.draw, rect, mask, mouse);
+        } else if let Some(bounds) = button(host, event.screen) {
+            if contains(bounds, mouse) {
                 let _ = event
                     .draw
-                    .gui_tooltip(&[Text::literal(title)], event.screen.mouse);
+                    .gui_tooltip(&[Text::literal("Accessories")], mouse);
             }
+        } else {
+            submenu_empty_slots(host, event.screen, |slot, bounds| {
+                if contains(bounds, mouse) {
+                    let _ = event.draw.gui_tooltip(&[inline::slot_title(slot)], mouse);
+                }
+            });
         }
     }
 
     fn screen_mouse_button_pressed_pre(
         &self,
-        _: &dyn ClientHost,
+        host: &dyn ClientHost,
         event: &mut ScreenMouseButtonPressedPreEvent<'_>,
     ) -> Flow {
         if event.button == 0
-            && button(event.screen).is_some_and(|bounds| contains(bounds, event.screen.mouse))
+            && button(host, event.screen).is_some_and(|bounds| contains(bounds, event.screen.mouse))
         {
             OPEN_REQUESTED.store(true, Relaxed);
             return Flow::Cancel;
         }
-        Flow::Continue
+        inline::press(host, event, CLIENT_MASK.load(Relaxed))
+    }
+
+    fn screen_mouse_button_released_pre(
+        &self,
+        _: &dyn ClientHost,
+        event: &mut ScreenMouseButtonReleasedPreEvent<'_>,
+    ) -> Flow {
+        inline::release(event.button)
     }
 }
 
-fn button(screen: &ScreenView<'_>) -> Option<[f32; 4]> {
-    (CLIENT_MASK.load(Relaxed) != 0
-        && screen.id == "inventory"
-        && screen.menu.is_none()
-        && screen.title.is_none())
-    .then(|| [screen.rect[0] + 77.0, screen.rect[1] + 8.0, 10.0, 10.0])
+fn button(host: &dyn ClientHost, screen: &ScreenView<'_>) -> Option<[f32; 4]> {
+    (CLIENT_MASK.load(Relaxed) != 0 && inline::inventory(screen) && !inline::enabled(host))
+        .then(|| [screen.rect[0] + 77.0, screen.rect[1] + 8.0, 10.0, 10.0])
+}
+
+fn submenu_empty_slots(
+    host: &dyn ClientHost,
+    screen: &ScreenView<'_>,
+    mut visit: impl FnMut(Slot, [f32; 4]),
+) {
+    if !screen.menu.is_some_and(|id| id.starts_with(menu::PREFIX)) {
+        return;
+    }
+    let Some(data) = host
+        .screen_extra_data()
+        .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
+    else {
+        return;
+    };
+    let Some(menu) = host.local_player().and_then(|p| p.container_menu(host)) else {
+        return;
+    };
+    let [x, y, _, _] = screen.rect;
+    for (i, slot) in menu::slots(u16::from_le_bytes(data)).enumerate() {
+        if matches!(menu.slot(host, i), Some(None)) {
+            visit(slot, [x + 8.0 + 18.0 * i as f32, y + 18.0, 16.0, 16.0]);
+        }
+    }
 }
 
 fn contains([x, y, w, h]: [f32; 4], [mx, my]: [f32; 2]) -> bool {
