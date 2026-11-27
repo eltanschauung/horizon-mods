@@ -1,6 +1,6 @@
 id = "curios_horizon"
 name = "Curios Horizon"
-version = "0.1.0"
+version = "0.1.1"
 description = "Nine configurable accessory slots and a tag-based API for Horizon."
 authors = ["TheIllusiveC4 and Curios contributors (original)", "eltanschauung (Horizon port)"]
 api = "0.2"
@@ -39,4 +39,11 @@ helper = "src/mixins/quick_equip.rs"
 bindings = [
     {name="game",ty="&mut Game<'_>",value="&mut *self"},
     {name="ops",ty="&[(Option<usize>, i32, horizon_client::menu::Input)]",value="ops"},
+id = "curios-cursor-sync"
+kind = "HEAD"
+target = "horizon_client::game::transactions::Game::root_commit"
+helper = "src/mixins/cursor_sync.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "level", ty = "&Level", value = "&level" },
 ]

@@ -1,6 +1,6 @@
 # Curios Horizon
 
-Curios Horizon adds an accessory inventory to the Horizon 26.3 SDK. Open it from the Curios button in the survival inventory or run `/curios`. The dedicated server owns the slots and uses Horizon's ordinary inventory click and sync path.
+Curios Horizon adds accessory slots to the survival inventory in a column on the left. Turn off **Show Accessories Beside Inventory** in the mod settings to use the Accessories button instead. The `/curios` command opens the separate menu in either layout. Both views equip the same saved items and the dedicated server validates each transfer.
 
 ## Server settings
 
