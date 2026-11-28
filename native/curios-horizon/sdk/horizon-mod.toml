@@ -18,3 +18,25 @@ kind = "RETURN"
 target = "horizon_client::game::menu_screens::blockless_menu_screen"
 helper = "src/mixins/menu_screen.rs"
 bindings = [{ name = "value", ty = "Option<mod_api::Screen>", value = "$value" }, { name = "menu", ty = "&str", value = "_menu" }]
+
+[[native.mixin]]
+id = "curios-quick-equip"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::menu_clicks::Game::menu_ops"
+helper = "src/mixins/quick_equip.rs"
+bindings = [
+    {name="game",ty="&mut Game<'_>",value="&mut *self"},
+    {name="ops",ty="&[(Option<usize>, i32, horizon_client::menu::Input)]",value="ops"},
+]
+
+[[native.mixin]]
+id = "curios-quick-equip-remote"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game::remote_menu_ops"
+helper = "src/mixins/quick_equip.rs"
+bindings = [
+    {name="game",ty="&mut Game<'_>",value="&mut *self"},
+    {name="ops",ty="&[(Option<usize>, i32, horizon_client::menu::Input)]",value="ops"},
+]
