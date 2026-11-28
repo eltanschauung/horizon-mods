@@ -1,4 +1,5 @@
 pub mod api;
+pub mod quick_equip;
 mod menu;
 
 use std::collections::HashSet;
@@ -72,6 +73,7 @@ struct Curios;
 impl Hooks for Curios {
     fn register(&self, reg: &mut dyn Registrar, _: &RegistrationContext) {
         menu::register(reg);
+        quick_equip::register(reg);
         for n in 1..=Slot::ALL.len() {
             reg.menu_part(&format!("{}{n}", menu::PREFIX), SlotRules);
         }
