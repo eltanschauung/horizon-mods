@@ -16,6 +16,14 @@ categories = ["decoration", "library"]
 tags = ["blocks", "building", "chisel", "assets"]
 
 [[versions]]
+version = "0.5.5"
+published = "2026-11-29"
+game = "26.3"
+file = "block_variety-0.5.5.hmod"
+sha256 = "b3a4a406d8e1918e6fe9f61dd6a22be66d076e03fb6ac735fd4b91219425854b"
+changelog = "Blocks made on stone's template drop themselves, not cobblestone. The transparent scaffold breaks at once by hand, with scaffolding's sounds, and is no longer a ladder: block_variety_native 0.7.6 holds you still in it or on it, jumping goes up and sneaking goes down. Needs block_variety_native 0.7.6."
+
+[[versions]]
 version = "0.5.4"
 published = "2026-11-29"
 game = "26.3"

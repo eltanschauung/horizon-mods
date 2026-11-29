@@ -25,6 +25,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.45.6"
+published = "2026-11-29"
+game = "26.3"
+file = "alice_dolls_native-0.45.6.hmod"
+sha256 = "2de19316365f0e78ada9400d54783178359f8ef393ce3d08b49d4d7f83e55367"
+changelog = "Shift-click takes Joon's free trades in bulk, until she runs out, as it does paid ones. Needs the assets 0.17.0."
+
+[[versions]]
 version = "0.45.5"
 published = "2026-11-29"
 game = "26.3"
