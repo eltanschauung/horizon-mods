@@ -25,6 +25,46 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.45.4"
+published = "2026-11-29"
+game = "26.3"
+file = "alice_dolls_native-0.45.4.hmod"
+sha256 = "c5c1211cdcc98b89c7dea806eab7d793b390391e36f1c6e687c0640dbc6a7a25"
+changelog = "The Germany doll fells the whole trunk with no stump left and plants a sapling of the same wood where it stood, four on a 2x2 trunk when she has four. Needs the assets 0.17.0."
+
+[[versions]]
+version = "0.45.3"
+published = "2026-11-29"
+game = "26.3"
+file = "alice_dolls_native-0.45.3.hmod"
+sha256 = "2ad083e95f6bc61b06f5e47cd0c90a9cf799167e0c37f054be983959a04d11b3"
+changelog = "Joon's trades can ask for a given enchanted book: any enchanted book holding its enchantments, at that level or higher, pays, and her screens name the enchantments. Her Trades tab shows how many of her twelve trades are set. Needs the assets 0.17.0."
+
+[[versions]]
+version = "0.45.1"
+published = "2026-11-29"
+game = "26.3"
+file = "alice_dolls_native-0.45.1.hmod"
+sha256 = "3fdcd4a69c0aac69302241c8a4d6b99597a5c9963f02449d957526135476ee6c"
+changelog = "Dolls on Standby stay on the block where they were set to Standby, and are put back on it if knocked off; the block is saved with the doll. Needs the assets 0.17.0."
+
+[[versions]]
+version = "0.45.0"
+published = "2026-11-29"
+game = "26.3"
+file = "alice_dolls_native-0.45.0.hmod"
+sha256 = "985ce81757258438df8e68aea86c1f7e409abed2702f80490ff7242bc5a80d99"
+changelog = "Joon's trades each take up to four stacks and give up to four, all at once. A doll's armour-slot pieces now cut every blow, as a player's armour does. Love-level max health is kept on the doll and shown on its love meter. Needs the assets 0.17.0."
+
+[[versions]]
+version = "0.44.2"
+published = "2026-11-28"
+game = "26.3"
+file = "alice_dolls_native-0.44.2.hmod"
+sha256 = "bf1be6ef876f881bad4190a6edc1a38aff6254ab03e392dab590a6a3eedb5088"
+changelog = "Joon: shift- or right-click Trade trades as many times as can be paid and she has stock for. Yuuka picks pumpkins whole, as with Silk Touch. Needs the assets 0.17.0."
+
+[[versions]]
 version = "0.44.1"
 published = "2026-11-28"
 game = "26.3"

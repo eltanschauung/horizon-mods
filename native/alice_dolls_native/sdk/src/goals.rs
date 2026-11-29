@@ -186,6 +186,11 @@ pub fn holds(id: u32, wanted: impl Fn(&str) -> bool) -> Option<Arc<str>> {
     inventory(id)?.into_iter().flatten().find(|s| s.count > 0 && wanted(&s.item)).map(|s| Arc::from(s.item))
 }
 
+/// How many `item` doll `id` carries.
+pub fn count_of(id: u32, item: &str) -> u32 {
+    inventory(id).map_or(0, |items| items.iter().flatten().filter(|s| &*s.item == item).map(|s| s.count.max(0) as u32).sum())
+}
+
 /// Takes one `item` out of doll `id`'s inventory: false when it had none.
 pub fn take_one(id: u32, item: &str) -> bool {
     edit_inventory(id, |items| {
@@ -865,6 +870,47 @@ pub fn is_log(name: &str) -> bool {
     name.ends_with("_log") || name.ends_with("_stem") || name.contains("mushroom")
 }
 
+/// What a sapling (or fungus, or propagule) can be planted on: dirt and grass of any kind for a
+/// sapling, nylium for a fungus, and mud as well for a propagule.
+pub fn plants_on(sapling: &str, ground: &str) -> bool {
+    let g = short(ground);
+    if sapling.ends_with("_fungus") {
+        return g.ends_with("nylium") || matches!(g, "soul_soil" | "mycelium" | "podzol" | "dirt" | "grass_block");
+    }
+    matches!(
+        g,
+        "dirt" | "grass_block" | "coarse_dirt" | "podzol" | "rooted_dirt" | "mycelium" | "moss_block" | "farmland"
+    ) || (sapling.ends_with("_propagule") && matches!(g, "mud" | "muddy_mangrove_roots" | "clay"))
+}
+
+/// Where the saplings go once a tree is felled, given the trunk's bottom blocks just cut (the
+/// trunk's own last block first) and whether each has ground a sapling takes: the trunk's spot,
+/// and, for a 2×2 trunk (dark oak, a big spruce or jungle tree), the other three of its square.
+/// Only spots beside the trunk's own count, so a low branch cut on the same layer gets none.
+pub fn replant_spots(trunk: [i32; 3], bottom: &[([i32; 3], bool)]) -> Vec<[i32; 3]> {
+    let mut spots: Vec<[i32; 3]> = Vec::new();
+    for &(at, ground) in bottom {
+        let beside = at[1] == trunk[1] && (at[0] - trunk[0]).abs() <= 1 && (at[2] - trunk[2]).abs() <= 1;
+        if ground && beside && !spots.contains(&at) {
+            spots.push(at);
+        }
+    }
+    // The trunk's spot first; past it, the three that make a square with it, if there are three.
+    spots.sort_by_key(|&at| at != trunk);
+    if spots.len() > 1 {
+        let others: Vec<[i32; 3]> = spots[1..].to_vec();
+        let square = (others.len() == 3).then(|| {
+            let xs: std::collections::BTreeSet<i32> = spots.iter().map(|a| a[0]).collect();
+            let zs: std::collections::BTreeSet<i32> = spots.iter().map(|a| a[2]).collect();
+            xs.len() == 2 && zs.len() == 2
+        });
+        if square != Some(true) {
+            spots.truncate(1);
+        }
+    }
+    spots
+}
+
 /// `leavesBlockRegex` (`leaves|mushroom|vine`).
 pub fn is_leafy(name: &str) -> bool {
     name.contains("leaves") || name.contains("mushroom") || name.contains("vine") || name.ends_with("_wart_block")
@@ -1354,6 +1400,10 @@ pub fn giga_cells(site: [i32; 3], y: i32) -> Vec<[i32; 3]> {
 pub const SEEK_ACROSS: i32 = 16;
 pub const SEEK_UP: i32 = 12;
 pub const SEEK_FROM_OWNER: f64 = 40.0;
+/// The Netherite Horai's: three quarters again on each.
+pub const SEEK_ACROSS_NETHERITE: i32 = 28;
+pub const SEEK_UP_NETHERITE: i32 = 21;
+pub const SEEK_FROM_OWNER_NETHERITE: f64 = 70.0;
 
 // ---- Moscow: bound to another doll ----
 
@@ -1424,6 +1474,33 @@ pub fn load_placed(text: &str) {
 
 /// The Horai dolls set, in their inventory screen, to keep the stone and earth they dig.
 pub static KEEP_ROCK: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Default::default);
+
+/// The block each doll on standby keeps to: where it was when it was put on standby.
+static STANDBY_AT: LazyLock<Mutex<HashMap<u32, [i32; 3]>>> = LazyLock::new(Default::default);
+
+pub fn set_standby_at(id: u32, at: Option<[i32; 3]>) {
+    if let Ok(mut s) = STANDBY_AT.lock() {
+        match at {
+            Some(at) => s.insert(id, at),
+            None => s.remove(&id),
+        };
+    }
+}
+
+pub fn standby_at(id: u32) -> Option<[i32; 3]> {
+    STANDBY_AT.lock().ok()?.get(&id).copied()
+}
+
+/// How far a doll on standby may be put from its block (the bell, a new placing, a teleport) before
+/// the block it keeps to becomes the one it is on now: a knock or a push is never this far.
+pub const STANDBY_MOVED: f64 = 8.0;
+
+/// Whether a doll at `at` is off its standby block `block`: more than a third of a block from its
+/// middle across, or up off it (a fall down stays where it landed).
+pub fn off_standby_block(block: [i32; 3], at: [f64; 3]) -> bool {
+    let (dx, dz) = (at[0] - (f64::from(block[0]) + 0.5), at[2] - (f64::from(block[2]) + 0.5));
+    dx * dx + dz * dz > 0.3 * 0.3 || at[1] > f64::from(block[1]) + 1.0
+}
 
 pub fn set_keep_rock(id: u32, keep: bool) {
     if let Ok(mut k) = KEEP_ROCK.lock() {
@@ -1693,3 +1770,31 @@ pub fn just_blasted(id: u32) -> bool {
 
 /// A doll that hasn't reached its anchor in this long, path or no path, teleports to it.
 pub const ANCHOR_GIVE_UP: i32 = 30 * 20;
+
+#[cfg(test)]
+mod tree_tests {
+    use super::*;
+
+    #[test]
+    fn a_felled_tree_is_replanted_on_its_own_ground() {
+        assert!(plants_on("minecraft:oak_sapling", "minecraft:grass_block"));
+        assert!(plants_on("minecraft:spruce_sapling", "minecraft:podzol"));
+        assert!(!plants_on("minecraft:oak_sapling", "minecraft:stone"));
+        assert!(!plants_on("minecraft:oak_sapling", "minecraft:oak_log"));
+        assert!(plants_on("minecraft:crimson_fungus", "minecraft:crimson_nylium"));
+        assert!(plants_on("minecraft:mangrove_propagule", "minecraft:mud"));
+        assert!(!plants_on("minecraft:oak_sapling", "minecraft:mud"));
+        let t = [10, 64, 10];
+        // One trunk: its own spot, if the ground takes a sapling.
+        assert_eq!(replant_spots(t, &[(t, true)]), vec![t]);
+        assert!(replant_spots(t, &[(t, false)]).is_empty());
+        // A 2×2 trunk: all four, the trunk's spot first.
+        let square = [([11, 64, 10], true), ([10, 64, 11], true), ([11, 64, 11], true), (t, true)];
+        let spots = replant_spots(t, &square);
+        assert_eq!(spots.len(), 4);
+        assert_eq!(spots[0], t);
+        // Only three good spots, or a low branch on the layer: just the trunk's own.
+        assert_eq!(replant_spots(t, &[([11, 64, 10], true), ([10, 64, 11], false), ([11, 64, 11], true), (t, true)]), vec![t]);
+        assert_eq!(replant_spots(t, &[([13, 64, 10], true), (t, true)]), vec![t]);
+    }
+}

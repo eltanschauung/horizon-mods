@@ -388,6 +388,13 @@ fn tick_doll(m: &mut Mob, w: &MobWorld) {
     if state.mode == RIDE && state.enabled {
         sit_on_head(m, w);
     }
+    // On standby (its work AI on or off) it stays on the block where it was put on standby.
+    if state.mode == STANDBY
+        && !on_mission(m.id)
+        && let Some(block) = standby_at(m.id)
+    {
+        stand_by(m, block);
+    }
     // Its jobs are set once for each form: a doll that evolves (a Diamond Horai into a Netherite
     // one, a Goliath into a Netherite one) gets its new form's jobs, the quarry among them.
     let form = m.custom_name.clone().unwrap_or_default();
@@ -497,6 +504,24 @@ fn tick_doll(m: &mut Mob, w: &MobWorld) {
     ai.goals.add(13, goals::Stroll::new(1.0).gate(patrolling).named("DollWander"));
     ai.goals.add(14, goals::LookAtPlayer::new(8.0));
     ai.goals.add(16, goals::RandomLookAround::default());
+}
+
+/// Standby: before its goals each tick, a doll keeps to `block`. It can't walk (no speed, no path,
+/// nothing across), so no goal (a fight, a shot, picking things up, wandering) carries it off; it
+/// still turns to look and shoots from where it stands. Knocked or pushed off, it is put back on the
+/// middle of the block.
+fn stand_by(m: &mut Mob, block: [i32; 3]) {
+    m.attrs.speed = 0.0;
+    m.nav_stop();
+    m.velocity.x = 0.0;
+    m.velocity.z = 0.0;
+    if off_standby_block(block, [m.position.x, m.position.y, m.position.z]) {
+        m.position.x = f64::from(block[0]) + 0.5;
+        m.position.y = f64::from(block[1]);
+        m.position.z = f64::from(block[2]) + 0.5;
+        m.previous = m.position;
+        m.fall_distance = 0.0;
+    }
 }
 
 /// Wakasagi, a mermaid, swims as fast as a dolphin wherever her path leads in water: a walking mob
@@ -1621,6 +1646,8 @@ struct CutTree {
     last_scan: i64,
     /// The block being cut is the trunk's bottom one: a sapling goes in where it stood.
     last: bool,
+    /// The logs cut on the layer being felled, and whether the ground under each takes a sapling.
+    layer: Vec<([i32; 3], bool)>,
 }
 
 /// The sapling a log grows from (a mangrove's propagule, a crimson or warped stem's fungus): oak
@@ -1718,14 +1745,18 @@ impl Goal for CutTree {
         true
     }
     fn can_continue(&mut self, m: &mut Mob, _: &mut Cx) -> bool {
+        // Across, within reach; up and down, the whole trunk, since she may be left standing in the
+        // leaves while it is cut away beneath her.
         let near = (m.position.x.floor() as i32 - self.target[0]).abs()
-            + (m.position.y.floor() as i32 - self.target[1]).abs()
             + (m.position.z.floor() as i32 - self.target[2]).abs()
-            <= CUT_RANGE;
+            <= CUT_RANGE
+            && (m.position.y.floor() as i32 - self.target[1]).abs() <= 64;
         (in_mode(m, PATROL) || in_mode(m, FOLLOW) || in_mode(m, RIDE)) && self.log.is_some() && near
     }
     fn start(&mut self, _: &mut Mob, _: &mut Cx) {
         self.counter = 0;
+        self.last = false;
+        self.layer.clear();
     }
     fn stop(&mut self, m: &mut Mob, cx: &mut Cx) {
         self.log = None;
@@ -1739,12 +1770,15 @@ impl Goal for CutTree {
         let w = cx.w;
         if self.counter == 0 {
             // Another log of this layer within reach first (branches, a wide trunk), else the trunk,
-            // a layer lower each time.
+            // a layer lower each time. The trunk's own block is left out of the search: found as a
+            // "branch", it was cut without the trunk moving down a layer, so she gave up on the tree
+            // after each layer and came back only while leaves still grew beside what was left, and
+            // the bare lower trunk was left standing.
             let [tx, ty, tz] = self.target;
             let mut branch = None;
             'search: for dx in -CUT_RANGE..=CUT_RANGE {
                 for dz in -CUT_RANGE..=CUT_RANGE {
-                    if dx.abs() + dz.abs() <= CUT_RANGE && name_at(w, [tx + dx, ty, tz + dz]) == log {
+                    if (dx, dz) != (0, 0) && dx.abs() + dz.abs() <= CUT_RANGE && name_at(w, [tx + dx, ty, tz + dz]) == log {
                         branch = Some([tx + dx, ty, tz + dz]);
                         break 'search;
                     }
@@ -1773,17 +1807,27 @@ impl Goal for CutTree {
             cx.events.push(MobEvent::BreakBlock { pos: self.cut, drop: true, by: None, breaker: Some(m.id) });
             worked(m.id);
             self.counter = 0;
+            let sapling = sapling_for(&log);
+            if self.layer.first().is_some_and(|(at, _)| at[1] != self.cut[1]) {
+                self.layer.clear();
+            }
+            let ground = name_at(w, add(self.cut, [0, -1, 0]));
+            self.layer.push((self.cut, sapling.is_some_and(|s| plants_on(s, &ground))));
             if std::mem::take(&mut self.last) {
-                // A sapling of the same wood, if she carries one, where the tree stood.
-                let ground = name_at(w, add(self.cut, [0, -1, 0]));
-                if let Some(sapling) = sapling_for(&log)
-                    && !is_air(&ground)
-                    && !is_log(&ground)
-                    && take_one(m.id, sapling)
-                {
-                    cx.events.push(MobEvent::SetBlockName { mob: Some(m.id), pos: self.cut, name: sapling, effect: false, flags: 3 });
-                    cx.events.push(MobEvent::Sound("block.grass.place", at, 1.0, 0.8));
+                // Saplings of the same wood, from what she has picked up, where the trunk stood:
+                // four on a 2×2 trunk's square when she has four, else one on the trunk's spot.
+                if let Some(sapling) = sapling {
+                    let spots = replant_spots(self.cut, &self.layer);
+                    let n = if spots.len() == 4 && count_of(m.id, sapling) >= 4 { 4 } else { 1 };
+                    for &spot in spots.iter().take(n) {
+                        if !take_one(m.id, sapling) {
+                            break;
+                        }
+                        cx.events.push(MobEvent::SetBlockName { mob: Some(m.id), pos: spot, name: sapling, effect: false, flags: 3 });
+                        cx.events.push(MobEvent::Sound("block.grass.place", spot.map(|c| f64::from(c) + 0.5), 1.0, 0.8));
+                    }
                 }
+                self.layer.clear();
                 self.log = None;
             }
             return;
@@ -3014,7 +3058,12 @@ impl Goal for Farmer {
                     cx.w.registry.resolve(&state).ok()
                 })
                 .flatten();
-            cx.events.push(MobEvent::BreakBlock { pos: self.target, drop: true, by: None, breaker: Some(m.id) });
+            // A pumpkin comes off with Silk Touch: the block itself, whatever its loot says.
+            let silk = block == "minecraft:pumpkin";
+            cx.events.push(MobEvent::BreakBlock { pos: self.target, drop: !silk, by: None, breaker: Some(m.id) });
+            if silk {
+                cx.events.push(MobEvent::DropItem { mob: m.id, item: Arc::from(block), count: 1, at });
+            }
             worked(m.id);
             if let Some(state) = new_pod {
                 take_one(m.id, "minecraft:cocoa_beans");
@@ -3733,9 +3782,14 @@ impl SeekOre {
         let me = [m.position.x.floor() as i32, m.position.y.floor() as i32, m.position.z.floor() as i32];
         let owner = owner_position(m, cx)?;
         let mut found = Vec::new();
-        for dy in -SEEK_UP..=SEEK_UP {
-            for dx in -SEEK_ACROSS..=SEEK_ACROSS {
-                for dz in -SEEK_ACROSS..=SEEK_ACROSS {
+        let (across, up, reach) = if horai_tier(m) >= 2 {
+            (SEEK_ACROSS_NETHERITE, SEEK_UP_NETHERITE, SEEK_FROM_OWNER_NETHERITE)
+        } else {
+            (SEEK_ACROSS, SEEK_UP, SEEK_FROM_OWNER)
+        };
+        for dy in -up..=up {
+            for dx in -across..=across {
+                for dz in -across..=across {
                     let p = add(me, [dx, dy, dz]);
                     let name = name_at(cx.w, p);
                     if seeks(m, &name) && !self.bad.contains(&p) {
@@ -3750,7 +3804,7 @@ impl SeekOre {
         for (_, p) in found {
             let c = centre(p);
             let (dx, dy, dz) = (c[0] - owner[0], c[1] - owner[1], c[2] - owner[2]);
-            if dx * dx + dy * dy + dz * dz > SEEK_FROM_OWNER * SEEK_FROM_OWNER {
+            if dx * dx + dy * dy + dz * dz > reach * reach {
                 continue;
             }
             if lava_close(cx.w, p).is_some() {
