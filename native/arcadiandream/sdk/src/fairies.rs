@@ -210,6 +210,11 @@ pub fn sync_variants(host: &mut dyn ServerHost, level: LevelRef) {
 }
 
 pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<()> {
+    let aggro_range = if matches!(kind, "thmobs:woodland_fairy" | "thmobs:frost_fairy") {
+        6.0 // Match the THMobs fairy and tengu detection range.
+    } else {
+        24.0
+    };
     let kind = source_kind(kind);
     let mob = host.mob(entity)?;
     let living = host.living(entity)?;
@@ -261,7 +266,7 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
                 continue;
             };
             let dist = distance(pos, at);
-            if dist >= 24.0 || target.is_some_and(|(_, best)| dist >= best) {
+            if dist >= aggro_range || target.is_some_and(|(_, best)| dist >= best) {
                 continue;
             }
             if data.anger == 0 && charm_mode(host, player).is_some_and(|mode| mode != 1) {
