@@ -1360,7 +1360,7 @@ impl Server {
             }
             let mut torches = None;
             let avoid_torches = matches!(rule.light, mobs::Light::Fairy)
-                || matches!(mob.id, "crow_tengu" | "old_crow_tengu");
+                || matches!(mob.id, "phantom" | "crow_tengu" | "old_crow_tengu");
             for _ in 0..count {
                 let mut offset = || {
                     self.rng.int((2 * SPAWN_GROUP_SPREAD + 1) as u32) as i32 - SPAWN_GROUP_SPREAD

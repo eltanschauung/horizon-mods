@@ -174,8 +174,8 @@ const END: &[&str] = &["the_end", "end_highlands", "end_midlands", "small_end_is
     // Biomes O' Plenty
     "biomesoplenty:end_corruption", "biomesoplenty:end_flats", "biomesoplenty:end_reef", "biomesoplenty:end_wilds"];
 
-const FAIRY_TENGU_AGGRO_RANGE: f64 = 6.0;
-const FAIRY_AI: Ai = ai(0.3, 8.0, FAIRY_TENGU_AGGRO_RANGE, 2);
+const FAIRY_AGGRO_RANGE: f64 = 6.0;
+const FAIRY_AI: Ai = ai(0.3, 8.0, FAIRY_AGGRO_RANGE, 2);
 
 pub const MOBS: &[Mob] = &[
     // ---- Touhou Items Mod ----
@@ -191,7 +191,7 @@ pub const MOBS: &[Mob] = &[
     },
     Mob {
         id: "phantom", name: "Phantom", look: Look::Glow("light", 0.7),
-        health: 2.0, ai: ai(0.18, 6.0, 30.0, 3), attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 2.0, ai: ai(0.18, 6.0, FAIRY_AGGRO_RANGE, 3), attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: spawn(20, 1, 3, EVERYWHERE, Light::Dark), burns: true, npc: false, egg: (0xD8F0FF, 0x7FA7FF),
     },
     Mob {
@@ -320,37 +320,37 @@ pub const MOBS: &[Mob] = &[
     // ---- Journey To Gensokyo ----
     Mob {
         id: "ice_fairy", name: "Ice Fairy", look: Look::Model("jtg/ModelTHFairyIce", &["fairy_ice"]),
-        health: 10.0, ai: ai(0.6, 12.0, FAIRY_TENGU_AGGRO_RANGE, 3), attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 10.0, ai: ai(0.6, 12.0, FAIRY_AGGRO_RANGE, 3), attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: spawn(20, 1, 3, COLD, Light::Any), burns: false, npc: false, egg: (0xB8E8FF, 0x4080FF),
     },
     Mob {
         id: "nether_fairy", name: "Nether Fairy", look: Look::Model("jtg/ModelTHFairyJTG", &["fairy_zombie"]),
         health: 2.0, ai: FAIRY_AI, attack: attack::nether_fairy, fairy_counter: true, start: &[1, 2],
-        start_ai: &[(2, ai(0.03, 2.0, FAIRY_TENGU_AGGRO_RANGE, 2))], phases: &[],
+        start_ai: &[(2, ai(0.03, 2.0, FAIRY_AGGRO_RANGE, 2))], phases: &[],
         spawn: spawn(20, 1, 3, NETHER, Light::Any), burns: false, npc: false, egg: (0x802020, 0x404040),
     },
     Mob {
         id: "moon_fairy", name: "Moon Fairy", look: Look::Model("jtg/ModelTHFairyJTG", &["fairy_end_0", "fairy_end_1", "fairy_end_2"]),
-        health: 5.0, ai: ai(0.7, 16.0, FAIRY_TENGU_AGGRO_RANGE, 4), attack: attack::fairy_end, fairy_counter: true, start: &[1, 2, 3], start_ai: &[], phases: &[],
+        health: 5.0, ai: ai(0.7, 16.0, FAIRY_AGGRO_RANGE, 4), attack: attack::fairy_end, fairy_counter: true, start: &[1, 2, 3], start_ai: &[], phases: &[],
         spawn: spawn(10, 1, 3, END, Light::Any), burns: false, npc: false, egg: (0xE8E0A0, 0x6040A0),
     },
     Mob {
         id: "moon_sunflower_fairy", name: "Moon Sunflower Fairy",
         look: Look::Model("jtg/ModelSunFlowerFairyJTG", &["fairy_sunflower_end"]),
-        health: 20.0, ai: ai(0.7, 16.0, FAIRY_TENGU_AGGRO_RANGE, 4), attack: attack::sunflower_fairy_end, fairy_counter: true, start: &[1, 2, 3],
+        health: 20.0, ai: ai(0.7, 16.0, FAIRY_AGGRO_RANGE, 4), attack: attack::sunflower_fairy_end, fairy_counter: true, start: &[1, 2, 3],
         start_ai: &[], phases: &[],
         spawn: spawn(5, 1, 3, END, Light::Any), burns: false, npc: false, egg: (0xFFD800, 0x6040A0),
     },
     Mob {
         id: "crow_tengu", name: "Crow Tengu", look: Look::Model("jtg/ModelTenguCrow", &["tengu_crow"]),
-        health: 10.0, ai: ai(0.25, 16.0, FAIRY_TENGU_AGGRO_RANGE, 4), attack: attack::tengu_crow, fairy_counter: true, start: &[1, 2], start_ai: &[], phases: &[],
+        health: 10.0, ai: ai(0.25, 16.0, FAIRY_AGGRO_RANGE, 4), attack: attack::tengu_crow, fairy_counter: true, start: &[1, 2], start_ai: &[], phases: &[],
         spawn: spawn(3, 1, 3, MOUNTAINS, Light::Any), burns: false, npc: false, egg: (0x202020, 0xC02020),
     },
     // The crow tengu as it was before it was made slower and fewer: the original's speed (0.5) and its
     // full rate of fire. Rare, and always alone.
     Mob {
         id: "old_crow_tengu", name: "Old Crow Tengu", look: Look::Model("jtg/ModelTenguCrow", &["tengu_crow"]),
-        health: 10.0, ai: ai(0.5, 16.0, FAIRY_TENGU_AGGRO_RANGE, 4), attack: attack::tengu_crow, fairy_counter: true, start: &[1, 2], start_ai: &[], phases: &[],
+        health: 10.0, ai: ai(0.5, 16.0, FAIRY_AGGRO_RANGE, 4), attack: attack::tengu_crow, fairy_counter: true, start: &[1, 2], start_ai: &[], phases: &[],
         spawn: spawn(1, 1, 1, MOUNTAINS, Light::Rare), burns: false, npc: false, egg: (0x000000, 0xFF2020),
     },
     Mob {
