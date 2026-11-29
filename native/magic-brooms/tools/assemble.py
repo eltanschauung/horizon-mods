@@ -131,11 +131,13 @@ def assemble(source, root):
     lang = {}
     icons = []
 
-    def item(name, title, max_stack=64):
+    def item(name, title, max_stack=64, durability=None):
         lang[f'item.{NS}.{name}'] = title
         icons.append(f'{NS}:{name}')
         write(root, f'{data}/horizon/item/{name}.json', {
             'template': 'minecraft:stick', 'max_stack_size': max_stack,
+            **({'components': {'minecraft:max_damage': durability, 'minecraft:damage': 0}}
+               if durability is not None else {}),
         })
         model = {'type': 'minecraft:model', 'model': f'{NS}:item/{name}'}
         if name.startswith('broom_'):
@@ -164,7 +166,7 @@ def assemble(source, root):
             (models/f'{name}.obj').write_text(entity_model(geometry))
         for family in FAMILIES:
             name = f'broom_{family}' + ('_upgraded' if upgraded else '')
-            item(name, original_lang[f'item.brooms.{name}'], 1)
+            item(name, original_lang[f'item.brooms.{name}'], 1, None if upgraded else 300)
             lang[f'entity.{NS}.{name}'] = original_lang[f'item.brooms.{name}']
             texture(f'item/{name}.png')
             texture(f'entity/{name}.png', f'item/{name}_mount.png')
