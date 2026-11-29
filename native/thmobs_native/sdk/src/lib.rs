@@ -382,6 +382,33 @@ fn block_id(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> Option<String> {
     level.block(host, pos).map(|block| block.id(host))
 }
 
+const TORCH_SPAWN_RADIUS: i32 = 16;
+const SPAWN_GROUP_SPREAD: i32 = 2;
+
+fn torches_near_spawn_group(host: &dyn ServerHost, level: LevelRef, [x, y, z]: [i32; 3]) -> Vec<[f64; 3]> {
+    let keys: Vec<_> = [
+        "minecraft:torch",
+        "minecraft:wall_torch",
+        "minecraft:soul_torch",
+        "minecraft:soul_wall_torch",
+    ]
+    .into_iter()
+    .filter_map(|id| host.block_key(id))
+    .collect();
+    let mut torches = Vec::new();
+    let horizontal = TORCH_SPAWN_RADIUS + SPAWN_GROUP_SPREAD;
+    for bx in x - horizontal..=x + horizontal {
+        for bz in z - horizontal..=z + horizontal {
+            for by in y - TORCH_SPAWN_RADIUS..=y + TORCH_SPAWN_RADIUS {
+                if level.block(host, [bx, by, bz]).is_some_and(|key| keys.contains(&key)) {
+                    torches.push([bx, by, bz].map(|coord| f64::from(coord) + 0.5));
+                }
+            }
+        }
+    }
+    torches
+}
+
 fn bounds(host: &dyn Host, entity: mod_api::EntityRef) -> Option<[[f64; 3]; 2]> {
     entity.bounding_box(host)
 }
@@ -1333,13 +1360,28 @@ impl Server {
             if is_named {
                 self.named_wait = NAMED_EVERY;
             }
+            let mut torches = None;
+            let avoid_torches = matches!(rule.light, mobs::Light::Fairy)
+                || matches!(mob.id, "crow_tengu" | "old_crow_tengu");
             for _ in 0..count {
-                let (dx, dz) = (self.rng.int(5) as i32 - 2, self.rng.int(5) as i32 - 2);
+                let mut offset = || {
+                    self.rng.int((2 * SPAWN_GROUP_SPREAD + 1) as u32) as i32 - SPAWN_GROUP_SPREAD
+                };
+                let (dx, dz) = (offset(), offset());
                 let at = [
                     f64::from(x + dx) + 0.5,
                     f64::from(y) + 0.1,
                     f64::from(z + dz) + 0.5,
                 ];
+                if avoid_torches
+                    && torches
+                        .get_or_insert_with(|| torches_near_spawn_group(host, level, [x, y, z]))
+                        .iter()
+                        .any(|&torch| (V3::from_array(at) - V3::from_array(torch)).length()
+                            <= f64::from(TORCH_SPAWN_RADIUS))
+                {
+                    continue;
+                }
                 // Now and then the classic version comes instead.
                 let this = mobs::classic_of(mob)
                     .filter(|_| self.rng.int(CLASSIC_IN) == 0)
