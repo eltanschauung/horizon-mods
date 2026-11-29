@@ -8,6 +8,7 @@
   "item.arcadiandream.max_point_item": "Max Point Item",
   "item.arcadiandream.bomb_item": "Bomb Item",
   "item.arcadiandream.extend_item": "Extend Item",
+  "item.arcadiandream.extend_item.tooltip": "Restores full health and grants 6 absorption HP for 20 seconds.",
   "item.arcadiandream.star_item": "Star Item",
   "item.arcadiandream.faith_item": "Faith Item",
   "item.arcadiandream.heavenly_peach": "Heavenly Peach",

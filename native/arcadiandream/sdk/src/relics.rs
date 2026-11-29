@@ -15,8 +15,7 @@ use mod_api::{
 
 use crate::{config, items};
 
-const ACCESSORIES: [(&str, &str); 3] = [
-    ("arcadiandream:extend_item", "life"),
+const ACCESSORIES: [(&str, &str); 2] = [
     ("arcadiandream:magatama_necklace", "necklace"),
     ("arcadiandream:fairy_charm", "charm"),
 ];
@@ -105,7 +104,8 @@ fn legacy(host: &dyn ServerHost, uuid: u128) -> Option<(State, i32)> {
     let file: Value = serde_json::from_slice(&bytes).ok()?;
     let player = file.get(legacy_uuid(uuid))?;
     let mut accessories = BTreeMap::new();
-    for (_, slot) in ACCESSORIES {
+    // Players can still retrieve old equipped Extend Items with /arcadian unequip life.
+    for slot in std::iter::once("life").chain(ACCESSORIES.iter().map(|&(_, slot)| slot)) {
         if let Some(array) = player["accessories"][slot].as_array()
             && array.len() <= 1024 * 1024
             && let Some(bytes) = array
@@ -514,6 +514,7 @@ pub fn finish_use(host: HostSide<'_>, event: &mut LivingEntityUseItemFinishEvent
         return;
     };
     match event.stack.item().id(host).as_str() {
+        "arcadiandream:extend_item" => consume_extend(host, player),
         "arcadiandream:healing_charm" => add_effect(host, player, "minecraft:regeneration", 100, 1),
         "arcadiandream:ibuki_gourd" => {
             if custom(event.stack)["filled"] == true {
@@ -557,6 +558,24 @@ pub fn finish_use(host: HostSide<'_>, event: &mut LivingEntityUseItemFinishEvent
             );
         }
         _ => {}
+    }
+}
+
+fn consume_extend(host: &mut dyn ServerHost, player: PlayerRef) {
+    let Some(living) = host.living(player.entity()) else {
+        return;
+    };
+    if let Some(maximum) = living.max_health(host) {
+        living.set_health(host, maximum);
+    }
+    let Some(absorption) = host.effect_key("minecraft:absorption") else {
+        return;
+    };
+    let previous = living.absorption(host).unwrap_or(0.0);
+    // Absorption II supplies an eight-point cap. Refill only six points
+    // for the Extend Item, while retaining any larger shield already active.
+    if living.add_effect(host, &ActiveEffect::new(absorption, 400, 1, false, true, true)) {
+        living.set_absorption(host, previous.max(6.0));
     }
 }
 
@@ -664,9 +683,6 @@ pub fn immunity(
 }
 
 fn can_revive(state: &State) -> bool {
-    if state.accessories.contains_key("life") {
-        return true;
-    }
     let settings = &config::config()["houraiElixirOptions"];
     let threshold = settings["elixirFatigueThreshold"].as_u64().unwrap_or(1);
     state.elixir >= 3
@@ -694,22 +710,18 @@ fn revive(host: &mut dyn ServerHost, player: PlayerRef) -> bool {
     if !can_revive(&state) {
         return false;
     }
-    if state.accessories.remove("life").is_some() {
-        state.revive = 1;
-    } else {
-        if config::config()["houraiElixirOptions"]["nerfElixir"]
-            .as_bool()
-            .unwrap_or(true)
-        {
-            state.fatigue_level = if state.fatigue > 0 {
-                (state.fatigue_level + 1).min(4)
-            } else {
-                0
-            };
-            state.fatigue = 6000;
-        }
-        state.revive = 2;
+    if config::config()["houraiElixirOptions"]["nerfElixir"]
+        .as_bool()
+        .unwrap_or(true)
+    {
+        state.fatigue_level = if state.fatigue > 0 {
+            (state.fatigue_level + 1).min(4)
+        } else {
+            0
+        };
+        state.fatigue = 6000;
     }
+    state.revive = 2;
     if PLAYER
         .set(host, Holder::Player(player.uuid()), state)
         .is_err()

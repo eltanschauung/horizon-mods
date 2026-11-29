@@ -4,7 +4,19 @@
     "minecraft:item_name": {
       "translate": "item.arcadiandream.extend_item"
     },
-    "!minecraft:cooking_fuel": {}
+    "!minecraft:cooking_fuel": {},
+    "minecraft:consumable": {
+      "consume_seconds": 1.25,
+      "animation": "drink",
+      "sound": "minecraft:intentionally_empty",
+      "has_consume_particles": false
+    },
+    "minecraft:lore": [
+      {
+        "translate": "item.arcadiandream.extend_item.tooltip",
+        "italic": false
+      }
+    ]
   },
   "max_stack_size": 1,
   "rarity": "uncommon"
