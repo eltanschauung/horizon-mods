@@ -1,6 +1,6 @@
 id = "block_variety_native"
 name = "Block Variety"
-version = "0.7.2"
+version = "0.7.3"
 description = "Chisel block variants, camouflage frames and item trash cans."
 authors = ["mxpbxb"]
 license = "All Rights Reserved"
@@ -19,3 +19,11 @@ kind = "RETURN"
 target = "horizon_client_lib::save::native_block_entity_type::read"
 helper = "src/mixins/legacy_id.rs"
 bindings = [{name="id",ty="Option<String>",value="$value"}]
+
+[[native.mixin]]
+id = "scaffold-climb"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_lib::motion::MotionWorld<'_, '_, '_>::climbable"
+helper = "src/mixins/scaffold_climb.rs"
+bindings = [{name="world",ty="&mut crate::motion::MotionWorld<'_, '_, '_>",value="&mut *self"}]

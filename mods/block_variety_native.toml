@@ -25,6 +25,14 @@ categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
 
 [[versions]]
+version = "0.7.3"
+published = "2026-11-29"
+game = "26.3"
+file = "block_variety_native-0.7.3.hmod"
+sha256 = "a788ec6d50a715e961e971ec9965fea405d3b155b4003a590d011524849ae3cd"
+changelog = "The transparent scaffold (Factory Block (Scaffoldtransparent)) is climbed like a ladder from beside it: it stays solid, so it can't be walked into as vanilla scaffolding can. Push against it to go up, sneak to hold on; walking past it on the ground isn't slowed. Needs the assets 0.5.3."
+
+[[versions]]
 version = "0.7.2"
 published = "2026-11-29"
 game = "26.3"

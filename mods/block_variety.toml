@@ -16,6 +16,14 @@ categories = ["decoration", "library"]
 tags = ["blocks", "building", "chisel", "assets"]
 
 [[versions]]
+version = "0.5.3"
+published = "2026-11-29"
+game = "26.3"
+file = "block_variety-0.5.3.hmod"
+sha256 = "676b00d5f6e333220741a086602c32e8ddf3ef38a8d1645792a6f9c27f039284"
+changelog = "The transparent scaffold is crafted from eight iron bars around an empty middle (4). Needs block_variety_native 0.7.3, which makes it climbable."
+
+[[versions]]
 version = "0.5.2"
 published = "2026-11-27"
 game = "26.3"
