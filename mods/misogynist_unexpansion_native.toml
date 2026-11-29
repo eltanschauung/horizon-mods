@@ -33,6 +33,14 @@ categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
 
 [[versions]]
+version = "0.20.0"
+published = "2026-11-29"
+game = "26.3"
+file = "misogynist_unexpansion_native-0.20.0.hmod"
+sha256 = "a3788ca742dc67beccfd20512baea57a0f9cf5213a325e7761fba14906dd06c5"
+changelog = "Sculk fix: the deep dark has its sculk, sensors and shriekers again (worldgen.cfg's sculk = on, the default, or off). The deep dark's amount is set by deep_dark in worldgen.cfg: 1.0 is vanilla's, higher is more, lower is less, 0 none; it covers other mods' biome regions too, for terrain generated after the world is next opened. The warden is in the config's mob list, kept by default, so it can be turned off. Needs the assets 0.2.2."
+
+[[versions]]
 version = "0.19.1"
 published = "2026-11-25"
 game = "26.3"

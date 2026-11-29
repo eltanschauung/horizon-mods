@@ -81,8 +81,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/eltanschauung/horizon-mods/releases/download/misogynist_unexpansion_native-0.19.1-sdk.2/misogynist_unexpansion_native-0.19.1+sdk.2.hmod",
-    "sha256": "8152e32a38d4a5f47b8d32ae8444e95d345825987cdd7f5a6072479a3ac787c6"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.20.0/misogynist_unexpansion_native-0.20.0.hmod",
+    "sha256": "a3788ca742dc67beccfd20512baea57a0f9cf5213a325e7761fba14906dd06c5"
   },
   {
     "kind": "content",
