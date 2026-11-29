@@ -286,15 +286,12 @@ impl Hooks for Curios {
         inline::exclusion(host, event, CLIENT_MASK.load(Relaxed));
     }
 
-    fn screen_render_foreground(
+    fn screen_render_background(
         &self,
         host: &dyn ClientHost,
-        event: &mut ScreenRenderForegroundEvent<'_>,
+        event: &mut ScreenRenderBackgroundEvent<'_>,
     ) {
-        let mask = CLIENT_MASK.load(Relaxed);
-        if let Some(rect) = inline::panel(host, event.screen, mask) {
-            inline::draw(event.draw, rect, mask, event.screen.mouse);
-        } else if let Some(bounds) = button(host, event.screen) {
+        if let Some(bounds) = button(host, event.screen) {
             let texture = if contains(bounds, event.screen.mouse) {
                 "button_highlighted"
             } else {
@@ -306,6 +303,17 @@ impl Hooks for Curios {
                 bounds,
                 None,
             );
+        }
+    }
+
+    fn screen_render_foreground(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut ScreenRenderForegroundEvent<'_>,
+    ) {
+        let mask = CLIENT_MASK.load(Relaxed);
+        if let Some(rect) = inline::panel(host, event.screen, mask) {
+            inline::draw(event.draw, rect, mask, event.screen.mouse);
         } else {
             submenu_empty_slots(host, event.screen, |slot, bounds| {
                 event.draw.sprite(

@@ -39,6 +39,9 @@ helper = "src/mixins/quick_equip.rs"
 bindings = [
     {name="game",ty="&mut Game<'_>",value="&mut *self"},
     {name="ops",ty="&[(Option<usize>, i32, horizon_client::menu::Input)]",value="ops"},
+]
+
+[[native.mixin]]
 id = "curios-cursor-sync"
 kind = "HEAD"
 target = "horizon_client::game::transactions::Game::root_commit"
