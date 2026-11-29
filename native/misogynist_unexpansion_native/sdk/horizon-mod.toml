@@ -1,6 +1,6 @@
 id = "misogynist_unexpansion_native"
 name = "Minecraft Misogynist Unexpansion"
-version = "0.20.0+sdk.1"
+version = "0.20.1+sdk.1"
 description = "Restores classic mob variants and sounds and adds survival rules for crafting, farming and exploration."
 authors = ["mxpbxb"]
 api = "0.2"
@@ -53,21 +53,6 @@ kind = "RETURN"
 target = "horizon_world::worldgen_resources::expanded_feature"
 helper = "src/mixins/no_sculk_resource.rs"
 bindings = [{ name = "value", ty = "String", value = "$value" }]
-
-[[native.mixin]]
-id = "deep-dark-amount"
-kind = "HEAD"
-cancellable = true
-target = "horizon_world::worldgen::biome_placement::extend_presets"
-helper = "src/mixins/deep_dark_amount.rs"
-bindings = [{ name = "presets", ty = "&mut BTreeMap<String, String>", value = "&mut *presets" }, { name = "declarations", ty = "&BTreeMap<String, String>", value = "declarations" }, { name = "biomes", ty = "&BTreeSet<String>", value = "biomes" }]
-
-[[native.mixin]]
-id = "endless-scaffolding"
-kind = "RETURN"
-target = "horizon_world::level::states::StateTable::int"
-helper = "src/mixins/endless_scaffolding.rs"
-bindings = [{ name = "table", ty = "&StateTable", value = "self" }, { name = "state", ty = "BlockStateId", value = "state" }, { name = "value", ty = "i32", value = "$value" }]
 
 [[native.mixin]]
 id = "classic-sounds"

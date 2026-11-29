@@ -33,6 +33,14 @@ categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
 
 [[versions]]
+version = "0.20.1"
+published = "2026-11-29"
+game = "26.3"
+file = "misogynist_unexpansion_native-0.20.1.hmod"
+sha256 = "699bbded1439b8aafd7e4996232119cfe03d6e278fb51ae79a7c31b17cd14308"
+changelog = "Builds on the prebuilt game again: the deep_dark amount setting is removed, as the Horizon SDK exposes no hook for it. The sculk switch (worldgen.cfg's sculk) and the warden in the mob list stay. Needs the assets 0.2.2."
+
+[[versions]]
 version = "0.20.0"
 published = "2026-11-29"
 game = "26.3"

@@ -25,6 +25,14 @@ categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
 
 [[versions]]
+version = "0.7.4"
+published = "2026-11-29"
+game = "26.3"
+file = "block_variety_native-0.7.4.hmod"
+sha256 = "a92fc09b6c5ba57f069d0263d39364af7469392b1cc1be857c82538fa24a8905"
+changelog = "The transparent scaffold's climbing hooks an engine function the Horizon SDK exposes, so the mod builds on the prebuilt game again. Climbing is as a ladder's: push against it to go up, sneak to hold on, otherwise slide down slowly. Needs the assets 0.5.3."
+
+[[versions]]
 version = "0.7.3"
 published = "2026-11-29"
 game = "26.3"
