@@ -16,6 +16,14 @@ categories = ["decoration", "library"]
 tags = ["blocks", "building", "chisel", "assets"]
 
 [[versions]]
+version = "0.5.4"
+published = "2026-11-29"
+game = "26.3"
+file = "block_variety-0.5.4.hmod"
+sha256 = "95dbdc9208ceea04c0ae9fc15e20cd7761ff2b7260c894b52fea091d16502852"
+changelog = "The transparent scaffold works as scaffolding with no height limit: nothing collides with it and it is climbable, so it is walked into and climbed from inside, and it needs no support. Needs block_variety_native 0.7.5."
+
+[[versions]]
 version = "0.5.3"
 published = "2026-11-29"
 game = "26.3"

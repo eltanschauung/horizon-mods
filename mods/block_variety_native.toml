@@ -25,6 +25,22 @@ categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
 
 [[versions]]
+version = "0.7.5"
+published = "2026-11-29"
+game = "26.3"
+file = "block_variety_native-0.7.5.hmod"
+sha256 = "977557e888d90c4dc31a8ec38cff54a6e510a1540139f44edec47da7f2909260"
+changelog = "The factory scaffolds (the factory scaffold, the large one and the metal ones) are climbed as if a ladder hung on them: push against one to go up, sneak to hold on. The transparent scaffold is climbed from inside instead (the assets 0.5.4)."
+
+[[versions]]
+version = "0.7.4"
+published = "2026-11-29"
+game = "26.3"
+file = "block_variety_native-0.7.4.hmod"
+sha256 = "a92fc09b6c5ba57f069d0263d39364af7469392b1cc1be857c82538fa24a8905"
+changelog = "The transparent scaffold's climbing hooks an engine function the Horizon SDK exposes, so the mod builds on the prebuilt game again. Climbing is as a ladder's: push against it to go up, sneak to hold on, otherwise slide down slowly. Needs the assets 0.5.3."
+
+[[versions]]
 version = "0.7.3"
 published = "2026-11-29"
 game = "26.3"

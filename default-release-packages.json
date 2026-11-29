@@ -46,13 +46,13 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/block-variety/releases/download/assets-0.5.3/block_variety-0.5.3.hmod",
-    "sha256": "676b00d5f6e333220741a086602c32e8ddf3ef38a8d1645792a6f9c27f039284"
+    "url": "https://github.com/mxpbxb/block-variety/releases/download/assets-0.5.4/block_variety-0.5.4.hmod",
+    "sha256": "95dbdc9208ceea04c0ae9fc15e20cd7761ff2b7260c894b52fea091d16502852"
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.7.3/block_variety_native-0.7.3.hmod",
-    "sha256": "a788ec6d50a715e961e971ec9965fea405d3b155b4003a590d011524849ae3cd"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.7.5/block_variety_native-0.7.5.hmod",
+    "sha256": "977557e888d90c4dc31a8ec38cff54a6e510a1540139f44edec47da7f2909260"
   },
   {
     "kind": "content",
@@ -81,8 +81,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.20.0/misogynist_unexpansion_native-0.20.0.hmod",
-    "sha256": "a3788ca742dc67beccfd20512baea57a0f9cf5213a325e7761fba14906dd06c5"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.20.1/misogynist_unexpansion_native-0.20.1.hmod",
+    "sha256": "699bbded1439b8aafd7e4996232119cfe03d6e278fb51ae79a7c31b17cd14308"
   },
   {
     "kind": "content",
