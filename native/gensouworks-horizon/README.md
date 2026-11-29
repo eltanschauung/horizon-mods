@@ -6,7 +6,7 @@ Includes all eight structures: Eientei, Kirisame House, Koumakan, Kourindou, Lar
 
 This is a data-driven Horizon `.hmod`, not a Forge mod or a native-code bundle. No engine rebuild is required. Internal resource IDs retain `gensouworks:`; the Horizon mod ID is `gensouworks_horizon`.
 
-Missing other-mod furniture/plants are replaced with vanilla decorations. Original foreign entities/items are removed and mod-specific chest loot uses `minecraft:chests/simple_dungeon`. Optional mod integration is intentionally omitted. `conversion-report.json` lists every block substitution, template size and the original JAR checksum. Structure layouts and jigsaw connections remain intact.
+Missing other-mod furniture/plants are replaced with vanilla decorations. Foreign entities and items are removed. Chest loot uses `minecraft:chests/simple_dungeon`, with separate tables for the Kirisame and Margatroid houses so mods can customize them independently. `conversion-report.json` lists every block substitution, template size and the original JAR checksum. Structure layouts and jigsaw connections remain intact.
 
 Build: run `cargo-horizon-mod build` in this directory using the workspace’s cached packager, then check `target/horizon-mod/gensouworks_horizon.hmod`.
 

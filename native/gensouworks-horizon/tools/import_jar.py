@@ -36,18 +36,20 @@ def replacement(old):
  if any(k in q for k in ['soup','stew','ham','chicken','burger','tofu','yokan','lune','loin','cod','borscht','pastitsio']):return 'minecraft:cake'
  return 'minecraft:flower_pot'
 remaps={};counts=collections.Counter();sizes={};foreign_items=0
-def sanitize(tag):
+DUNGEON_LOOT='minecraft:chests/simple_dungeon'
+HOUSE_LOOT={'kirisame_house':'marisa_house','margatroid_house':'alice_house'}
+def sanitize(tag, loot_table=DUNGEON_LOOT):
  global foreign_items
  if isinstance(tag,n.Compound):
   for key in list(tag):
    value=tag[key]
    if key=='LootTable' and str(value).startswith('gensouworks:'):
-    tag[key]=n.String('minecraft:chests/simple_dungeon');counts['loot_fallbacks']+=1
+    tag[key]=n.String(loot_table);counts['loot_fallbacks']+=1
    elif key=='id' and isinstance(value,n.String) and ':' in str(value) and not str(value).startswith('minecraft:'):
     tag[key]=n.String('minecraft:air');foreign_items+=1
-   else:sanitize(value)
+   else:sanitize(value,loot_table)
  elif isinstance(tag,n.List):
-  for value in tag:sanitize(value)
+  for value in tag:sanitize(value,loot_table)
 biomes=set()
 with zipfile.ZipFile(a.jar) as z:
  structures={Path(k).stem:json.loads(z.read(k))for k in z.namelist() if k.startswith('data/gensouworks/worldgen/structure/')and k.endswith('.json')}
@@ -69,6 +71,10 @@ with zipfile.ZipFile(a.jar) as z:
    props={k:v for k,v in props.items()if v in allowed[new].get(k,set())}
    if props:entry['Properties']=n.Compound({k:n.String(v)for k,v in props.items()})
    else:entry.pop('Properties',None)
+  house=HOUSE_LOOT.get(Path(k).stem)
+  loot_table='gensouworks:chests/'+house if house else DUNGEON_LOOT
+  if house:
+   put('data/gensouworks/loot_table/chests/'+house+'.json',{'type':'minecraft:chest','pools':[{'rolls':1,'entries':[{'type':'minecraft:loot_table','value':DUNGEON_LOOT}]}]})
   for block in t.get('blocks',[]):
    if 'nbt' not in block:continue
    if int(block['state'])in foreign_indices:
@@ -76,7 +82,7 @@ with zipfile.ZipFile(a.jar) as z:
     if mapped in ['minecraft:barrel','minecraft:smoker']:
      block['nbt']['id']=n.String(mapped)
     else:block.pop('nbt');continue
-   sanitize(block['nbt'])
+   sanitize(block['nbt'],loot_table)
   entities=[]
   for entity in t.get('entities',[]):
    if not str(entity.get('nbt',{}).get('id','')).startswith('minecraft:'):counts['removed_entities']+=1;continue

@@ -1,6 +1,6 @@
 id = "gensouworks_horizon"
 name = "Gensouworks Horizon"
-version = "0.1.1"
+version = "0.1.2"
 description = "Eight Gensou Works structures with biome-specific generation rates and vanilla-only decorations and loot."
 authors = ["ZZY (original structures)", "eltanschauung (Horizon port)"]
 api = "0.2"
