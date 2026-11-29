@@ -384,6 +384,7 @@ fn block_id(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> Option<String> {
 
 const TORCH_SPAWN_RADIUS: i32 = 16;
 const SPAWN_GROUP_SPREAD: i32 = 2;
+const MIN_PLAYER_SPAWN_DISTANCE: f64 = 12.0;
 
 fn torches_near_spawn_group(host: &dyn ServerHost, level: LevelRef, [x, y, z]: [i32; 3]) -> Vec<[f64; 3]> {
     let keys: Vec<_> = [
@@ -1231,11 +1232,8 @@ impl Server {
         let Some(level) = host.level(dimension) else {
             return;
         };
-        let players: Vec<_> = players(host, dimension)
-            .into_iter()
-            .filter(|p| p.dimension == dimension && p.game_mode != 3)
-            .collect();
-        if players.is_empty()
+        let players = players(host, dimension);
+        if players.iter().all(|p| p.game_mode == 3)
             || level.difficulty(host) == Some("peaceful")
             || matches!(level.game_rule(host, "minecraft:spawn_mobs"), Ok(Some(mod_api::GameRuleValue::Bool(false))))
         {
@@ -1248,7 +1246,7 @@ impl Server {
             .refresh(|| Some(host.instance_dir().join("config")));
         let cfg = self.config.config.clone();
         let mut weight = None;
-        for p in players {
+        for p in players.iter().filter(|p| p.game_mode != 3) {
             // `rate` tries a second, about, at twenty ticks a second.
             if f64::from(self.rng.float()) >= cfg.rate / 20.0 {
                 continue;
@@ -1373,6 +1371,15 @@ impl Server {
                     f64::from(y) + 0.1,
                     f64::from(z + dz) + 0.5,
                 ];
+                if players.iter().any(|p| {
+                    at.iter()
+                        .zip(p.position)
+                        .map(|(a, b)| (a - b).powi(2))
+                        .sum::<f64>()
+                        < MIN_PLAYER_SPAWN_DISTANCE.powi(2)
+                }) {
+                    continue;
+                }
                 if avoid_torches
                     && torches
                         .get_or_insert_with(|| torches_near_spawn_group(host, level, [x, y, z]))

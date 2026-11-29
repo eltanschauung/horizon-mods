@@ -474,6 +474,7 @@ pub fn spawn(host: &mut dyn ServerHost, level: LevelRef) {
             }
         }
     }
+    let mut thmobs_player_positions = None;
     for (player, pos, _) in &players {
         let angle =
             (time as f64 * 1.618 + player.uuid() as u64 as f64).sin() * std::f64::consts::TAU;
@@ -582,10 +583,24 @@ pub fn spawn(host: &mut dyn ServerHost, level: LevelRef) {
             number
         };
         for member in 0..number {
+            let spawn_at = [at[0] + member as f64 * 0.7, at[1], at[2]];
+            // The THMobs copies share the natural spawn exclusion of its other mobs.
+            if name.starts_with("thmobs:")
+                && thmobs_player_positions
+                    .get_or_insert_with(|| {
+                        level.online_players(host).unwrap_or_default().into_iter()
+                            .filter_map(|player| player.entity().position(host))
+                            .collect::<Vec<_>>()
+                    })
+                    .iter()
+                    .any(|&pos| distance(spawn_at, pos) < 12.0)
+            {
+                continue;
+            }
             let spawned = host.summon(
                 dimension,
                 name,
-                [at[0] + member as f64 * 0.7, at[1], at[2]],
+                spawn_at,
                 [
                     ("NoAI".into(), Tag::Byte(1)),
                     ("NoGravity".into(), Tag::Byte(1)),
