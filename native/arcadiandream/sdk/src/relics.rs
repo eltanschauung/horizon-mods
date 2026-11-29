@@ -568,6 +568,9 @@ fn consume_extend(host: &mut dyn ServerHost, player: PlayerRef) {
     if let Some(maximum) = living.max_health(host) {
         living.set_health(host, maximum);
     }
+    if let (Some(level), Some(at)) = (player.level(host), player.entity().position(host)) {
+        level.play_sound(host, "arcadiandream:item.extend_item.use", at, mod_api::SoundSource::Players, 0.5, 1.0);
+    }
     let Some(absorption) = host.effect_key("minecraft:absorption") else {
         return;
     };
