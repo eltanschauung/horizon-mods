@@ -140,7 +140,7 @@ def assemble(source, root):
         model = {'type': 'minecraft:model', 'model': f'{NS}:item/{name}'}
         if name.startswith('broom_'):
             model = {'type': 'minecraft:select', 'property': 'minecraft:display_context',
-                     'cases': [{'when': ['fixed'], 'model': {'type': 'minecraft:model',
+                     'cases': [{'when': ['fixed', 'gui'], 'model': {'type': 'minecraft:model',
                                                             'model': f'{NS}:item/{name}_mount'}}],
                      'fallback': model}
         write(root, f'{assets}/items/{name}.json', {'model': model})
@@ -172,6 +172,8 @@ def assemble(source, root):
                 write(root, f'{assets}/models/item/{name}_{display}.json', {
                     'loader': 'neoforge:obj', 'flip_v': True, 'model': f'{NS}:models/{mesh}.obj',
                     'textures': {'surface': f'{NS}:item/{name}_mount', 'particle': f'{NS}:item/{name}_mount'},
+                    **({'display': {'gui': {'rotation': [23, 43, -23], 'translation': [0, 0, 0],
+                                            'scale': [0.7, 0.7, 0.7]}}} if display == 'mount' else {}),
                 })
             write(root, f'{assets}/items/{name}_rack.json', {
                 'model': {'type': 'minecraft:model', 'model': f'{NS}:item/{name}_rack'},

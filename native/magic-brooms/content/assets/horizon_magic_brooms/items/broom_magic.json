@@ -5,7 +5,8 @@
     "cases": [
       {
         "when": [
-          "fixed"
+          "fixed",
+          "gui"
         ],
         "model": {
           "type": "minecraft:model",

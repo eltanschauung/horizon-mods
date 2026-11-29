@@ -5,5 +5,24 @@
   "textures": {
     "surface": "horizon_magic_brooms:item/broom_grove_upgraded_mount",
     "particle": "horizon_magic_brooms:item/broom_grove_upgraded_mount"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        23,
+        43,
+        -23
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.7,
+        0.7,
+        0.7
+      ]
+    }
   }
 }
