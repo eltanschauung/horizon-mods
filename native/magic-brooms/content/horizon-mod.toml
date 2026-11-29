@@ -1,6 +1,6 @@
 id = "horizon_magic_brooms"
 name = "Magic Brooms"
-version = "0.1.0"
+version = "0.1.1"
 description = "Rideable magic brooms with elemental variants."
 authors = ["Iced Fox Studios (original)", "eltanschauung (Horizon port)"]
 api = "0.2"

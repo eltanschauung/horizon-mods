@@ -166,7 +166,7 @@ def assemble(source, root):
             (models/f'{name}.obj').write_text(entity_model(geometry))
         for family in FAMILIES:
             name = f'broom_{family}' + ('_upgraded' if upgraded else '')
-            item(name, original_lang[f'item.brooms.{name}'], 1, None if upgraded else 300)
+            item(name, original_lang[f'item.brooms.{name}'], 1, 450 if upgraded else 300)
             lang[f'entity.{NS}.{name}'] = original_lang[f'item.brooms.{name}']
             texture(f'item/{name}.png')
             texture(f'entity/{name}.png', f'item/{name}_mount.png')
