@@ -474,6 +474,20 @@ mod tests {
     }
 
     #[test]
+    fn a_family_chisels_into_one_another() {
+        let basalt = group_of("minecraft:smooth_basalt").expect("smooth basalt is chiselled");
+        assert!(basalt.contains(&"minecraft:basalt") && basalt.contains(&"minecraft:polished_basalt"));
+        assert!(basalt.contains(&"block_variety:basalt_1"));
+        let cobble = group_of("minecraft:mossy_cobblestone").unwrap();
+        assert_eq!(cobble[0], "minecraft:cobblestone");
+        assert!(cobble.contains(&"block_variety:cobblestone_1"));
+        assert_eq!(group_of("minecraft:cracked_stone_bricks").unwrap()[0], "minecraft:stone");
+        assert_eq!(group_of("minecraft:cobbled_deepslate").unwrap()[0], "minecraft:deepslate");
+        assert_eq!(group_of("minecraft:cut_sandstone").unwrap()[0], "minecraft:sandstone");
+        assert_eq!(group_of("minecraft:quartz_pillar").unwrap()[0], "minecraft:quartz_block");
+    }
+
+    #[test]
     fn wall_torches_turn_but_are_not_offered() {
         let g = group_of("minecraft:wall_torch").expect("wall torches are a group");
         assert!(g.len() > 1);

@@ -12,7 +12,7 @@ Chipped (by Terrarium), Chisel (by the Chisel team) and Block Carpentry (by Pian
 - **Frames:** 37 frames (block, falling block, slab, stairs, slope, edged slope, wall, fence, gate, door, trapdoor, pane, carpet, ladder, button, pressure plate, layered block, bed, chest, daylight detector, and their illusion twins) that take on the look of any block put in them. The hammer takes the block back out.
 - **Item Trash Can:** nine slots, and whatever goes in, from your hand or a hopper, is gone the next tick.
 
-There are no Chipped workbenches: the chisel does it all. Structure Add-on's limestone, marble, andesite and basalt are in the matching groups.
+There are no Chipped workbenches: the chisel does it all. Structure Add-on's limestone, marble, andesite and basalt are in the matching groups, and each vanilla family (basalt and smooth basalt, cobblestone and mossy cobblestone, the stone bricks, sandstone's cut and smooth kinds, ...) is one group.
 
 Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. The original mods' art and designs are their creators'. No Minecraft code or assets are included."""
 authors = ["Terrarium (Chipped)", "Chisel team (Chisel)", "PianoManu (Block Carpentry)", "SuperMartijn642 (Trash Cans)", "mxpbxb (Horizon port)"]
@@ -23,6 +23,14 @@ source = "https://github.com/mxpbxb/block-variety"
 icon = "icons/block_variety_native.png"
 categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
+
+[[versions]]
+version = "0.7.2"
+published = "2026-11-29"
+game = "26.3"
+file = "block_variety_native-0.7.2.hmod"
+sha256 = "642a7f52424f35750858287d72d0902e298db72959aefc5acf24aad3e704590b"
+changelog = "Each vanilla block family chisels into one another as well as into the variants: smooth and polished basalt with basalt, mossy cobblestone with cobblestone, and the stone, deepslate, blackstone, sandstone, red sandstone, andesite, diorite, granite, tuff, quartz, nether brick, prismarine, purpur and end stone families. Works with the assets 0.5.2."
 
 [[versions]]
 version = "0.7.1"
