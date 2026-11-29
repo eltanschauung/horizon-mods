@@ -1,15 +1,21 @@
-// Block Variety's transparent scaffold is climbed as a ladder is, from beside it. It is solid, so a
-// player can't walk into it as into vanilla scaffolding. A player touching one at their feet
-// climbs it: pushing against it (or jumping) goes up at a ladder's speed, sneaking holds on, and
-// otherwise they slide down no faster than on a ladder. Walking past it on the ground isn't slowed.
+// Block Variety's solid scaffolds (the factory scaffold, the large one and the metal ones) are climbed
+// as if a ladder hung on them: a player touching one at their feet climbs it. Pushing against it (or
+// jumping) goes up at a ladder's speed, sneaking holds on, and otherwise they slide down no faster
+// than on a ladder. Walking past one on the ground isn't slowed. (The transparent scaffold is climbed
+// from inside instead, through the climbable tag.)
 // Runs at the head of the player's block effects, after each movement tick, on the server and in
 // the client's prediction alike, so the next tick moves by the climbing velocity.
 fn scaffold_climb(world: &mut MotionWorld<'_, '_, '_>) {
-    const CLIMBED: &str = "block_variety:chisel_technical_scaffoldtransparent";
     // A ladder's climb: 0.2 up, less a tick of gravity and drag, as the next tick moves.
     const UP: f64 = (0.2 - 0.08) * 0.98;
     // A ladder's slowest slide down.
     const SLIDE: f64 = -0.15;
+    fn climbed(name: &str) -> bool {
+        let Some(id) = name.strip_prefix("block_variety:") else { return false };
+        id == "chisel_technical_scaffold"
+            || id == "chisel_technical_new_scaffoldlarge"
+            || (id.starts_with("chisel_metals_") && id.ends_with("_scaffold"))
+    }
     let player = &world.player;
     if player.flying || player.spectator {
         return;
@@ -24,7 +30,7 @@ fn scaffold_climb(world: &mut MotionWorld<'_, '_, '_>) {
     'find: for bx in (x - half).floor() as i32..=(x + half).floor() as i32 {
         for bz in (z - half).floor() as i32..=(z + half).floor() as i32 {
             let state = world.block(BlockPos::new(bx, feet, bz));
-            if world.assets.registry.state(state).is_some_and(|s| s.name == CLIMBED) {
+            if world.assets.registry.state(state).is_some_and(|s| climbed(&s.name)) {
                 touching = true;
                 break 'find;
             }

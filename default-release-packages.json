@@ -46,13 +46,13 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/block-variety/releases/download/assets-0.5.3/block_variety-0.5.3.hmod",
-    "sha256": "676b00d5f6e333220741a086602c32e8ddf3ef38a8d1645792a6f9c27f039284"
+    "url": "https://github.com/mxpbxb/block-variety/releases/download/assets-0.5.4/block_variety-0.5.4.hmod",
+    "sha256": "95dbdc9208ceea04c0ae9fc15e20cd7761ff2b7260c894b52fea091d16502852"
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.7.4/block_variety_native-0.7.4.hmod",
-    "sha256": "a92fc09b6c5ba57f069d0263d39364af7469392b1cc1be857c82538fa24a8905"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.7.5/block_variety_native-0.7.5.hmod",
+    "sha256": "977557e888d90c4dc31a8ec38cff54a6e510a1540139f44edec47da7f2909260"
   },
   {
     "kind": "content",
