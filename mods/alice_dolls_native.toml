@@ -7,7 +7,7 @@ description = """
 
 A port of Alice's Dolls (1.7.10-kog3, by iwa_yukinoshita), used with permission, restrung for Horizon:
 
-- **Dolls with jobs:** Shanghai and Goliath fight, Horai mines to ore, Ooedo explodes, Germany fells trees, London finds spawners, Russia and Moscow gather, Marisa and Reimu shoot homing danmaku, Patchouli snipes from far off, Yukari follows you as your portable gap (with Yukari Gaps), Yuuka farms, Wakasagi fishes (with the rod you give her), Aya takes real photos from her own eyes, and Joon trades: set her trades and send her to another player.
+- **Dolls with jobs:** Shanghai and Goliath fight, Horai mines to ore, Ooedo explodes, Germany fells trees, London finds spawners, Russia and Moscow gather, Marisa and Reimu shoot homing danmaku, Patchouli snipes from far off, Yukari follows you as your portable gap (with Yukari Gaps), Yuuka farms, Wakasagi fishes (with the rod you give her), Aya takes real photos from her own eyes, Joon trades: set her trades and send her to another player, and Eirin heals you and your other dolls.
 - **Love:** feed them, and give them point and power items from [Touhou Items](https://playhorizon.dev/mods/thkaguyamod_native), and they level up, stronger and faster at their work each level. Their name tag shows their level and how far to the next.
 - **Evolutions** every three levels: Shanghai to Goliath to Netherite Goliath, Horai to Diamond and Netherite Horai, Russia to Moscow.
 - They eat food to heal, store experience for you to bottle, take the heads of the mobs they kill, and stand up for each other.
@@ -23,6 +23,14 @@ source = "https://github.com/mxpbxb/alice-dolls-restringed"
 icon = "icons/alice_dolls_native.png"
 categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
+
+[[versions]]
+version = "0.46.0"
+published = "2026-12-01"
+game = "26.3"
+file = "alice_dolls_native-0.46.0.hmod"
+sha256 = "99b498d95bf8f4a12862050335144bb3b85344abc3185b5d310f2069bdfd8c81"
+changelog = "Eirin, a healer doll. She heals her owner 5 health every 30 seconds while they are hurt, and walks up to her owner's other hurt dolls to heal them, each with a red star danmaku. Worn on her owner's head she gives them Regeneration, and their weapon hits on other players heal those players by the damage instead of hurting them, with no knockback or fire. Needs the assets 0.18.0."
 
 [[versions]]
 version = "0.45.9"
