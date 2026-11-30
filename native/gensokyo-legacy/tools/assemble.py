@@ -20,8 +20,14 @@ def convert_mushroom_loot(value):
             result['type'] = entry
         elif key == 'function':
             result['type'] = entry
-        elif key in ('conditions', 'functions'):
-            result['condition' if key == 'conditions' else 'modifier'] = convert_mushroom_loot(entry)
+        elif key == 'conditions':
+            terms = convert_mushroom_loot(entry)
+            if terms:
+                result['condition'] = terms[0] if len(terms) == 1 else {
+                    'type': 'minecraft:all_of', 'terms': terms,
+                }
+        elif key == 'functions':
+            result['modifier'] = convert_mushroom_loot(entry)
         else:
             result[key] = convert_mushroom_loot(entry)
     return result
