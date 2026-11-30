@@ -1267,8 +1267,20 @@ impl Hooks for Mod {
     }
 
     fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
-        let HostSide::Server(host) = host else {
-            return Flow::Continue;
+        let host = match host {
+            HostSide::Server(host) => host,
+            HostSide::Client(host) => {
+                // Consume the predicted block use while still sending it to the server.
+                // Otherwise the client can fall through to using the held item.
+                let hit_gap = host.local_player()
+                    .and_then(|player| player.level(host))
+                    .is_some_and(|level| is_gap(&block_id(host, level, event.click.pos)));
+                if hit_gap {
+                    *event.cancellation_result = InteractionResult::Consume;
+                    return Flow::Cancel;
+                }
+                return Flow::Continue;
+            }
         };
         let Some(player) = player_named(host, event.click.player) else {
             return Flow::Continue;
