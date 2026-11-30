@@ -5,7 +5,7 @@ summary = "The recipes and the Potion of Dolphin's Grace of Minecraft Misogynist
 description = """
 **This is one of the two parts of [Minecraft Misogynist Unexpansion](https://playhorizon.dev/mods/misogynist_unexpansion_native), and does little alone.** Install both: this one, the assets, and the native part.
 
-It holds the recipes for honey, honeycomb, glow ink, froglights and fish eggs, the Potion of Dolphin's Grace, and the old water's textures."""
+It holds the recipes for honey, honeycomb, glow ink, froglights and fish eggs, the Potion of Dolphin's Grace, the old water's textures, and the loot and trade lists without Curse of Binding."""
 authors = ["mxpbxb"]
 owners = ["mxpbxb"]
 owner_ids = [73505523]
@@ -14,6 +14,14 @@ source = "https://github.com/mxpbxb/minecraft-misogynist-unexpansion"
 icon = "icons/misogynist_unexpansion.png"
 categories = ["game-mechanics", "library"]
 tags = ["vanilla", "recipes"]
+
+[[versions]]
+version = "0.2.3"
+published = "2026-11-30"
+game = "26.3"
+file = "misogynist_unexpansion-0.2.3.hmod"
+sha256 = "d04a7c4a0a58e658015cbb3eddb80e7ab21556e0756dc50c82b12b8dbe06169f"
+changelog = "No Curse of Binding in loot or trades: the loot, trade and treasure enchantment lists are vanilla's without it. Needs misogynist_unexpansion_native 0.20.2, which swaps it for Curse of Vanishing on what players already have."
 
 [[versions]]
 version = "0.2.2"

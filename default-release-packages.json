@@ -76,13 +76,13 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion-0.2.2/misogynist_unexpansion-0.2.2.hmod",
-    "sha256": "433fd51b94c166c2e15ba60bd4892bad10a9cf2516f1af06b36bf5c1613b4d24"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion-0.2.3/misogynist_unexpansion-0.2.3.hmod",
+    "sha256": "d04a7c4a0a58e658015cbb3eddb80e7ab21556e0756dc50c82b12b8dbe06169f"
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.20.1/misogynist_unexpansion_native-0.20.1.hmod",
-    "sha256": "699bbded1439b8aafd7e4996232119cfe03d6e278fb51ae79a7c31b17cd14308"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.20.2/misogynist_unexpansion_native-0.20.2.hmod",
+    "sha256": "f2045e9fc4a1766312e59063cccc082b3fadc736f5342f222b58297942e66f19"
   },
   {
     "kind": "content",
