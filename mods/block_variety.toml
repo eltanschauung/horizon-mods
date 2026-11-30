@@ -16,6 +16,14 @@ categories = ["decoration", "library"]
 tags = ["blocks", "building", "chisel", "assets"]
 
 [[versions]]
+version = "0.5.7"
+published = "2026-12-01"
+game = "26.3"
+file = "block_variety-0.5.7.hmod"
+sha256 = "f52428387b2bd0296920b9c2347e49c123faa948e53b0409d8237a81645ae6d6"
+changelog = "One copper chisel group: copper, exposed, weathered and oxidized copper (blocks, cut, chiseled and grates) with Chipped's and Chisel's copper. Chipped's waxed copper keeps its ids, so placed blocks stay, and is named as plain copper. Needs block_variety_native 0.7.9."
+
+[[versions]]
 version = "0.5.6"
 published = "2026-11-30"
 game = "26.3"

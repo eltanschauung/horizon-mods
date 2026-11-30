@@ -25,6 +25,14 @@ categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
 
 [[versions]]
+version = "0.7.9"
+published = "2026-12-01"
+game = "26.3"
+file = "block_variety_native-0.7.9.hmod"
+sha256 = "6b86364a8e411ae181fa6e88e1a37db628291f2cca14d41cdbdb6117278b40f5"
+changelog = "Copper never ages: the random tick of every block that ages in 26.3 is cancelled, so copper stays the stage it was placed at, and honeycomb doesn't wax a placed block. Every stage of copper chisels into every other, and the vanilla waxed blocks are in no group. Needs the assets 0.5.7."
+
+[[versions]]
 version = "0.7.8"
 published = "2026-12-01"
 game = "26.3"
