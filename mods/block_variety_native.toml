@@ -25,6 +25,14 @@ categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
 
 [[versions]]
+version = "0.7.6"
+published = "2026-11-29"
+game = "26.3"
+file = "block_variety_native-0.7.6.hmod"
+sha256 = "7c58df5d93141fe6dd9091870adf1583d938bd968047f01cac7f5bacc273c86f"
+changelog = "The transparent scaffold works as scaffolding: in it, or standing on top of it, you stay where you are; jump to go up, sneak to go down. Needs the assets 0.5.5."
+
+[[versions]]
 version = "0.7.5"
 published = "2026-11-29"
 game = "26.3"
