@@ -25,6 +25,14 @@ categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
 
 [[versions]]
+version = "0.8.0"
+published = "2026-12-01"
+game = "26.3"
+file = "block_variety_native-0.8.0.hmod"
+sha256 = "a0c4cd0f6cbf20e8aee4195f125e49e8b645e57db7c192e35a2bb110874b153c"
+changelog = "MrCrayfish's Furniture Mod: Refurbished's furniture works: right-click a chair, stool or sofa with an empty hand to sit on it (sneak to get up); a kitchen sink or basin fills a bucket or glass bottle with water; tables join the tables beside them. Needs the assets 0.5.8."
+
+[[versions]]
 version = "0.7.9"
 published = "2026-12-01"
 game = "26.3"

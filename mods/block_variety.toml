@@ -16,6 +16,14 @@ categories = ["decoration", "library"]
 tags = ["blocks", "building", "chisel", "assets"]
 
 [[versions]]
+version = "0.5.8"
+published = "2026-12-01"
+game = "26.3"
+file = "block_variety-0.5.8.hmod"
+sha256 = "9385070a0f1caedf6b815ad3b8574ecf89f37b91519a48d5c66640648e509fd1"
+changelog = "443 pieces of MrCrayfish's Furniture Mod: Refurbished's furniture (by MrCrayfish, used with his permission), each kind a chisel group of its own in a new Furniture tab, crafted from what Refurbished's workbench takes for it. Baths are left out. Seats, sinks and tables need block_variety_native 0.8.0; the rest are for looks."
+
+[[versions]]
 version = "0.5.7"
 published = "2026-12-01"
 game = "26.3"
