@@ -1,0 +1,42 @@
+id = "horizon_hugs"
+name = "Horizon Hugs"
+version = "0.1.0"
+description = "Sneak and right-click a nearby player to hug them."
+authors = ["eltanschauung"]
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.module]]
+id = "hug_feedback"
+file = "crates/horizon-client/src/game.rs"
+name = "horizon_hug_feedback"
+source = "src/mixins/feedback.rs"
+
+[[native.mixin]]
+id = "hug_server"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::lan_actions::interaction::Game::guest_interact"
+helper = "src/mixins/server.rs"
+bindings = [
+  {name = "game", ty = "&mut Game<'_>", value = "&mut *self"},
+  {name = "conn", ty = "u32", value = "conn"},
+  {name = "id", ty = "i32", value = "id"},
+  {name = "hand", ty = "Hand", value = "hand"},
+]
+
+[[native.mixin]]
+id = "hug_client"
+kind = "RETURN"
+target = "horizon_client::game::remote::interaction_prediction::Game::remote_use_entity"
+helper = "src/mixins/client.rs"
+bindings = [
+  {name = "game", ty = "&Game<'_>", value = "&*self"},
+  {name = "consumed", ty = "bool", value = "$value"},
+]
