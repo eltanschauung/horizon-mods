@@ -25,12 +25,12 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
-version = "0.45.8"
+version = "0.45.9"
 published = "2026-11-30"
 game = "26.3"
-file = "alice_dolls_native-0.45.8.hmod"
-sha256 = "94fea7e010f63484abe2f29e5d713c3c74278decaa4cfce54651c16e8b19d564"
-changelog = "Yuuka farms up to 8 blocks away instead of 5, and picks melons whole, as with Silk Touch, as she does pumpkins, instead of breaking them into slices. Needs the assets 0.17.0."
+file = "alice_dolls_native-0.45.9.hmod"
+sha256 = "dbbf85a92e5058450d9fefaddc98ce594154cb1c6508018f780f0137383a6dc5"
+changelog = "Yuuka sees ripe crops up to 30 blocks away: when nothing within her reach of 5 is ripe, she walks over to the nearest one she sees and harvests it. She picks melons whole, as with Silk Touch, as she does pumpkins, instead of breaking them into slices. Needs the assets 0.17.0."
 
 [[versions]]
 version = "0.45.6"
