@@ -25,6 +25,14 @@ categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
 
 [[versions]]
+version = "0.7.8"
+published = "2026-12-01"
+game = "26.3"
+file = "block_variety_native-0.7.8.hmod"
+sha256 = "fde628feb4961de7787b17c75cda458968e7174ffc88cb97caa3a3ec00a38af3"
+changelog = "Every scaffold chisels into every other: vanilla scaffolding, the transparent scaffold, the factory and large scaffolds and the fifteen metal ones. Each still chisels into the rest of its own group. With Build Tweaks, they build sideways as vanilla scaffolding does. Needs the assets 0.5.6."
+
+[[versions]]
 version = "0.7.7"
 published = "2026-11-30"
 game = "26.3"

@@ -6,6 +6,7 @@
 //!   it; right-click, and one block does.
 //! - Right-click a placed block of a group with the chisel: it becomes the group's next block
 //!   (sneaking, the one before), keeping its facing, connections and the rest of its state.
+//! - Every scaffold chisels into every other (`scaffolds`).
 use mod_api::*;
 use std::sync::Arc;
 
@@ -13,6 +14,7 @@ mod chisel_ui;
 mod frames;
 mod groups;
 mod names;
+mod scaffolds;
 mod trash;
 
 use chisel_ui::{MOD_ID, UI, Ui};
@@ -26,6 +28,9 @@ const CLICK: &str = "minecraft:ui.button.click";
 const CHIP: &str = "minecraft:block.stone.hit";
 /// The group `block` is in, if any.
 fn group_of(block: &str) -> Option<&'static [&'static str]> {
+    if let Some(g) = scaffolds::GROUPS.get(block) {
+        return Some(g);
+    }
     groups::GROUPS.iter().copied().find(|g| g.contains(&block))
 }
 

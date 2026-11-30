@@ -51,8 +51,13 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.7.7/block_variety_native-0.7.7.hmod",
-    "sha256": "41429cdecdab60a33d6fd39f643ac19b312267a5f029b2aeeb68659e65d2374d"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.7.8/block_variety_native-0.7.8.hmod",
+    "sha256": "fde628feb4961de7787b17c75cda458968e7174ffc88cb97caa3a3ec00a38af3"
+  },
+  {
+    "kind": "native",
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/build_tweaks-0.1.0/build_tweaks-0.1.0.hmod",
+    "sha256": "4a97e051896b51ab3a67ff1bc1ee56aa7990585af71c5ea0a07ccbcea4024292"
   },
   {
     "kind": "content",

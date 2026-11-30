@@ -1,0 +1,30 @@
+id = "build_tweaks"
+kind = "native-mod"
+name = "Build Tweaks"
+summary = "Placing tweaks after Effortless Building: turn the blocks you place, build beneath you, and Block Variety's scaffolds build sideways."
+description = """
+Placing tweaks, after Effortless Building's build modes (by Requios), written anew for Horizon. Needed on the server as well as the client.
+
+- **Turn Placed Blocks (R):** each press turns the blocks you place next to face north, east, south, west, up or down, then back to the game's own placement. The direction shows beside the crosshair. A block with a facing takes the direction; a log or pillar the line along it. Doors and beds place as usual.
+- **Build Beneath (B):** while it is on ("Beneath" beside the crosshair), using a block while looking at nothing puts it under your feet, or when that is taken, in front of the block you stand on. Walk out and keep using it to bridge, or jump and use it to pillar up. Build rights (spawn protection, adventure mode) are kept, and in survival the block is used up.
+- **Scaffolds build sideways:** with [Block Variety](https://playhorizon.dev/mods/block_variety_native), using one of its scaffolds on a scaffold puts it at the end of the row you look along (on its top, at the top of the column), up to 16 blocks out, as vanilla scaffolding does. Sneak to place it against the face you clicked.
+
+Both keys can be changed in Controls.
+
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. No Minecraft code or assets are included, and no code of Effortless Building."""
+authors = ["mxpbxb"]
+owners = ["mxpbxb"]
+owner_ids = [73505523]
+license = "MIT"
+source = "https://github.com/mxpbxb/build-tweaks"
+icon = "icons/build_tweaks.png"
+categories = ["utility", "game-mechanics"]
+tags = ["building", "placement", "scaffolding"]
+
+[[versions]]
+version = "0.1.0"
+published = "2026-12-01"
+game = "26.3"
+file = "build_tweaks-0.1.0.hmod"
+sha256 = "4a97e051896b51ab3a67ff1bc1ee56aa7990585af71c5ea0a07ccbcea4024292"
+changelog = "First release: Turn Placed Blocks (R), Build Beneath (B), and Block Variety's scaffolds build sideways."

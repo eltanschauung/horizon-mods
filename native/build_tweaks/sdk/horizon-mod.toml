@@ -1,0 +1,14 @@
+id = "build_tweaks"
+name = "Build Tweaks"
+version = "0.1.0"
+description = "Placing tweaks after Effortless Building: turn the blocks you place (R), build beneath you (B), and Block Variety's scaffolds build sideways."
+authors = ["mxpbxb"]
+license = "MIT"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "71156c86c351fa42a77f616c8422412eaaae0760"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
