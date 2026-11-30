@@ -34,6 +34,14 @@ categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
 
 [[versions]]
+version = "0.20.3"
+published = "2026-12-01"
+game = "26.3"
+file = "misogynist_unexpansion_native-0.20.3.hmod"
+sha256 = "bdf3d3625145be60bf5e66be947bcb512a3e8c413a818f00f66a8338200d534d"
+changelog = "Old babies keep their armour, flames and death fall: baby zombies, husks, drowned, zombie villagers, piglins and zombified piglins drawn the old way wear their armour (the grown armour, shrunk with the old body) and hold their items again, a burning baby shows flames, and every old baby falls onto its side as it dies."
+
+[[versions]]
 version = "0.20.2"
 published = "2026-11-30"
 game = "26.3"
