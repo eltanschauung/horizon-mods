@@ -7,7 +7,7 @@ description = """
 
 Chipped (by Terrarium), Chisel (by the Chisel team) and Block Carpentry (by PianoManu) in one mod, with the Item Trash Can of Trash Cans (by SuperMartijn642), ported with their creators' permission:
 
-- **7,074 block variants:** Chipped's blocks (Chipped 1.18.1's, and 1.18.2's for the vanilla blocks 1.18.1 has none for, recoloured to Programmer Art Continuation), without its workbenches, its glossiest variants and most of those for blocks few build with, and 2,371 of Chisel's variants, each a block of its own that behaves as its vanilla block does.
+- **7,008 block variants:** Chipped's blocks (Chipped 1.18.1's, and 1.18.2's for the vanilla blocks 1.18.1 has none for, recoloured to Programmer Art Continuation), without its workbenches, its glossiest variants and most of those for blocks few build with, and 2,371 of Chisel's variants, each a block of its own that behaves as its vanilla block does.
 - **The chisel:** right-click with it, holding blocks in your other hand, for its own screen: every block of their group as icons, with a search. Click one to turn the whole stack into it, right-click to turn one. Right-click a placed block with it to turn it into the group's next block (sneaking, the one before), keeping its facing and state.
 - **Frames:** 37 frames (block, falling block, slab, stairs, slope, edged slope, wall, fence, gate, door, trapdoor, pane, carpet, ladder, button, pressure plate, layered block, bed, chest, daylight detector, and their illusion twins) that take on the look of any block put in them. The hammer takes the block back out.
 - **Item Trash Can:** nine slots, and whatever goes in, from your hand or a hopper, is gone the next tick.
@@ -23,6 +23,14 @@ source = "https://github.com/mxpbxb/block-variety"
 icon = "icons/block_variety_native.png"
 categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
+
+[[versions]]
+version = "0.7.7"
+published = "2026-11-30"
+game = "26.3"
+file = "block_variety_native-0.7.7.hmod"
+sha256 = "41429cdecdab60a33d6fd39f643ac19b312267a5f029b2aeeb68659e65d2374d"
+changelog = "The chisel's groups without the 66 textureless logs the assets 0.5.6 leave out. Needs the assets 0.5.6."
 
 [[versions]]
 version = "0.7.6"
