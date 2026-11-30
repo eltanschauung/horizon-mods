@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 MOD_ID = "horizon_gensokyo_legacy"
@@ -35,6 +36,16 @@ def main() -> None:
         subprocess.run([tool, "build"], cwd=project, check=True)
         package = project / "target" / "horizon-mod" / f"{MOD_ID}.hmod"
         subprocess.run([tool, "check", package, "--json"], check=True)
+        expected_content = {
+            path.relative_to(ROOT / "content").as_posix()
+            for folder in ("assets", "data")
+            for path in (ROOT / "content" / folder).rglob("*")
+            if path.is_file()
+        }
+        with ZipFile(package) as archive:
+            missing = expected_content.difference(archive.namelist())
+        if missing:
+            raise SystemExit(f"Combined Gensokyo package is missing {len(missing)} content files.")
         destination = output / package.name
         package.replace(destination)
     print(destination)
