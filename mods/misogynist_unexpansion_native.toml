@@ -34,6 +34,14 @@ categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
 
 [[versions]]
+version = "0.20.4"
+published = "2026-12-01"
+game = "26.3"
+file = "misogynist_unexpansion_native-0.20.4.hmod"
+sha256 = "d9ce8601f6a0a657c0a68c398d20fe80a8a266ce995f30e704116a6705d3ce58"
+changelog = "A small gameplay tweak."
+
+[[versions]]
 version = "0.20.3"
 published = "2026-12-01"
 game = "26.3"

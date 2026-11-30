@@ -230,6 +230,17 @@ impl Hooks for Mod {
         villagers::interact_entity(host, event)
     }
 
+    fn living_entity_use_item_finish(&self, host: HostSide<'_>, event: &mut mod_api::LivingEntityUseItemFinishEvent<'_>) {
+        let HostSide::Server(host) = host else { return };
+        if event.stack.item().id(&*host) != "minecraft:golden_carrot" {
+            return;
+        }
+        let Some(living) = event.entity.and_then(|id| host.entity(id as u32)).and_then(|e| host.living(e)) else { return };
+        if let Some(key) = host.effect_key("minecraft:regeneration") {
+            living.add_effect(host, &mod_api::ActiveEffect::new(key, 200, 0, false, true, true));
+        }
+    }
+
     /// The sculk, bottle o' enchanting and flora recipes, into the data the server loads.
     fn data_pack_files(&self, _: &mut dyn ServerHost, event: &mut DataPackFilesEvent<'_>) {
         event.files.extend(farming::recipes());
