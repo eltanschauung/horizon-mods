@@ -179,24 +179,27 @@ pub fn slot_title(slot: Slot) -> Text {
     ))
 }
 
-pub fn tooltip(
+fn hovered_slot(rect: [f32; 4], mask: u16, mouse: [f32; 2]) -> Option<Slot> {
+    slots(rect, mask)
+        .find(|&(_, bounds)| contains(bounds, mouse))
+        .map(|(slot, _)| slot)
+}
+
+pub fn hovered_stack(
     host: &dyn ClientHost,
-    draw: &mut dyn DrawContext,
-    rect: [f32; 4],
+    screen: &ScreenView<'_>,
     mask: u16,
-    mouse: [f32; 2],
-) {
-    let Some((slot, _)) = slots(rect, mask).find(|&(_, bounds)| contains(bounds, mouse)) else {
-        return;
-    };
-    let title = EQUIPPED
-        .with_borrow(|equipped| {
-            equipped[slot as usize]
-                .as_ref()
-                .map(|stack| Text::literal(host.hover_name(stack)))
-        })
-        .unwrap_or_else(|| slot_title(slot));
-    let _ = draw.gui_tooltip(&[title], mouse);
+) -> Option<ItemStack> {
+    let slot = hovered_slot(panel(host, screen, mask)?, mask, screen.mouse)?;
+    EQUIPPED.with_borrow(|equipped| equipped[slot as usize].clone())
+}
+
+pub fn empty_tooltip(draw: &mut dyn DrawContext, rect: [f32; 4], mask: u16, mouse: [f32; 2]) {
+    if let Some(slot) = hovered_slot(rect, mask, mouse)
+        && EQUIPPED.with_borrow(|equipped| equipped[slot as usize].is_none())
+    {
+        let _ = draw.gui_tooltip(&[slot_title(slot)], mouse);
+    }
 }
 
 pub fn press(

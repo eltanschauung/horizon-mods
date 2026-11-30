@@ -9,7 +9,7 @@ capabilities = ["registries"]
 
 [native]
 game = "26.3"
-horizon = "fd841ab9704891f4c1d75f5a6bfd53799637184a"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 
 [[native.mixin]]
@@ -49,4 +49,14 @@ helper = "src/mixins/cursor_sync.rs"
 bindings = [
     { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
     { name = "level", ty = "&Level", value = "&level" },
+]
+
+[[native.mixin]]
+id = "curios-equipped-tooltip"
+kind = "HEAD"
+target = "horizon_client::game::stations::Game::draw_slot_tooltip"
+helper = "src/mixins/equipped_tooltip.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
 ]

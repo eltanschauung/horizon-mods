@@ -1,11 +1,11 @@
 pub mod api;
-pub mod quick_equip;
 mod inline;
 mod menu;
+pub mod quick_equip;
 
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex};
+use std::{cell::Cell, collections::HashSet};
 
 use mod_api::*;
 
@@ -327,11 +327,24 @@ impl Hooks for Curios {
         }
     }
 
+    fn render_tooltip_gather_components(
+        &self,
+        _: &dyn ClientHost,
+        event: &mut RenderTooltipGatherComponentsEvent<'_>,
+    ) -> Flow {
+        if let Some(width) = INLINE_TOOLTIP_WIDTH.get()
+            && (event.max_width < 0 || event.max_width > width)
+        {
+            event.max_width = width;
+        }
+        Flow::Continue
+    }
+
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
         let mask = CLIENT_MASK.load(Relaxed);
         let mouse = event.screen.mouse;
         if let Some(rect) = inline::panel(host, event.screen, mask) {
-            inline::tooltip(host, event.draw, rect, mask, mouse);
+            inline::empty_tooltip(event.draw, rect, mask, mouse);
         } else if let Some(bounds) = button(host, event.screen) {
             if contains(bounds, mouse) {
                 let _ = event
@@ -443,4 +456,26 @@ pub fn screen_layout(menu_id: &str) -> Option<Screen> {
             .collect(),
         ..Screen::default()
     })
+}
+
+pub fn inline_hovered_stack(host: &dyn ClientHost, screen: &ScreenView<'_>) -> Option<ItemStack> {
+    inline::hovered_stack(host, screen, CLIENT_MASK.load(Relaxed))
+}
+
+thread_local! {
+    static INLINE_TOOLTIP_WIDTH: Cell<Option<i32>> = const { Cell::new(None) };
+}
+
+pub struct InlineTooltipWidth(Option<i32>);
+
+impl InlineTooltipWidth {
+    pub fn limit(width: i32) -> Self {
+        Self(INLINE_TOOLTIP_WIDTH.replace(Some(width)))
+    }
+}
+
+impl Drop for InlineTooltipWidth {
+    fn drop(&mut self) {
+        INLINE_TOOLTIP_WIDTH.set(self.0);
+    }
 }
