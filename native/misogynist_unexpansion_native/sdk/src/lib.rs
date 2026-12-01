@@ -35,6 +35,8 @@
 //!   in a world stay. They and kelp are crafted instead (`ground.rs`).
 //! - The old water: beta's textures (the content mod's), no biome tint and the old water fog, the
 //!   last two switched in `old_water.cfg` (`water.rs`, after Nostalgic Tweaks' old water fog).
+//! - No Curse of Binding: what a player carries with it has Curse of Vanishing instead
+//!   (`binding.rs`); the content mod keeps it out of loot and trades.
 //! - No Dried Ghast, and no Pigstep: C418's discs in its place (`retired.rs`).
 //!
 //! The first recipes and the Potion of Dolphin's Grace are the content mod `misogynist_unexpansion`;
@@ -42,6 +44,7 @@
 
 mod anvil;
 mod babies;
+mod binding;
 mod config;
 mod enchant;
 mod farming;
@@ -347,6 +350,9 @@ impl Hooks for Mod {
         let n = SCAN.fetch_add(1, Ordering::Relaxed);
         if n % 10 == 0 {
             babies::scan(host, level);
+        }
+        if n % 20 == 7 {
+            binding::scan(host, level);
         }
         if n % 40 == 5 {
             // Mobs are put back to their original look as they join; this pass reads each one's

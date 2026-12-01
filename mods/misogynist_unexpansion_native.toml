@@ -18,6 +18,7 @@ description = """
 - **Walk on powder snow** as if you wore leather boots, and **right-click a grown crop** to harvest and replant it.
 - **Key Binds search by key:** the Key Binds search finds a binding by the key it is on.
 - **The old water:** beta's water textures (with the assets), beta's one blue everywhere (warm and lukewarm oceans a little lighter) and the old dark, thick water fog; each switched in `old_water.cfg`.
+- **No Curse of Binding:** nothing gives it (with the assets), and what a player already has with it gets Curse of Vanishing instead.
 - **No Dried Ghast, no Pigstep:** the Dried Ghast has no recipe and drops nothing; a Pigstep disc in any loot is one of C418's original discs instead.
 - **Fishing as it was:** treasure anywhere again, not only in open water, and tropical fish 7 times in 100.
 - **Recipes for what they gave:** honey (slime, sugar, a bottle), honeycomb (smelted honey), glow ink (ink and glowstone), froglights (a light block ringed with slime), fish eggs (nine tropical fish), fish scales (from tropical fish; turtle scutes and eggs are named fish scales and fish eggs) and a Potion of Dolphin's Grace (crafted).
@@ -31,6 +32,14 @@ source = "https://github.com/mxpbxb/minecraft-misogynist-unexpansion"
 icon = "icons/misogynist_unexpansion_native.png"
 categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
+
+[[versions]]
+version = "0.20.2"
+published = "2026-11-30"
+game = "26.3"
+file = "misogynist_unexpansion_native-0.20.2.hmod"
+sha256 = "f2045e9fc4a1766312e59063cccc082b3fadc736f5342f222b58297942e66f19"
+changelog = "No Curse of Binding: anything a player carries with it (worn, in the inventory, or a book) has Curse of Vanishing in its place within a second, so armour comes off like any other and vanishes at death. With the assets 0.2.3, nothing gives Binding any more. Needs the assets 0.2.3."
 
 [[versions]]
 version = "0.20.1"
