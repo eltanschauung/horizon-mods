@@ -6,13 +6,21 @@
 //!   it; right-click, and one block does.
 //! - Right-click a placed block of a group with the chisel: it becomes the group's next block
 //!   (sneaking, the one before), keeping its facing, connections and the rest of its state.
+//! - Every scaffold chisels into every other (`scaffolds`).
+//! - Copper never ages, and honeycomb doesn't wax it (`copper`); every stage chisels into every other.
+//! - MrCrayfish's Furniture Mod: Refurbished's furniture (`furniture`): its seats are sat on, its sinks
+//!   give water, and its tables join up.
 use mod_api::*;
 use std::sync::Arc;
 
 mod chisel_ui;
+mod copper;
 mod frames;
+mod furniture;
+mod furniture_ids;
 mod groups;
 mod names;
+mod scaffolds;
 mod trash;
 
 use chisel_ui::{MOD_ID, UI, Ui};
@@ -26,6 +34,9 @@ const CLICK: &str = "minecraft:ui.button.click";
 const CHIP: &str = "minecraft:block.stone.hit";
 /// The group `block` is in, if any.
 fn group_of(block: &str) -> Option<&'static [&'static str]> {
+    if let Some(g) = scaffolds::GROUPS.get(block) {
+        return Some(g);
+    }
     groups::GROUPS.iter().copied().find(|g| g.contains(&block))
 }
 
@@ -225,6 +236,14 @@ impl Hooks for Mod {
             .build();
         let _ = r.block_entity_part(&frame, Frame);
         let _ = r.block_entity_part(&trash, Trash);
+        for &block in copper::WEATHERING {
+            let key = r.block_key(block);
+            r.block_part(key, copper::Unaging);
+        }
+        for &block in furniture_ids::TABLES {
+            let key = r.block_key(block);
+            r.block_part(key, furniture::Table);
+        }
         for &block in groups::FRAMES.iter().chain(std::iter::once(&trash::BLOCK)) {
             if let Some(container) = frames::container(block).or_else(|| trash::container(block)) {
                 let key = r.block_key(block);
@@ -236,6 +255,13 @@ impl Hooks for Mod {
             .optional()
             .play_to_server(PayloadId(chisel_ui::CHOOSE.into()), Arc::new(Choose))
             .play_to_client(PayloadId(chisel_ui::OPEN.into()), Some(Arc::new(Open)));
+    }
+
+    /// Seats whose sitters got up go.
+    fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
+        if matches!(event.phase, ServerTickPhase::ServerTickEnd { .. }) {
+            furniture::tick(host);
+        }
     }
 
     fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
@@ -269,6 +295,29 @@ impl Hooks for Mod {
             Some(i) => state.split_at(i),
             None => (state.as_str(), ""),
         };
+        // Furniture: a seat sat on with an empty hand (not sneaking), a sink filling a bucket or bottle.
+        if let Some(height) = furniture::seat_height(block)
+            && click.stack.is_none()
+            && !player.is_secondary_use_active(host).unwrap_or(false)
+            && furniture::sit(host, player, level, click.pos, height)
+        {
+            *event.cancellation_result = InteractionResult::Success;
+            return Flow::Cancel;
+        }
+        if furniture::is_sink(block)
+            && let Some(item) = click.stack.map(|stack| stack.item().id(host))
+            && furniture::fill(host, player, level, click.pos, click.hand, &item)
+        {
+            *event.cancellation_result = InteractionResult::Success;
+            return Flow::Cancel;
+        }
+        // Honeycomb waxes nothing: copper doesn't age, so it has no waxed form.
+        if copper::weathers(block)
+            && click.stack.is_some_and(|stack| stack.item().id(host) == "minecraft:honeycomb")
+        {
+            *event.cancellation_result = InteractionResult::Pass;
+            return Flow::Cancel;
+        }
         let chisel = click
             .stack
             .is_some_and(|stack| stack.item().id(host) == CHISEL);
@@ -454,6 +503,17 @@ mod tests {
             step("block_variety:obsidian_1", false).map(|b| b != "block_variety:obsidian_1"),
             Some(true)
         );
+    }
+
+    #[test]
+    fn every_stage_of_copper_chisels_into_every_other() {
+        let group = group_of("minecraft:copper_block").unwrap();
+        for stage in ["minecraft:exposed_copper", "minecraft:weathered_cut_copper", "minecraft:oxidized_copper_grate"] {
+            assert!(group.contains(&stage), "{stage}");
+        }
+        assert!(group.iter().all(|b| !b.starts_with("minecraft:waxed_")));
+        assert!(group_of("minecraft:waxed_copper_block").is_none());
+        assert!(copper::weathers("minecraft:exposed_copper_bulb") && !copper::weathers("minecraft:waxed_copper_block"));
     }
 
     #[test]

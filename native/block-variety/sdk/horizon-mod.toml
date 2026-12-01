@@ -1,7 +1,7 @@
 id = "block_variety_native"
 name = "Block Variety"
-version = "0.7.7"
-description = "Chisel block variants, camouflage frames and item trash cans."
+version = "0.8.0"
+description = "Chisel block variants, camouflage frames, item trash cans, and furniture seats, sinks and tables."
 authors = ["mxpbxb"]
 license = "All Rights Reserved"
 api = "0.2"
