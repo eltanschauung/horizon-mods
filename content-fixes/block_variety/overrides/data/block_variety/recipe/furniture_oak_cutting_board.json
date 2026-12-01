@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    "#minecraft:wooden_slabs",
+    "#minecraft:wooden_slabs"
+  ],
+  "result": {
+    "id": "block_variety:oak_cutting_board",
+    "count": 1
+  }
+}
