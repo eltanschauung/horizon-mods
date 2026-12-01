@@ -30,7 +30,7 @@ impl Cooldowns {
         if self.hug.contains_key(&sender) {
             return Hug::CoolingDown;
         }
-        self.hug.insert(sender, now + Duration::from_secs(3));
+        self.hug.insert(sender, now + Duration::from_secs(5));
 
         self.regeneration.retain(|_, expiry| *expiry > now);
         let regenerate =
