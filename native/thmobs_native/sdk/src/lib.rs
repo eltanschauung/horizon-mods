@@ -1925,6 +1925,73 @@ const TINT: [[u8; 3]; 8] = [
     [255, 255, 255],
 ];
 
+fn phantom_tint(entity_id: u32) -> [u8; 3] {
+    TINT[entity_id as usize % TINT.len()]
+}
+
+/// Keep the nearest four lights in the renderer's shared frame budget.
+fn glow_lights(host: &dyn ClientHost, event: &mut mod_api::VisualsEvent<'_>) {
+    const RANGE: f64 = 24.0;
+    const RADIUS: f32 = 11.0;
+    const INTENSITY: f32 = 0.4;
+    let Some(origin) = host
+        .local_player()
+        .and_then(|player| player.entity().position(host))
+    else {
+        return;
+    };
+    let Some(level) = host.level(host.dimension()) else {
+        return;
+    };
+    let mut closest = [(
+        f64::INFINITY,
+        mod_api::ColoredLight::new([0.0; 3], 0, RADIUS, INTENSITY),
+    ); 4];
+    let min = origin.map(|value| value - RANGE);
+    let max = origin.map(|value| value + RANGE);
+    for entity in level.entities_in(host, min, max).unwrap_or_default() {
+        let Some(mut at) = entity.position(host) else {
+            continue;
+        };
+        at[1] += 0.5;
+        let distance = at
+            .iter()
+            .zip(origin)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>();
+        if !distance.is_finite() || distance > RANGE * RANGE || distance >= closest[3].0 {
+            continue;
+        }
+        let tint = match entity.kind(host).map(|kind| kind.id(host)).as_deref() {
+            Some("thmobs:phantom") => phantom_tint(entity.id()),
+            Some("thmobs:familiar" | "thmobs:ice_familiar") => [255; 3],
+            _ => continue,
+        };
+        if entity.is_invisible(host) == Some(true)
+            || host
+                .living(entity)
+                .and_then(|mob| mob.health(host))
+                .is_some_and(|health| health <= 0.0)
+        {
+            continue;
+        }
+        let slot = closest.partition_point(|candidate| candidate.0 <= distance);
+        closest.copy_within(slot..3, slot + 1);
+        let [r, g, b] = tint;
+        let rgb = u32::from_be_bytes([0, r, g, b]);
+        closest[slot] = (
+            distance,
+            mod_api::ColoredLight::new(at, rgb, RADIUS, INTENSITY),
+        );
+    }
+    event.lights.extend(
+        closest
+            .into_iter()
+            .take_while(|(distance, _)| distance.is_finite())
+            .map(|(_, light)| light),
+    );
+}
+
 fn strip(form: u8) -> Option<&'static str> {
     Some(match form {
         form::SMALL | form::TINY | form::MEDIUM => "thmobs:entity/shot/small",
@@ -2374,7 +2441,7 @@ fn draw_glows(
             continue;
         };
         let at = V3::from_array(position) + v3(0.0, 0.5, 0.0);
-        let tint = TINT[(e.id() % 8) as usize];
+        let tint = phantom_tint(e.id());
         let mut quads: Vec<(String, [f32; 4], V3, f64, [u8; 4])> = Vec::new();
         if sprite == "light" {
             let t = (view.game_time as f64 + partial) % 20.0;
@@ -2975,6 +3042,10 @@ impl Hooks for Mod {
 
     /// Ours are drawn with their own models and textures, posed as the original posed them; the
     /// phantoms and familiars as a glow facing the camera.
+    fn visuals(&self, host: &dyn ClientHost, event: &mut mod_api::VisualsEvent<'_>) {
+        glow_lights(host, event);
+    }
+
     fn render_living_pre(
         &self,
         host: &dyn ClientHost,
