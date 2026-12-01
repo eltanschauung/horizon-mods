@@ -549,6 +549,14 @@ pub fn draw(host: &dyn mod_api::ClientHost, event: &mut RenderLivingPreEvent<'_>
     // The model and its overlays' models, each with its texture and tint.
     let mut passes: Vec<(String, String, u32)> = vec![(o.layer.to_owned(), look.texture.clone(), 0xFF_FF_FF)];
     passes.extend(look.overlays.iter().cloned());
+    // Its armour after them: the grown armour models, shrunk as the body is. Not flashed red.
+    let living = host.entity(mob.id).and_then(|e| host.living(e));
+    let skin = passes.len();
+    if let Some(l) = living
+        && matches!(o.anim, Anim::Zombie | Anim::Humanoid)
+    {
+        passes.extend(armour(host, o, l));
+    }
     let Ok(mut baked) = BAKED.lock() else { return Flow::Continue };
     for (layer, _, _) in &passes {
         if !baked.contains_key(layer) {
@@ -562,17 +570,27 @@ pub fn draw(host: &dyn mod_api::ClientHost, event: &mut RenderLivingPreEvent<'_>
         }
     }
     let hurt = mob.hurt_time > 0 || mob.death_time > 0;
+    let burning = host.entity(mob.id).and_then(|e| e.fire_ticks(host)).unwrap_or(0) > 0;
     let draw = &mut *event.draw;
+    if burning {
+        flames(draw, mob.kind);
+    }
     draw.push();
+    if mob.death_time > 0 {
+        // LivingEntityRenderer.setupRotations: it tips over onto its side as it dies (this
+        // draw is turned half round from vanilla's, so the other way about z).
+        let f = ((mob.death_time as f32 + mob.partial - 1.0) / 20.0 * 1.6).max(0.0).sqrt().min(1.0);
+        draw.rotate_about([0.0, 0.0, 1.0], -f * 90.0, [0.0; 3]);
+    }
     if let Shape::Whole(s) = o.shape {
         draw.scale([s, s, s]);
     }
     draw.scale([1.0, -1.0, -1.0]);
     draw.translate([0.0, -1.501, 0.0]);
-    for (layer, texture, tint) in &passes {
+    for (i, (layer, texture, tint)) in passes.iter().enumerate() {
         let Some(root) = baked.get_mut(layer) else { continue };
         pose(root, o.anim, mob);
-        let tint = if hurt { tint & 0xFF_99_99 } else { *tint };
+        let tint = if hurt && i < skin { tint & 0xFF_99_99 } else { *tint };
         match o.shape {
             Shape::Whole(_) => {
                 draw.model_part(root, texture, 0xFF00_0000 | tint);
@@ -598,8 +616,131 @@ pub fn draw(host: &dyn mod_api::ClientHost, event: &mut RenderLivingPreEvent<'_>
             }
         }
     }
+    // What it holds, in the hands of the posed model (the body's size for a split one).
+    if let Some(l) = living
+        && let Some(root) = baked.get(o.layer)
+    {
+        draw.push();
+        if let Shape::Split { body_scale, body_y, .. } = o.shape {
+            draw.scale([body_scale, body_scale, body_scale]);
+            draw.translate([0.0, body_y / 16.0, 0.0]);
+        }
+        held(host, draw, root, l, mob.id);
+        draw.pop();
+    }
     draw.pop();
     Flow::Cancel
+}
+
+/// `HumanoidArmorLayer`'s models and textures for what `living` wears: the grown ones (`humanoid`,
+/// `humanoid_leggings`), leather tinted with its overlay over it.
+fn armour(host: &dyn mod_api::ClientHost, o: &Old, living: mod_api::LivingRef) -> Vec<(String, String, u32)> {
+    use mod_api::EquipmentSlot as S;
+    let mut out = Vec::new();
+    let Some(base) = o.layer.strip_suffix("#main") else { return out };
+    for (slot, part) in [(S::Head, "helmet"), (S::Chest, "chestplate"), (S::Legs, "leggings"), (S::Feet, "boots")] {
+        let Some(stack) = living.equipment(host, slot) else { continue };
+        let id = stack.item().id(host);
+        let Some(material) = id
+            .strip_prefix("minecraft:")
+            .and_then(|n| n.strip_suffix(part))
+            .and_then(|n| n.strip_suffix('_'))
+        else {
+            continue;
+        };
+        let asset = match material {
+            "golden" => "gold",
+            "turtle" => "turtle_scute",
+            other => other,
+        };
+        let folder = if part == "leggings" { "humanoid_leggings" } else { "humanoid" };
+        let model = format!("{base}#{part}");
+        if asset == "leather" {
+            out.push((model.clone(), format!("entity/equipment/{folder}/leather"), dyed(&stack).unwrap_or(0xA0_65_40)));
+            out.push((model, format!("entity/equipment/{folder}/leather_overlay"), 0xFF_FF_FF));
+        } else {
+            out.push((model, format!("entity/equipment/{folder}/{asset}"), 0xFF_FF_FF));
+        }
+    }
+    out
+}
+
+/// A stack's `minecraft:dyed_color`, as a number or as `{rgb: n}`.
+fn dyed(stack: &mod_api::ItemStack) -> Option<u32> {
+    match stack.components()?.as_nbt().get(&"minecraft:dyed_color".into())? {
+        Tag::Int(n) => Some(*n as u32 & 0xFF_FF_FF),
+        Tag::Compound(c) => number(c, "rgb").map(|n| n as u32 & 0xFF_FF_FF),
+        _ => None,
+    }
+}
+
+/// `ItemInHandLayer`: the main hand's stack in the right arm, the off hand's in the left, under a
+/// pose in the model's frame.
+fn held(host: &dyn mod_api::ClientHost, draw: &mut dyn mod_api::BlockEntityDrawContext, root: &ModelPart, living: mod_api::LivingRef, id: u32) {
+    use mod_api::{EquipmentSlot as S, ItemDisplayContext as D};
+    for (slot, arm, display, side) in [(S::MainHand, "right_arm", D::ThirdPersonRightHand, 1.0), (S::OffHand, "left_arm", D::ThirdPersonLeftHand, -1.0)] {
+        let Some(stack) = living.equipment(host, slot) else { continue };
+        let Some(p) = root.get_child(arm) else { continue };
+        draw.push();
+        // ModelPart.translateAndRotate: moved, then turned about z, y and x.
+        draw.translate([p.x / 16.0, p.y / 16.0, p.z / 16.0]);
+        draw.rotate_about([0.0, 0.0, 1.0], p.z_rot.to_degrees(), [0.0; 3]);
+        draw.rotate_about([0.0, 1.0, 0.0], p.y_rot.to_degrees(), [0.0; 3]);
+        draw.rotate_about([1.0, 0.0, 0.0], p.x_rot.to_degrees(), [0.0; 3]);
+        draw.rotate_about([1.0, 0.0, 0.0], -90.0, [0.0; 3]);
+        draw.rotate_about([0.0, 1.0, 0.0], 180.0, [0.0; 3]);
+        draw.translate([side / 16.0, 0.125, -0.625]);
+        draw.item(&stack, display, None, id as i32);
+        draw.pop();
+    }
+}
+
+/// The grown mob's box (`EntityType` width and height): a baby's is half.
+fn grown_size(kind: &str) -> [f32; 2] {
+    match kind {
+        "minecraft:cow" | "minecraft:mooshroom" => [0.9, 1.4],
+        "minecraft:pig" => [0.9, 0.9],
+        "minecraft:sheep" => [0.9, 1.3],
+        "minecraft:chicken" => [0.4, 0.7],
+        "minecraft:wolf" => [0.6, 0.85],
+        "minecraft:cat" | "minecraft:ocelot" => [0.6, 0.7],
+        "minecraft:rabbit" => [0.49, 0.5],
+        "minecraft:hoglin" | "minecraft:zoglin" => [1.3965, 1.4],
+        "minecraft:horse" | "minecraft:skeleton_horse" | "minecraft:zombie_horse" => [1.3965, 1.6],
+        "minecraft:donkey" => [1.3965, 1.5],
+        "minecraft:mule" => [1.3965, 1.6],
+        "minecraft:squid" | "minecraft:glow_squid" => [0.8, 0.8],
+        _ => [0.6, 1.95],
+    }
+}
+
+/// `EntityRenderer`'s flames on a burning baby, its height in shrinking layers of fire as vanilla
+/// stacks them, on two crossed planes (this draw doesn't know where the camera is), lit full.
+fn flames(draw: &mut dyn mod_api::BlockEntityDrawContext, kind: &str) {
+    let [w, h] = grown_size(kind).map(|s| s * 0.5);
+    let scale = w * 1.4;
+    let light = draw.light();
+    draw.set_light(0x00F0_00F0);
+    let mut remaining = h / scale;
+    let (mut half, mut y, mut i) = (0.5f32, 0.0f32, 0);
+    while remaining > 0.0 {
+        let sprite = if i % 2 == 0 { "block/fire_0" } else { "block/fire_1" };
+        let uv = if (i / 2) % 2 == 0 { [0.0, 0.0, 16.0, 16.0] } else { [16.0, 0.0, 0.0, 16.0] };
+        let (a, top, bottom) = (half * scale, (y + 1.4) * scale, y * scale);
+        for plane in [
+            [[-a, top, 0.0], [-a, bottom, 0.0], [a, bottom, 0.0], [a, top, 0.0]],
+            [[0.0, top, -a], [0.0, bottom, -a], [0.0, bottom, a], [0.0, top, a]],
+        ] {
+            draw.quad(sprite, plane, uv, 0xFF_FF_FF);
+            let back = [plane[3], plane[2], plane[1], plane[0]];
+            draw.quad(sprite, back, uv, 0xFF_FF_FF);
+        }
+        remaining -= 0.45;
+        y += 0.45;
+        half *= 0.9;
+        i += 1;
+    }
+    draw.set_light(light);
 }
 
 #[cfg(test)]
