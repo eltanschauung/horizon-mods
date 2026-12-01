@@ -1929,10 +1929,12 @@ fn phantom_tint(entity_id: u32) -> [u8; 3] {
     TINT[entity_id as usize % TINT.len()]
 }
 
-/// Keep the nearest four lights in the renderer's shared frame budget.
+/// Keep the nearest lights in the renderer's shared frame budget.
 fn glow_lights(host: &dyn ClientHost, event: &mut mod_api::VisualsEvent<'_>) {
     const RANGE: f64 = 24.0;
-    const RADIUS: f32 = 11.0;
+    // Half of a torch’s 14-block dynamic light radius.
+    const RADIUS: f32 = 7.0;
+    const MAX_LIGHTS: usize = 8;
     const INTENSITY: f32 = 0.4;
     let Some(origin) = host
         .local_player()
@@ -1946,7 +1948,7 @@ fn glow_lights(host: &dyn ClientHost, event: &mut mod_api::VisualsEvent<'_>) {
     let mut closest = [(
         f64::INFINITY,
         mod_api::ColoredLight::new([0.0; 3], 0, RADIUS, INTENSITY),
-    ); 4];
+    ); MAX_LIGHTS];
     let min = origin.map(|value| value - RANGE);
     let max = origin.map(|value| value + RANGE);
     for entity in level.entities_in(host, min, max).unwrap_or_default() {
@@ -1959,7 +1961,10 @@ fn glow_lights(host: &dyn ClientHost, event: &mut mod_api::VisualsEvent<'_>) {
             .zip(origin)
             .map(|(a, b)| (a - b).powi(2))
             .sum::<f64>();
-        if !distance.is_finite() || distance > RANGE * RANGE || distance >= closest[3].0 {
+        if !distance.is_finite()
+            || distance > RANGE * RANGE
+            || distance >= closest[MAX_LIGHTS - 1].0
+        {
             continue;
         }
         let tint = match entity.kind(host).map(|kind| kind.id(host)).as_deref() {
@@ -1976,7 +1981,7 @@ fn glow_lights(host: &dyn ClientHost, event: &mut mod_api::VisualsEvent<'_>) {
             continue;
         }
         let slot = closest.partition_point(|candidate| candidate.0 <= distance);
-        closest.copy_within(slot..3, slot + 1);
+        closest.copy_within(slot..MAX_LIGHTS - 1, slot + 1);
         let [r, g, b] = tint;
         let rgb = u32::from_be_bytes([0, r, g, b]);
         closest[slot] = (
