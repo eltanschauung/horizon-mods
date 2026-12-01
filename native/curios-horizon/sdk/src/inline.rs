@@ -80,13 +80,12 @@ fn place([left, top, _, height]: [f32; 4], count: u32, occupied: &[[f32; 4]]) ->
         let next = occupied
             .iter()
             .filter_map(|&[a, b, w, h]| {
-                // Horizon's recipe-book exclusion covers the panel but leaves
-                // out the category tabs that hang from its left edge.
-                let start = if a < left && [w, h] == RECIPE_BOOK_SIZE {
-                    a - RECIPE_TAB_WIDTH
-                } else {
-                    a
-                };
+                // Anchor to the inventory. Server-only widgets and exclusions
+                // from other overlays must not shift the accessory column.
+                if a >= left || [w, h] != RECIPE_BOOK_SIZE {
+                    return None;
+                }
+                let start = a - RECIPE_TAB_WIDTH;
                 (x < a + w && x + WIDTH > start && y < b + h && y + panel_height > b)
                     .then_some(start - WIDTH - 1.0)
             })
