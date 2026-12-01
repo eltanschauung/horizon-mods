@@ -533,7 +533,7 @@ pub fn finish_use(host: HostSide<'_>, event: &mut LivingEntityUseItemFinishEvent
         {
             let mut state = state(host, player);
             state.elixir = (state.elixir + 1).min(3);
-            let count = state.elixir;
+            let count = crate::hourai::effective_doses(host, player, state.elixir);
             if PLAYER
                 .set(host, Holder::Player(player.uuid()), state)
                 .is_err()
@@ -592,6 +592,7 @@ fn player_for(host: &dyn ServerHost, entity: u32) -> Option<PlayerRef> {
 pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
     use AttributeOperation::{AddMultipliedTotal, AddValue};
     let state = state(host, player);
+    let doses = crate::hourai::effective_doses(host, player, state.elixir);
     sync_necklace(host, player, &state);
     let Some(living) = host.living(player.entity()) else {
         return;
@@ -670,6 +671,7 @@ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
         }
         let _ = PLAYER.set(host, Holder::Player(player.uuid()), next);
     }
+    crate::hourai::sync_effect(host, player, living, doses);
 }
 
 pub fn immunity(
@@ -682,13 +684,14 @@ pub fn immunity(
         return None;
     }
     let player = player_for(host, event.entity.entity().id())?;
-    (state(host, player).elixir >= 2).then_some(EffectApplicable::Deny)
+    let doses = state(host, player).elixir;
+    (crate::hourai::effective_doses(host, player, doses) >= 2).then_some(EffectApplicable::Deny)
 }
 
-fn can_revive(state: &State) -> bool {
+fn can_revive(host: &mut dyn ServerHost, player: PlayerRef, state: &State) -> bool {
     let settings = &config::config()["houraiElixirOptions"];
     let threshold = settings["elixirFatigueThreshold"].as_u64().unwrap_or(1);
-    state.elixir >= 3
+    crate::hourai::effective_doses(host, player, state.elixir) >= 3
         && (settings["allowDying"] != true
             || state.fatigue == 0
             || u64::from(state.fatigue_level) + 1 < threshold)
@@ -698,7 +701,8 @@ pub fn life_ready(host: &mut dyn ServerHost) -> bool {
     let Some(player) = host.players().acting_player() else {
         return false;
     };
-    can_revive(&state(host, player))
+    let state = state(host, player);
+    can_revive(host, player, &state)
 }
 
 pub fn revive_acting(host: &mut dyn ServerHost) -> bool {
@@ -710,7 +714,7 @@ pub fn revive_acting(host: &mut dyn ServerHost) -> bool {
 
 fn revive(host: &mut dyn ServerHost, player: PlayerRef) -> bool {
     let mut state = state(host, player);
-    if !can_revive(&state) {
+    if !can_revive(host, player, &state) {
         return false;
     }
     if config::config()["houraiElixirOptions"]["nerfElixir"]

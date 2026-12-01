@@ -3,6 +3,7 @@
 mod config;
 mod danmaku;
 mod fairies;
+mod hourai;
 mod items;
 mod loot;
 mod machines;
@@ -14,6 +15,7 @@ mod trades;
 mod weapons;
 pub use danmaku::{cancel_bullet, hit_target, number as shot_number};
 pub use fairies::despawn_level;
+pub use hourai::EFFECT as HOURAI_EFFECT;
 pub use items::{read_tag as read_shot_data, write_tag as write_shot_data};
 pub use relics::{block_ethereal_attack, life_ready, necklace_ready, revive_acting};
 
@@ -121,9 +123,10 @@ impl Hooks for ArcadianDream {
 
     fn living_damage_post(
         &self,
-        _: &mut dyn mod_api::LevelRandomHost,
+        level: &mut dyn mod_api::LevelRandomHost,
         event: &mut mod_api::LivingDamagePostEvent<'_>,
     ) {
+        hourai::record_damage(level, event);
         if fairies::is_fairy(event.kind)
             && let Ok(entity) = u32::try_from(event.entity)
         {
@@ -167,6 +170,29 @@ impl Hooks for ArcadianDream {
         if let mod_api::HostSide::Server(host) = host {
             relics::tick(host, event.player);
             weapons::carried(host, event.player);
+        }
+    }
+
+    fn should_apply_effect_tick_this_tick(
+        &self,
+        host: &dyn mod_api::Host,
+        event: &mut mod_api::ShouldApplyEffectTickThisTickEvent,
+    ) {
+        if event.effect.id(host) == hourai::EFFECT {
+            event.apply = event.tick_count % hourai::HEAL_INTERVAL == 0;
+        }
+    }
+
+    fn apply_effect_tick(
+        &self,
+        host: &dyn mod_api::Host,
+        event: &mut mod_api::ApplyEffectTickEvent<'_>,
+    ) {
+        if event.effect.id(host) == hourai::EFFECT
+            && event.health > 0.0
+            && event.health < event.max_health
+        {
+            event.heal(1.0);
         }
     }
 

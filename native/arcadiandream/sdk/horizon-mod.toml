@@ -126,3 +126,23 @@ bindings = [
     { name = "from", ty = "crate::game::Dim", value = "from" },
     { name = "to", ty = "crate::game::Dim", value = "to" },
 ]
+
+[[native.mixin]]
+id = "hide-idle-hourai-panel"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::potions::Game::draw_inventory_effects"
+selector = "self.effect_panels(&space, &layout)"
+ordinal = 0
+require = 1
+helper = "src/mixins/hourai-effect-visibility.rs"
+bindings = [{ name = "panels", ty = "Vec<inventory_effects::EffectPanel<'_>>", value = "$value" }]
+
+[[native.mixin]]
+id = "hide-idle-hourai-exclusion"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::potions::Game::inventory_effects_rect"
+selector = "self.effect_panels(&space, layout)"
+ordinal = 0
+require = 1
+helper = "src/mixins/hourai-effect-visibility.rs"
+bindings = [{ name = "panels", ty = "Vec<inventory_effects::EffectPanel<'_>>", value = "$value" }]
