@@ -29,6 +29,7 @@ pub const YUKARI: &str = "Yukari Doll";
 pub const PATCHOULI: &str = "Patchouli Doll";
 pub const ALICE: &str = "Alice Doll";
 pub const JOON: &str = "Joon Doll";
+pub const EIRIN: &str = "Eirin Doll";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -51,6 +52,8 @@ pub enum Kind {
     Yukari,
     Patchouli,
     Alice,
+    /// Eirin heals: her owner, and the other dolls of her owner's.
+    Eirin,
 }
 
 /// Each doll's `getSpeed` next to the base doll's 0.28: Aya is quicker, Yuuka and Wakasagi slower.
@@ -716,6 +719,56 @@ pub fn grudges_of(id: u32, owner: u128) -> Vec<Foe> {
 /// Blows dolls struck at players since the api crate's last look: doll, player, damage.
 pub static PLAYER_HITS: Mutex<Vec<(u32, u128, f32)>> = Mutex::new(Vec::new());
 
+/// What one of Eirin's stars heals, a player or a doll.
+pub const EIRIN_HEAL: f32 = 5.0;
+/// How often Eirin heals her owner while they are hurt: every thirty seconds.
+pub const EIRIN_OWNER_EVERY: i64 = 600;
+/// How often she heals one of her owner's other dolls.
+pub const EIRIN_DOLL_EVERY: i64 = 100;
+
+/// Each player's health and maximum, as the server last saw them: Eirin heals her owner when hurt.
+pub static OWNER_HEALTH: LazyLock<Mutex<HashMap<u128, (f32, f32)>>> = LazyLock::new(Default::default);
+
+pub fn set_owner_health(health: Vec<(u128, (f32, f32))>) {
+    if let Ok(mut h) = OWNER_HEALTH.lock() {
+        h.clear();
+        h.extend(health);
+    }
+}
+
+pub fn owner_health(player: u128) -> Option<(f32, f32)> {
+    OWNER_HEALTH.lock().ok()?.get(&player).copied()
+}
+
+/// Each doll's health and maximum, as of its last tick: Eirin looks among them for the hurt.
+pub static DOLL_HP: LazyLock<Mutex<HashMap<u32, (f32, f32)>>> = LazyLock::new(Default::default);
+
+/// Healing Eirin's stars have brought a doll: its own next tick takes it.
+pub static DOLL_HEALS: LazyLock<Mutex<HashMap<u32, f32>>> = LazyLock::new(Default::default);
+
+pub fn heal_doll(id: u32, amount: f32) {
+    if let Ok(mut h) = DOLL_HEALS.lock() {
+        *h.entry(id).or_default() += amount;
+    }
+}
+
+pub fn take_doll_heal(id: u32) -> f32 {
+    DOLL_HEALS.lock().ok().and_then(|mut h| h.remove(&id)).unwrap_or(0.0)
+}
+
+/// Healing for players: Eirin's stars, and the blows of a player wearing her. The api crate gives it.
+pub static PLAYER_HEALS: Mutex<Vec<(u128, f32)>> = Mutex::new(Vec::new());
+
+pub fn heal_player(player: u128, amount: f32) {
+    if let Ok(mut h) = PLAYER_HEALS.lock() {
+        h.push((player, amount));
+    }
+}
+
+pub fn take_player_heals() -> Vec<(u128, f32)> {
+    PLAYER_HEALS.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default()
+}
+
 pub fn take_player_hits() -> Vec<(u32, u128, f32)> {
     PLAYER_HITS.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default()
 }
@@ -972,7 +1025,7 @@ pub struct Bullet {
 /// Ticks a shot flies before it fades.
 pub const BULLET_LIFE: i32 = 80;
 
-/// Every doll's shots in flight, by doll: which kind (0 a star, 1 an amulet, 2 Patchouli's orb), and where each is now
+/// Every doll's shots in flight, by doll: which kind (0 a star, 1 an amulet, 2 Patchouli's orb, 3 Eirin's red star), and where each is now
 /// and was a tick ago. The api crate draws them each frame; the particles alone didn't show.
 pub static FLYING: LazyLock<Mutex<HashMap<u32, (u8, Vec<([f64; 3], [f64; 3])>)>>> = LazyLock::new(Default::default);
 
@@ -1127,6 +1180,16 @@ pub fn bake_bread(items: &mut [Option<ItemStack>]) -> u32 {
 
 /// `farmRange`: how far, in steps along the axes, Yuuka farms.
 pub const FARM_RANGE: i32 = 5;
+
+/// How far across, in blocks, Yuuka sees something ripe to walk over and harvest when there is
+/// nothing within `FARM_RANGE` (within `FARM_RANGE` above or below her).
+pub const SIGHT_RANGE: i32 = 30;
+
+/// Ticks between her looks that far: a wide look costs more than her round close by.
+pub const SIGHT_GAP: i64 = 100;
+
+/// Ticks she spends getting to and harvesting one thing before she gives it up.
+pub const HARVEST_GIVE_UP: i32 = 600;
 
 /// The crops Yuuka plants: the crop, the seed it grows from, and the age it is ripe at.
 pub const CROPS: [(&str, &str, &str); 4] = [
