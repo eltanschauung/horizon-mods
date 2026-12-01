@@ -521,6 +521,14 @@ pub fn classic_of(m: &Mob) -> Option<&'static Mob> {
     by_kind(&format!("thmobs:classic_{}", m.id))
 }
 
+impl Mob {
+    pub fn has_fast_projectiles(&self) -> bool {
+        self.id == "fairy"
+            || self.id.ends_with("_fairy")
+            || matches!(self.id, "phantom" | "familiar" | "ice_familiar")
+    }
+}
+
 /// A mob kind as a hook names it, without the `minecraft:` the game's hooks put before every mob
 /// kind, a modded one's too (`minecraft:thmobs:fairy`).
 pub fn bare(kind: &str) -> &str {

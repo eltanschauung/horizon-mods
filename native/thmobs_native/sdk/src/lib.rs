@@ -19,6 +19,7 @@ mod mobs;
 mod model;
 mod models_gen;
 mod pattern;
+mod player_hits;
 mod shot;
 mod spatial;
 mod vec;
@@ -28,9 +29,10 @@ use std::sync::{LazyLock, Mutex};
 
 use mod_api::{
     ActiveEffect, BossBarColor, ClientHost, ClientLevelUnloadEvent, ClientPacketEvent,
+    ClipBlock, ClipFluid,
     ClientTickPostEvent, Compound, EntityInteractEvent, Flow, Heightmap, Hooks, Host, HostSide,
     HostTransaction, InteractionResult, ItemPart, ItemPlace, ItemResource, LevelRef,
-    LevelTickPostEvent, LightLayer, LivingDeathEvent, LivingIncomingDamageEvent, MobRender,
+    LevelTickPostEvent, LightLayer, LivingDeathEvent, LivingIncomingDamageEvent, LivingKnockbackEvent, MobRender,
     ModelPart, ParticleOptions, PlayerRef, PlayerTeleportedEvent, RegisterLayerDefinitionsEvent,
     Registrar, RegistrationContext, RenderLivingPreEvent, ServerHost, SoundSource,
     SubmitCustomGeometryEvent, Tag, Text, UseOnEvent, WorldDrawContext,
@@ -97,6 +99,7 @@ struct Server {
     /// The boss bars shown: by player and boss, the dimension, the fill (in thousandths) and the name.
     bars: HashMap<(u128, u32), (String, i32, String)>,
     next_id: u32,
+    player_hits: player_hits::Streaks,
     rng: Rng,
     /// Spawner ticks before the next named character (a boss, or one of the people) may spawn.
     named_wait: u32,
@@ -237,6 +240,7 @@ static SERVER: LazyLock<Mutex<Server>> = LazyLock::new(|| {
         halved: HashSet::new(),
         bars: HashMap::new(),
         next_id: 1,
+        player_hits: Default::default(),
         rng: Rng::new(seed),
         named_wait: NAMED_EVERY / 2,
     })
@@ -400,13 +404,6 @@ fn set_mob_health(host: &mut dyn ServerHost, dimension: &str, id: u32, hp: f32) 
         .is_some_and(|living| living.set_health(host, hp))
 }
 
-fn hurt(host: &mut dyn ServerHost, id: u32, damage: f32, owner: u32) {
-    if let Some(victim) = host.entity(id) {
-        let causing = host.entity(owner);
-        victim.hurt(host, "minecraft:mob_projectile", damage, None, causing);
-    }
-}
-
 fn apply_effect(
     host: &mut dyn ServerHost,
     entity: mod_api::EntityRef,
@@ -485,6 +482,10 @@ impl Server {
     fn tick(&mut self, host: &mut dyn ServerHost, dimension: &str, mobs: &[(u32, &mobs::Mob)]) -> Batch {
         let mut batch = Batch::default();
         let level = host.level(dimension);
+        let hit_tick = level.and_then(|level| level.game_time(host));
+        if let Some(tick) = hit_tick {
+            self.player_hits.expire(tick);
+        }
         let here = |id| mobs.binary_search_by_key(&id, |(id, _)| *id).is_ok();
         let queued = ai::FIRED.lock().is_ok_and(|q| q.iter().any(|(id, _, _)| here(*id)))
             || ai::CASTS.lock().is_ok_and(|q| q.iter().any(|(id, _)| here(*id)));
@@ -524,7 +525,7 @@ impl Server {
                 fired
             })
             .unwrap_or_default();
-        for (owner, s, sound) in fired {
+        for (owner, mut s, sound) in fired {
             if sound && let Some(l) = level {
                 l.play_sound(
                     host,
@@ -534,6 +535,13 @@ impl Server {
                     0.6,
                     1.2,
                 );
+            }
+            if mobs
+                .binary_search_by_key(&owner, |(id, _)| *id)
+                .ok()
+                .is_some_and(|index| mobs[index].1.has_fast_projectiles())
+            {
+                scale_speed(&mut s, 2.0);
             }
             self.add(dimension, s, owner, &mut batch);
         }
@@ -910,7 +918,13 @@ impl Server {
                             continue;
                         }
                         if ray_box(from, dir, length.max(1e-6), grow(b, size)).is_some() {
-                            hurt(host, id, damage, owner_id);
+                            self.player_hits.hurt(
+                                host,
+                                id,
+                                damage,
+                                owner_id,
+                                player_ids.get(&id).copied().zip(hit_tick),
+                            );
                         }
                     }
                 } else if !hit && s.solid() && s.special == special::SPOILER {
@@ -952,8 +966,22 @@ impl Server {
                     } else {
                         v3(0.0, 1.0, 0.0)
                     };
-                    let end = s.prev + dir * reach.max(1e-6);
-                    for &candidate in index.query(spatial::swept(s.prev.array(), end.array(), f64::from(s.size) * 0.5), &mut candidates) {
+                    let mut reach = reach.max(1e-6);
+                    // A faster shot can cross an entire block in one tick.
+                    let wall = level
+                        .filter(|_| reach > 1.0)
+                        .and_then(|l| {
+                            l.clip(host, s.prev.array(), s.pos.array(), ClipBlock::Collider, ClipFluid::None)
+                        })
+                        .filter(|impact| !impact.miss);
+                    if let Some(wall) = wall {
+                        reach = (V3::from_array(wall.location) - s.prev).length();
+                    }
+                    let end = s.prev + dir * reach;
+                    for &candidate in index.query(
+                        spatial::swept(s.prev.array(), end.array(), f64::from(s.size) * 0.5),
+                        &mut candidates,
+                    ) {
                         let (id, b) = bodies[candidate];
                         if id == live.owner {
                             continue;
@@ -966,16 +994,18 @@ impl Server {
                         )
                         .is_some()
                         {
-                            hurt(
+                            self.player_hits.hurt(
                                 host,
                                 id,
                                 s.damage_for(false, difficulty) * scale,
                                 live.owner,
+                                player_ids.get(&id).copied().zip(hit_tick),
                             );
                             hit = true;
                             break;
                         }
                     }
+                    hit |= wall.is_some();
                     if !hit && let Some(l) = level {
                         let at = [
                             s.pos.x.floor() as i32,
@@ -1690,9 +1720,13 @@ const DOLL_SPEED: f64 = 0.5;
 
 /// A shot of the Great Doll's: half as fast, speeding up half as much, to half the top speed.
 fn slow(s: &mut Shot) {
-    s.motion = s.motion * DOLL_SPEED;
-    s.accel *= DOLL_SPEED;
-    s.limit *= DOLL_SPEED;
+    scale_speed(s, DOLL_SPEED);
+}
+
+fn scale_speed(s: &mut Shot, factor: f64) {
+    s.motion = s.motion * factor;
+    s.accel *= factor;
+    s.limit *= factor;
 }
 
 /// Whether `block` is one of Yukari Gaps' gaps, and if so whether it is a Giga Gap (a gap made
@@ -2754,6 +2788,7 @@ impl Hooks for Mod {
             server.classic.clear();
             server.halved.clear();
             server.bars.clear();
+            server.player_hits = Default::default();
         }
     }
 
@@ -2847,6 +2882,13 @@ impl Hooks for Mod {
         _: &mut dyn mod_api::LevelRandomHost,
         event: &mut LivingIncomingDamageEvent<'_>,
     ) -> Flow {
+        if player_hits::is_projectile_hit(event.entity, event.source.causing, event.source.damage_type) {
+            // Vanilla blocks equal or weaker hits while the counter is above 10.
+            let ticks = event.container.post_attack_invulnerability_ticks();
+            if ticks > 10 {
+                event.container.set_post_attack_invulnerability_ticks(10 + (ticks - 10) / 2);
+            }
+        }
         if !is_ours(mobs::bare(event.kind)) {
             return Flow::Continue;
         }
@@ -2858,6 +2900,18 @@ impl Hooks for Mod {
             h.insert(event.entity as u32, now());
         }
         Flow::Continue
+    }
+
+    fn living_knockback(
+        &self,
+        _: &mut dyn mod_api::LevelRandomHost,
+        event: &mut LivingKnockbackEvent<'_>,
+    ) -> Flow {
+        if player_hits::is_projectile_hit(event.entity, event.source.causing, event.source.damage_type) {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
     }
 
     /// A right click: Rinnosuke trades; Miko sets the danmaku level, from easy to lunatic and round
