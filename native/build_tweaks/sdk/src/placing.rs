@@ -1,6 +1,6 @@
 //! The placing tweaks, after Effortless Building (by Requios):
 //!
-//! - **Turn while placing** (R): the next blocks you place face north, east, south, west, up or
+//! - **Turn while placing** (unbound by default): the next blocks you place face north, east, south, west, up or
 //!   down (or as the game places them, the first step), shown beside the crosshair. A block with a
 //!   `facing` takes the direction, a log or pillar (`axis`) the line along it.
 //! - **Build beneath** (B): using a block while looking at nothing puts it under your feet, or
@@ -70,7 +70,7 @@ static TO_TURN: Mutex<Vec<Turn>> = Mutex::new(Vec::new());
 
 pub fn register(r: &mut dyn Registrar) {
     r.register_key_mapping(
-        KeyRegistration::new(ROTATE_KEY, "key.keyboard.r")
+        KeyRegistration::new(ROTATE_KEY, "key.keyboard.unknown")
             .label("key.build_tweaks.rotate")
             .context(KeyConflictContext::InGame),
     );

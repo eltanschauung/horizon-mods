@@ -1,7 +1,7 @@
 //! Build Tweaks: placing tweaks after Effortless Building (by Requios), written anew for Horizon
 //! (`placing`).
 //!
-//! - Turn Placed Blocks (R): the next blocks you place face the direction you chose, shown beside
+//! - Turn Placed Blocks (unbound by default): the next blocks you place face the direction you chose, shown beside
 //!   the crosshair.
 //! - Build Beneath (B): a block used while looking at nothing goes under your feet, or in front
 //!   of the block you stand on.
