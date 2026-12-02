@@ -3,8 +3,8 @@
 use crate::danmaku::{directions, number};
 use mod_api::serde_json::{self, Value, json};
 use mod_api::{
-    AttachmentCodec, AttachmentError, AttachmentType, EntityRef, Holder, LeashHolder, LevelRef,
-    PlayerRef, ServerHost, Tag,
+    AttachmentCodec, AttachmentError, AttachmentType, EntityRef, EntityUuid, Holder, LeashHolder,
+    LevelRandomHost, LevelRef, PlayerRef, ServerHost, Tag,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -16,6 +16,7 @@ const FAIRIES: [&str; 3] = [
     "arcadiandream:sunflower_fairy",
     "arcadiandream:ice_fairy",
 ];
+const WOODLAND_FAIRY: &str = "thmobs:woodland_fairy";
 const FAIRY_CAP: u64 = 24;
 const DESPAWN_DISTANCE: f64 = 128.0;
 
@@ -30,6 +31,8 @@ struct Fairy {
     random: i32,
     anger: u32,
     cooldown: i32,
+    pack: Vec<u128>,
+    pack_target: Option<u128>,
 }
 
 static ATTACKS: LazyLock<Value> = LazyLock::new(|| {
@@ -57,6 +60,8 @@ static FAIRY: AttachmentType<Fairy> = AttachmentType {
                 "random": data.random,
                 "anger": data.anger,
                 "cooldown": data.cooldown,
+                "pack": data.pack.iter().map(u128::to_string).collect::<Vec<_>>(),
+                "pack_target": data.pack_target.map(|uuid| uuid.to_string()),
             })
             .to_string();
             Ok([("json".into(), Tag::String(json.as_str().into()))].into())
@@ -78,6 +83,16 @@ static FAIRY: AttachmentType<Fairy> = AttachmentType {
                 random: n("random").clamp(1, 11) as i32,
                 anger: n("anger").clamp(0, 800) as u32,
                 cooldown: n("cooldown").clamp(0, 600) as i32,
+                pack: data["pack"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .take(3)
+                    .filter_map(|uuid| uuid.as_str()?.parse().ok())
+                    .collect(),
+                pack_target: data["pack_target"]
+                    .as_str()
+                    .and_then(|uuid| uuid.parse().ok()),
             })
         },
     }),
@@ -86,6 +101,24 @@ static FAIRY: AttachmentType<Fairy> = AttachmentType {
 const VARIANTS: &str = "arcadiandream:fairy_variants";
 static CLIENT_VARIANTS: LazyLock<Mutex<HashMap<u32, u8>>> = LazyLock::new(Mutex::default);
 static HURT: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Mutex::default);
+
+// Damage hooks only have access to level attachments. Resolve the victim's
+// saved spawnmates together at the end of the tick, before the death animation
+// can remove a fairy that took a lethal hit.
+#[derive(Clone)]
+struct PackAlert {
+    victim: u32,
+    attacker: u32,
+}
+
+static PACK_ALERTS: AttachmentType<Vec<PackAlert>> = AttachmentType {
+    namespace: "arcadiandream",
+    name: "woodland_pack_alerts",
+    default: Vec::new,
+    codec: None,
+    copy_on_death: false,
+    sync: false,
+};
 
 pub fn register(registrar: &mut dyn mod_api::Registrar) {
     registrar.payload_handlers().registrar("1").play_to_client(
@@ -129,7 +162,9 @@ fn source_kind(kind: &str) -> &str {
 
 pub fn model_name(kind: &str) -> Option<&str> {
     let kind = source_kind(kind);
-    FAIRIES.contains(&kind).then(|| kind.trim_start_matches("arcadiandream:"))
+    FAIRIES
+        .contains(&kind)
+        .then(|| kind.trim_start_matches("arcadiandream:"))
 }
 
 pub fn is_fairy(kind: &str) -> bool {
@@ -171,6 +206,60 @@ pub fn aggro(id: u32) {
         && hurt.len() < 4096
     {
         hurt.insert(id);
+    }
+}
+
+pub fn alert_pack(level: &mut dyn LevelRandomHost, kind: &str, victim: u32, attacker: i32) -> bool {
+    if kind != WOODLAND_FAIRY || attacker <= 0 {
+        return false;
+    }
+    let store = level.attachments();
+    let mut alerts = PACK_ALERTS
+        .get_existing(store, Holder::Level)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    alerts.push(PackAlert {
+        victim,
+        attacker: attacker as u32,
+    });
+    PACK_ALERTS.set(store, Holder::Level, alerts).is_ok()
+}
+
+pub fn apply_pack_alerts(host: &mut dyn ServerHost, level: LevelRef) {
+    let store = host.attachments();
+    let Ok(Some(alerts)) = PACK_ALERTS.get_existing(store, Holder::Level) else {
+        return;
+    };
+    let _ = PACK_ALERTS.remove(store, Holder::Level);
+    let players = nearby_players(host, level);
+    for alert in alerts {
+        let fairy = FAIRY
+            .get_existing(host, Holder::Entity(alert.victim))
+            .ok()
+            .flatten();
+        let player = players
+            .iter()
+            .find(|player| player.entity().id() == alert.attacker);
+        let (Some(fairy), Some(player)) = (fairy, player) else {
+            aggro(alert.victim);
+            continue;
+        };
+        if fairy.pack.is_empty() {
+            aggro(alert.victim);
+            continue;
+        }
+        for uuid in fairy.pack {
+            let Some(member) = host.entity_by_uuid(EntityUuid(uuid)) else {
+                continue;
+            };
+            let holder = Holder::Entity(member.id());
+            if let Ok(Some(mut fairy)) = FAIRY.get_existing(host, holder) {
+                fairy.anger = 600;
+                fairy.pack_target = Some(player.uuid());
+                let _ = FAIRY.set(host, holder, fairy);
+            }
+        }
     }
 }
 
@@ -244,7 +333,7 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
         data.random = pick(11) as i32 + 1;
         data.color = colors[pick(16) as usize];
     }
-    if HURT.lock().is_ok_and(|mut hurt| hurt.remove(&entity.id())) {
+    if HURT.lock().is_ok_and(|mut hurt| hurt.remove(&entity.id())) && data.pack_target.is_none() {
         data.anger = 400 + entity.id() % 400;
     }
     if mob.no_ai(host) == Some(false) {
@@ -254,9 +343,15 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
 
     data.anger = data.anger.saturating_sub(1);
     data.cooldown = data.cooldown.saturating_sub(1);
+    if data.anger == 0 {
+        data.pack_target = None;
+    }
     let mut target = None;
     if data.anger > 0 || kind == FAIRIES[1] {
         for player in nearby_players(host, level) {
+            if data.pack_target.is_some_and(|uuid| player.uuid() != uuid) {
+                continue;
+            }
             let Some(at) = player.entity().position(host) else {
                 continue;
             };
@@ -376,7 +471,10 @@ fn charm_mode(host: &mut dyn ServerHost, player: PlayerRef) -> Option<u64> {
 }
 
 fn uses_spawn_budget(kind: &str) -> bool {
-    matches!(source_kind(kind), "arcadiandream:fairy" | "arcadiandream:ice_fairy")
+    matches!(
+        source_kind(kind),
+        "arcadiandream:fairy" | "arcadiandream:ice_fairy"
+    )
 }
 
 pub fn despawn_level(
@@ -567,7 +665,10 @@ pub fn spawn(host: &mut dyn ServerHost, level: LevelRef) {
                 .unwrap_or_default();
             if nearby
                 .iter()
-                .filter(|e| e.kind(host).is_some_and(|kind| FAIRIES.contains(&kind.id(host).as_str())))
+                .filter(|e| {
+                    e.kind(host)
+                        .is_some_and(|kind| FAIRIES.contains(&kind.id(host).as_str()))
+                })
                 .take(25)
                 .count()
                 > 24
@@ -576,6 +677,7 @@ pub fn spawn(host: &mut dyn ServerHost, level: LevelRef) {
             }
             number
         };
+        let mut pack = Vec::new();
         for member in 0..number {
             let spawned = host.summon(
                 dimension,
@@ -589,6 +691,22 @@ pub fn spawn(host: &mut dyn ServerHost, level: LevelRef) {
             );
             if capped && spawned.is_some() {
                 remaining -= 1;
+            }
+            if name == WOODLAND_FAIRY
+                && let Some(entity) = spawned.and_then(|id| host.entity(id))
+                && let Some(uuid) = entity.uuid(host)
+            {
+                pack.push((entity.id(), uuid));
+            }
+        }
+        if pack.len() > 1 {
+            let members: Vec<_> = pack.iter().map(|&(_, uuid)| uuid).collect();
+            for (id, _) in pack {
+                let fairy = Fairy {
+                    pack: members.clone(),
+                    ..Fairy::default()
+                };
+                let _ = FAIRY.set(host, Holder::Entity(id), fairy);
             }
         }
     }

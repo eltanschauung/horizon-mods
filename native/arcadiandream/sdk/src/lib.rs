@@ -96,6 +96,7 @@ impl Hooks for ArcadianDream {
         event: &mut mod_api::LevelTickPostEvent,
     ) {
         if let mod_api::HostSide::Server(host) = host {
+            fairies::apply_pack_alerts(host, event.level);
             fairies::spawn(host, event.level);
             fairies::sync_variants(host, event.level);
         }
@@ -130,7 +131,9 @@ impl Hooks for ArcadianDream {
         if fairies::is_fairy(event.kind)
             && let Ok(entity) = u32::try_from(event.entity)
         {
-            fairies::aggro(entity);
+            if !fairies::alert_pack(level, event.kind, entity, event.source.causing) {
+                fairies::aggro(entity);
+            }
         }
     }
 
