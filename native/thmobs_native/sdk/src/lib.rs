@@ -2134,7 +2134,19 @@ fn quad(
     uv: [f32; 4],
     rgba: [u8; 4],
 ) {
-    let Ok(pipeline) = host.render_assets().render_pipeline(&pipeline_name(sprite)) else {
+    pipeline_quad(host, draw, pipeline_name(sprite), at, corners, uv, rgba);
+}
+
+fn pipeline_quad(
+    host: &dyn ClientHost,
+    draw: &mut dyn WorldDrawContext,
+    name: mod_api::Identifier,
+    at: V3,
+    corners: [V3; 4],
+    uv: [f32; 4],
+    rgba: [u8; 4],
+) {
+    let Ok(pipeline) = host.render_assets().render_pipeline(&name) else {
         return;
     };
     let [u0, v0, u1, v1] = uv.map(|component| component / 16.0);
@@ -2493,6 +2505,45 @@ fn draw_shot(
     }
 }
 
+thread_local! {
+    static HURT_MODEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static HURT_GLOWS: std::cell::RefCell<HashSet<u32>> = Default::default();
+}
+
+pub fn with_hurt_model(hurt: bool, draw: impl FnOnce()) {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            HURT_MODEL.set(self.0);
+        }
+    }
+    let _restore = Restore(HURT_MODEL.replace(hurt));
+    draw();
+}
+
+pub fn model_hurt() -> bool {
+    HURT_MODEL.get()
+}
+
+pub fn extract_hurt_glows<'a>(mobs: impl Iterator<Item = (&'a str, u32)>) {
+    HURT_GLOWS.with_borrow_mut(|hurt| {
+        hurt.clear();
+        hurt.extend(mobs.filter_map(|(kind, id)| {
+            mobs::by_kind(kind)
+                .filter(|spec| matches!(spec.look, Look::Glow(..)))
+                .map(|_| id)
+        }));
+    });
+}
+
+fn hurt_glow_pipeline(sprite: &str) -> mod_api::Identifier {
+    mod_api::Identifier::parse(&format!(
+        "thmobs_native:hurt_{}",
+        sprite.rsplit('/').next().unwrap()
+    ))
+    .unwrap()
+}
+
 /// The phantoms and familiars: a phantom a column of glows rising and shrinking (`RenderTHPhantom`),
 /// a familiar its picture, each turned to the camera.
 fn draw_glows(
@@ -2567,12 +2618,14 @@ fn draw_glows(
                 [255, 255, 255, 255],
             ));
         }
+        let hurt = HURT_GLOWS.with_borrow(|flashes| flashes.contains(&e.id()));
         for (name, uv, centre, half, rgba) in quads {
             let (r, u) = (right * half, up * half);
-            quad(
+            let pipeline = if hurt { hurt_glow_pipeline(&name) } else { pipeline_name(&name) };
+            pipeline_quad(
                 host,
                 draw,
-                &name,
+                pipeline,
                 centre,
                 [-r + u, -r - u, r - u, r + u],
                 uv,
@@ -2835,6 +2888,17 @@ impl Hooks for Mod {
                     mod_api::WorldDepth::Tested,
                 )
                 .textured(mod_api::PipelineTexture::Sprite(texture)),
+            );
+        }
+        for sprite in [LIGHT, "thmobs:entity/familiar"] {
+            event.pipelines.push(
+                mod_api::RenderPipeline::new(
+                    hurt_glow_pipeline(sprite),
+                    mod_api::Identifier::parse("thmobs_native:hurt_glow").unwrap(),
+                    mod_api::PipelineBlend::Translucent,
+                    mod_api::WorldDepth::Tested,
+                )
+                .textured(mod_api::PipelineTexture::Sprite(mod_api::Identifier::parse(sprite).unwrap())),
             );
         }
     }
