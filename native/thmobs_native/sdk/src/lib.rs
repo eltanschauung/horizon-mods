@@ -2794,17 +2794,16 @@ fn drop_points(host: &mut dyn ServerHost, id: u32, kind: &str) {
     });
     let roll = |n: u32| LOOT_RANDOM.lock().map_or(0, |mut rng| rng.int(n));
     // Every mob, boss or not, drops what the fairies drop: Arcadian Dream's fairy loot table, 1 to 4
-    // power and point items; a bomb and an extend 10% and 2.5% respectively, a star 15%, the Fairy
+    // power and point items; a bomb and an extend 2.5% each, a star 15%, the Fairy
     // Playground disc 1%. No boss has drops of its own (only Yukari's umbrella, below).
     let mut drops = vec![
         ("arcadiandream:power_item", 1 + roll(4)),
         ("arcadiandream:point_item", 1 + roll(4)),
     ];
-    if roll(10) == 0 {
-        drops.push(("arcadiandream:bomb_item", 1));
-    }
-    if roll(40) == 0 {
-        drops.push(("arcadiandream:extend_item", 1));
+    for rare_item in ["arcadiandream:bomb_item", "arcadiandream:extend_item"] {
+        if roll(40) == 0 {
+            drops.push((rare_item, 1));
+        }
     }
     if roll(20) < 3 {
         drops.push(("arcadiandream:star_item", 1));
@@ -2831,7 +2830,7 @@ fn drop_points(host: &mut dyn ServerHost, id: u32, kind: &str) {
             "minecraft:cornflower",
             "minecraft:lily_of_the_valley",
         ];
-        if roll(4) == 0 {
+        if roll(10) == 0 {
             drops.push((FLOWERS[roll(FLOWERS.len() as u32) as usize], 1));
         }
     }

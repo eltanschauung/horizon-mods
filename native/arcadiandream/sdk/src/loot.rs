@@ -11,7 +11,7 @@ pub fn extend(id: &str, table: &mut Value) {
             | "arcadiandream:entities/sunflower_fairy" | "thmobs:entities/woodland_fairy"
             | "thmobs:entities/frost_fairy"
     ) {
-        let mut flowers = pool(0.25, Value::Null);
+        let mut flowers = pool(0.10, Value::Null);
         flowers["entries"] = Value::Array([
             "minecraft:dandelion",
             "minecraft:poppy",
