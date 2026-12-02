@@ -2746,13 +2746,17 @@ fn drop_points(host: &mut dyn ServerHost, id: u32, kind: &str) {
         Mutex::new(Rng::new(seed))
     });
     let roll = |n: u32| LOOT_RANDOM.lock().map_or(0, |mut rng| rng.int(n));
-    // Every mob, boss or not, drops what the fairies drop: Arcadian Dream's fairy loot table, 1 to 4
-    // power and point items; a bomb and an extend 10% and 2.5% respectively, a star 15%, the Fairy
-    // Playground disc 1%. No boss has drops of its own (only Yukari's umbrella, below).
-    let mut drops = vec![
-        ("arcadiandream:power_item", 1 + roll(4)),
-        ("arcadiandream:point_item", 1 + roll(4)),
-    ];
+    // Halve the old uniform 1–4 Power stack, rounding odd stacks up or down
+    // with equal probability. Point drops and the bonus pools are independent.
+    let mut drops = vec![("arcadiandream:point_item", 1 + roll(4))];
+    let power = match roll(8) {
+        0 => 0,
+        1..=4 => 1,
+        _ => 2,
+    };
+    if power > 0 {
+        drops.push(("arcadiandream:power_item", power));
+    }
     if roll(10) == 0 {
         drops.push(("arcadiandream:bomb_item", 1));
     }
