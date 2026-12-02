@@ -22,6 +22,7 @@ mod model;
 mod models_gen;
 mod pattern;
 mod player_hits;
+pub use player_hits::confirm_knockback;
 mod shot;
 mod spatial;
 mod vec;
@@ -101,7 +102,6 @@ struct Server {
     /// The boss bars shown: by player and boss, the dimension, the fill (in thousandths) and the name.
     bars: HashMap<(u128, u32), (String, i32, String)>,
     next_id: u32,
-    player_hits: player_hits::Streaks,
     flower_spawns: HashMap<String, flower_spawn::FlowerSpawns>,
     rng: Rng,
     /// Spawner ticks before the next named character (a boss, or one of the people) may spawn.
@@ -243,7 +243,6 @@ static SERVER: LazyLock<Mutex<Server>> = LazyLock::new(|| {
         halved: HashSet::new(),
         bars: HashMap::new(),
         next_id: 1,
-        player_hits: Default::default(),
         flower_spawns: HashMap::new(),
         rng: Rng::new(seed),
         named_wait: NAMED_EVERY / 2,
@@ -521,10 +520,6 @@ impl Server {
     fn tick(&mut self, host: &mut dyn ServerHost, dimension: &str, mobs: &[(u32, &mobs::Mob)]) -> Batch {
         let mut batch = Batch::default();
         let level = host.level(dimension);
-        let hit_tick = level.and_then(|level| level.game_time(host));
-        if let Some(tick) = hit_tick {
-            self.player_hits.expire(tick);
-        }
         let here = |id| mobs.binary_search_by_key(&id, |(id, _)| *id).is_ok();
         let queued = ai::FIRED.lock().is_ok_and(|q| q.iter().any(|(id, _, _)| here(*id)))
             || ai::CASTS.lock().is_ok_and(|q| q.iter().any(|(id, _)| here(*id)));
@@ -948,12 +943,12 @@ impl Server {
                             continue;
                         }
                         if ray_box(from, dir, length.max(1e-6), grow(b, size)).is_some() {
-                            self.player_hits.hurt(
+                            player_hits::hurt(
                                 host,
                                 id,
                                 damage,
                                 owner_id,
-                                player_ids.get(&id).copied().zip(hit_tick),
+                                player_ids.contains_key(&id),
                             );
                         }
                     }
@@ -1015,12 +1010,12 @@ impl Server {
                         )
                         .is_some()
                         {
-                            self.player_hits.hurt(
+                            player_hits::hurt(
                                 host,
                                 id,
                                 s.damage_for(false, difficulty) * scale,
                                 live.owner,
-                                player_ids.get(&id).copied().zip(hit_tick),
+                                player_ids.contains_key(&id),
                             );
                             hit = true;
                             break;
@@ -2853,6 +2848,7 @@ impl Hooks for Mod {
     }
 
     fn server_stopped(&self, _: &mut dyn ServerHost, _: &mut mod_api::ServerStoppedEvent) {
+        player_hits::clear();
         if let Ok(mut levels) = POPULATIONS.lock() {
             for id in levels.values().flat_map(|level| level.mobs.keys()) {
                 ai::pending(*id);
@@ -2867,7 +2863,6 @@ impl Hooks for Mod {
             server.classic.clear();
             server.halved.clear();
             server.bars.clear();
-            server.player_hits = Default::default();
             server.flower_spawns.clear();
         }
     }
@@ -2962,13 +2957,6 @@ impl Hooks for Mod {
         _: &mut dyn mod_api::LevelRandomHost,
         event: &mut LivingIncomingDamageEvent<'_>,
     ) -> Flow {
-        if player_hits::is_projectile_hit(event.entity, event.source.causing, event.source.damage_type) {
-            // Vanilla blocks equal or weaker hits while the counter is above 10.
-            let ticks = event.container.post_attack_invulnerability_ticks();
-            if ticks > 10 {
-                event.container.set_post_attack_invulnerability_ticks(10 + (ticks - 10) / 2);
-            }
-        }
         if !is_ours(mobs::bare(event.kind)) {
             return Flow::Continue;
         }
@@ -2996,11 +2984,7 @@ impl Hooks for Mod {
         _: &mut dyn mod_api::LevelRandomHost,
         event: &mut LivingKnockbackEvent<'_>,
     ) -> Flow {
-        if player_hits::is_projectile_hit(event.entity, event.source.causing, event.source.damage_type) {
-            Flow::Cancel
-        } else {
-            Flow::Continue
-        }
+        player_hits::knockback(event)
     }
 
     /// A right click: Rinnosuke trades; Miko sets the danmaku level, from easy to lunatic and round
