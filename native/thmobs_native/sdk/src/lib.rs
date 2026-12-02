@@ -15,6 +15,7 @@ mod attack;
 mod cards;
 mod classic;
 mod config;
+mod familiars;
 mod mobs;
 mod model;
 mod models_gen;
@@ -1925,20 +1926,7 @@ fn summon(
         ]
         .into();
     }
-    let id = host.summon(dimension, &format!("thmobs:{}", mob.id), at, nbt)?;
-    // A sunflower fairy comes with a familiar.
-    if mob.id == "sunflower_fairy"
-        && let Some(familiar) = mobs::by_kind("thmobs:familiar")
-    {
-        let up = [at[0], at[1] + 1.8, at[2]];
-        let nbt: Compound = [
-            ("Silent".into(), Tag::Byte(1)),
-            ("Health".into(), Tag::Float(familiar.health.to_bits())),
-        ]
-        .into();
-        host.summon(dimension, "thmobs:familiar", up, nbt);
-    }
-    Some(id)
+    host.summon(dimension, &format!("thmobs:{}", mob.id), at, nbt)
 }
 
 // ---- The client's side ----
@@ -2735,6 +2723,7 @@ impl Hooks for Mod {
             r.particle_key("minecraft:explosion"),
             r.particle_key("minecraft:explosion_emitter"),
         ]);
+        familiars::register(r);
         for spec in mobs::MOBS {
             let egg = format!("thmobs:{}_spawn_egg", spec.id);
             let item = r.item_key(&egg);
@@ -3007,6 +2996,7 @@ impl Hooks for Mod {
             .filter(|(id, _)| host.entity(*id).and_then(|e| e.level(host)) == Some(event.level))
             .collect();
         ai::tick_level(host, event.level, &mobs);
+        familiars::tick(host, event.level, &mobs);
         TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // A refill that finds no living mob in any dimension within a few ticks is dropped: its
         // mob is gone, and the id may come to another.
