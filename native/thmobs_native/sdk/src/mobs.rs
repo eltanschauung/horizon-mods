@@ -174,7 +174,7 @@ const END: &[&str] = &["the_end", "end_highlands", "end_midlands", "small_end_is
     // Biomes O' Plenty
     "biomesoplenty:end_corruption", "biomesoplenty:end_flats", "biomesoplenty:end_reef", "biomesoplenty:end_wilds"];
 
-const FAIRY_AI: Ai = ai(0.3, 8.0, 4.0, 2);
+const FAIRY_AI: Ai = ai(0.3, 16.0, 8.0, 2);
 
 pub const MOBS: &[Mob] = &[
     // ---- Touhou Items Mod ----
@@ -191,12 +191,12 @@ pub const MOBS: &[Mob] = &[
     Mob {
         id: "phantom", name: "Phantom", look: Look::Glow("light", 0.7),
         // A full-draw unenchanted arrow can roll 11 damage at close range.
-        health: 12.0, ai: ai(0.18, 6.0, 30.0, 3), attack: attack::fixed_fairy_volley, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 12.0, ai: ai(0.18, 10.0, 16.0, 3), attack: attack::fixed_fairy_volley, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: spawn(20, 1, 3, EVERYWHERE, Light::Dark), burns: true, npc: false, egg: (0xD8F0FF, 0x7FA7FF),
     },
     Mob {
         id: "familiar", name: "Familiar", look: Look::Glow("familiar", 0.5),
-        health: 2.0, ai: ai(0.3, 8.0, 8.0, 2), attack: attack::fixed_fairy_volley, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 2.0, ai: ai(0.3, 16.0, 10.0, 2), attack: attack::fixed_fairy_volley, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: None, burns: false, npc: false, egg: (0xFF7FD8, 0xFFFFFF),
     },
     Mob {
@@ -325,7 +325,7 @@ pub const MOBS: &[Mob] = &[
     },
     Mob {
         id: "nether_fairy", name: "Nether Fairy", look: Look::Model("jtg/ModelTHFairyJTG", &["fairy_zombie"]),
-        health: 2.0, ai: FAIRY_AI, attack: attack::nether_fairy, fairy_counter: true, start: &[1, 2],
+        health: 2.0, ai: ai(0.3, 8.0, 4.0, 2), attack: attack::nether_fairy, fairy_counter: true, start: &[1, 2],
         start_ai: &[(2, ai(0.03, 2.0, 8.0, 2))], phases: &[],
         spawn: spawn(20, 1, 3, NETHER, Light::Any), burns: false, npc: false, egg: (0x802020, 0x404040),
     },
@@ -396,7 +396,7 @@ pub const MOBS: &[Mob] = &[
     },
     Mob {
         id: "ice_familiar", name: "Ice Familiar", look: Look::Glow("familiar", 0.5),
-        health: 2.0, ai: ai(0.6, 12.0, 8.0, 3), attack: attack::fixed_fairy_volley, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 2.0, ai: ai(0.6, 16.0, 10.0, 3), attack: attack::fixed_fairy_volley, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: None, burns: false, npc: false, egg: (0x80E0FF, 0xFFFFFF),
     },
     // ---- The classic bosses: the named characters as the original mods had them, at their full

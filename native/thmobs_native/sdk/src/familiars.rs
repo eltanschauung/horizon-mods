@@ -1,4 +1,4 @@
-use std::{f64::consts::TAU, sync::OnceLock};
+use std::{collections::HashMap, f64::consts::TAU, sync::OnceLock};
 
 use mod_api::{
     AttachmentCodec, AttachmentError, AttachmentType, EntityRef, EntityUuid, Holder, LevelRef,
@@ -12,6 +12,52 @@ use crate::{
 
 const REPLACEMENT_DELAY: i64 = 201;
 const ORPHAN_GRACE: i64 = 240;
+const ORBIT_TURN_TICKS: i64 = 20;
+const ORBIT_SPEED: f64 = TAU / 96.0;
+
+#[derive(Clone, Copy)]
+struct Orbit {
+    phase: f64,
+    direction: f64,
+    speed: f64,
+    reverse_at: i64,
+}
+
+impl Orbit {
+    fn new(uuid: u128, now: i64) -> Self {
+        Self {
+            phase: f64::from(uuid as u8) / 256.0 * TAU,
+            direction: 1.0,
+            speed: 1.0,
+            reverse_at: next_reversal(uuid, now),
+        }
+    }
+
+    fn advance(&mut self, uuid: u128, now: i64) {
+        let remaining = (self.reverse_at - now).clamp(0, ORBIT_TURN_TICKS) as f64;
+        let ease = remaining / ORBIT_TURN_TICKS as f64;
+        self.speed = (self.speed + 1.0 / ORBIT_TURN_TICKS as f64).min(ease);
+        self.phase = (self.phase + ORBIT_SPEED * self.speed * self.direction).rem_euclid(TAU);
+        if now >= self.reverse_at {
+            self.direction = -self.direction;
+            self.reverse_at = next_reversal(uuid, now);
+        }
+    }
+}
+
+fn next_reversal(uuid: u128, now: i64) -> i64 {
+    let mut rng = Rng::new(uuid as u64 ^ (uuid >> 64) as u64 ^ now as u64);
+    now + 100 + i64::from(rng.int(141))
+}
+
+static ORBIT: AttachmentType<Option<Orbit>> = AttachmentType {
+    namespace: "thmobs_native",
+    name: "familiar_orbit",
+    default: Default::default,
+    sync: false,
+    copy_on_death: false,
+    codec: None,
+};
 
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Slot {
@@ -127,6 +173,40 @@ pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef, mobs: &[(u32, &Mo
     }
 }
 
+/// A familiar passes its current enemy to its sunflower fairy. Take the
+/// snapshot before combat ticks so the result is independent of entity order.
+pub(crate) fn alerts(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    mobs: &[(u32, &Mob)],
+) -> HashMap<u32, u32> {
+    mobs.iter()
+        .filter_map(|&(id, spec)| {
+            if spec.id != "sunflower_fairy" {
+                return None;
+            }
+            let at = V3::from_array(host.entity(id)?.position(host)?);
+            let slots = SLOTS
+                .get_existing(host, Holder::Entity(id))
+                .ok()
+                .flatten()?;
+            let (_, target) = slots
+                .iter()
+                .filter_map(|slot| {
+                    let familiar = host.entity_by_uuid(EntityUuid(slot.familiar?))?;
+                    if familiar.level(host) != Some(level) || !alive(host, familiar) {
+                        return None;
+                    }
+                    let target = host.mob(familiar)?.target(host)?;
+                    let distance = (V3::from_array(target.entity().position(host)?) - at).length();
+                    Some((distance, target.entity().id()))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))?;
+            Some((id, target))
+        })
+        .collect()
+}
+
 fn update_fairy(host: &mut dyn ServerHost, level: LevelRef, fairy: EntityRef, now: i64) {
     if !alive(host, fairy) {
         return;
@@ -154,16 +234,29 @@ fn update_fairy(host: &mut dyn ServerHost, level: LevelRef, fairy: EntityRef, no
     });
 
     let center = V3::from_array(at) + v3(0.0, 0.9, 0.0);
-    let phase = (now.rem_euclid(96) as f64 / 96.0 + (uuid as u8) as f64 / 256.0) * TAU;
+    let mut orbit = ORBIT
+        .get_existing(host, holder)
+        .ok()
+        .flatten()
+        .flatten()
+        .unwrap_or_else(|| Orbit::new(uuid, now));
+    orbit.advance(uuid, now);
+    let _ = ORBIT.set(host, holder, Some(orbit));
     for (index, slot) in slots.iter_mut().enumerate() {
-        let angle = phase + index as f64 * TAU / 2.0;
+        let angle = orbit.phase + index as f64 * TAU / 2.0;
         let target = orbit_point(center, angle);
         if let Some(familiar) = slot
             .familiar
             .and_then(|id| host.entity_by_uuid(EntityUuid(id)))
             && alive(host, familiar)
         {
-            follow_orbit(host, level, familiar, target);
+            if familiar.level(host) == Some(level)
+                && host
+                    .mob(familiar)
+                    .is_some_and(|mob| mob.target(host).is_none())
+            {
+                follow_orbit(host, level, familiar, target);
+            }
             slot.due = None;
             continue;
         }
@@ -213,6 +306,9 @@ fn follow_orbit(host: &mut dyn ServerHost, level: LevelRef, familiar: EntityRef,
     let velocity = delta * (0.65_f64.min(0.55 / delta.length().max(0.001)));
     let safe = crate::ai::flight::safe_velocity(host, level, familiar, at, velocity);
     familiar.set_velocity(host, safe.array());
+    if safe.x.hypot(safe.z) > 0.03 {
+        familiar.set_rotation(host, crate::vec::yaw_of(-safe.x, safe.z), 0.0);
+    }
 }
 
 fn summon(host: &mut dyn ServerHost, level: LevelRef, at: V3, owner: u128) -> Option<u128> {
@@ -282,5 +378,28 @@ fn check_owner(host: &mut dyn ServerHost, familiar: EntityRef, now: i64) {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orbit_brakes_to_zero_before_accelerating_in_reverse() {
+        let mut orbit = Orbit::new(123, 0);
+        let reversal = orbit.reverse_at;
+        orbit.advance(123, reversal - 20);
+        assert_eq!(orbit.speed, 1.0);
+        orbit.advance(123, reversal - 10);
+        assert_eq!(orbit.speed, 0.5);
+        orbit.advance(123, reversal);
+        assert_eq!(orbit.speed, 0.0);
+        assert_eq!(orbit.direction, -1.0);
+        let stopped_at = orbit.phase;
+        orbit.advance(123, reversal + 1);
+        assert_eq!(orbit.speed, 0.05);
+        let reversed = (stopped_at - orbit.phase).rem_euclid(TAU);
+        assert!(reversed > 0.0 && reversed < ORBIT_SPEED);
     }
 }

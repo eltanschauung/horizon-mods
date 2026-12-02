@@ -2,9 +2,11 @@
 //! advance the attack pattern while the enemy is visible. Shots and spell cards
 //! wait in `FIRED` and `CASTS` for the level's tick.
 
+mod aggro;
 pub(crate) mod flight;
 mod monsters;
 
+use aggro::{Aggro, LEASH};
 use flight::{Flight, Flock, flock_kind};
 pub(crate) use monsters::Hostility;
 use monsters::Monsters;
@@ -84,12 +86,6 @@ pub fn ours(id: u32) -> bool {
     OURS.lock().is_ok_and(|ours| ours.contains(&id))
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Who {
-    Mob(u32),
-    Player,
-}
-
 static STATES: LazyLock<Mutex<HashMap<u32, (Danmaku, i32)>>> = LazyLock::new(Default::default);
 static LAST_HURT: LazyLock<Mutex<HashMap<u32, u32>>> = LazyLock::new(Default::default);
 
@@ -138,7 +134,7 @@ struct MobFrame {
     no_gravity: bool,
     removed: bool,
     persistent: bool,
-    target: Option<Who>,
+    target: Option<u32>,
     buff: bool,
 }
 
@@ -151,9 +147,7 @@ impl MobFrame {
 struct PlayerView {
     living: LivingRef,
     position: V3,
-    look: V3,
     eye: f64,
-    middle: f64,
     sneaking: bool,
 }
 
@@ -203,16 +197,23 @@ pub(crate) fn uses_pack_aggro(spec: &mobs::Mob) -> bool {
 
 // Find each pack's provocation before ticking a member, so iteration order
 // cannot give one fairy a head start. A hit takes priority over proximity.
-fn pack_alerts<'a>(
+#[derive(Clone, Copy)]
+struct PackAlert {
+    target: u32,
+    by_hit: bool,
+}
+
+fn pack_alerts(
     host: &dyn ServerHost,
     tracked: &[(u32, &mobs::Mob)],
-    players: &'a [PlayerView],
-) -> HashMap<u32, &'a PlayerView> {
+    level: LevelRef,
+    players: &[PlayerView],
+) -> HashMap<u32, PackAlert> {
     if players.is_empty() {
         return HashMap::new();
     }
     let mut packs = HashMap::new();
-    let mut targets = HashMap::<String, ((bool, f64), &PlayerView)>::new();
+    let mut targets = HashMap::<String, ((bool, f64), PackAlert)>::new();
     let Ok(hurt) = LAST_HURT.lock() else { return HashMap::new() };
     for &(id, spec) in tracked {
         if !uses_pack_aggro(spec) {
@@ -226,17 +227,22 @@ fn pack_alerts<'a>(
         packs.insert(id, tag.clone());
         let Some(at) = entity.position(host).map(V3::from_array) else { continue };
         let alive = host.living(entity).and_then(|living| living.health(host)).is_some_and(|hp| hp > 0.0);
+        let eye = [at.x, at.y + entity.eye_height(host).unwrap_or(1.62), at.z];
         for player in players {
-            let by_hit = hurt.get(&id) == Some(&player.living.entity().id());
+            let target = player.living.entity().id();
+            let by_hit = hurt.get(&id) == Some(&target);
             let distance = (at - player.position).length();
-            if !by_hit && (!alive || distance > spec.ai.detection_distance)
+            if distance > LEASH
+                || (!by_hit && (!alive || distance > spec.ai.detection_distance
+                    || level.line_of_sight(host, eye, [player.position.x, player.eye, player.position.z]) != Some(true)))
             {
                 continue;
             }
             let rank = (!by_hit, distance);
-            let best = targets.entry(tag.clone()).or_insert((rank, player));
+            let alert = PackAlert { target, by_hit };
+            let best = targets.entry(tag.clone()).or_insert((rank, alert));
             if rank < best.0 {
-                *best = (rank, player);
+                *best = (rank, alert);
             }
         }
     }
@@ -264,19 +270,16 @@ pub fn tick_level(
                 return None;
             }
             let position = V3::from_array(entity.position(host)?);
-            let [yaw, pitch] = entity.rotation(host)?;
-            let bounds = crate::bounds(host, entity)?;
             Some(PlayerView {
                 living,
                 position,
-                look: crate::vec::angle(yaw, pitch),
                 eye: position.y + entity.eye_height(host)?,
-                middle: (bounds[0][1] + bounds[1][1]) / 2.0,
                 sneaking: player.is_secondary_use_active(host) == Some(true),
             })
         })
         .collect();
-    let pack_alerts = pack_alerts(host, tracked, &players);
+    let pack_alerts = pack_alerts(host, tracked, level, &players);
+    let familiar_alerts = crate::familiars::alerts(host, level, tracked);
     let ids = tracked.iter().map(|&(id, _)| id);
     if let Ok(mut ours) = OURS.lock() {
         ours.extend(ids);
@@ -334,7 +337,6 @@ pub fn tick_level(
                 .length()
                 .total_cmp(&(b.position - frame.position).length())
         });
-        let mut selected_player = closest;
         let kind = flock_kind(spec);
         let neighbor = kind.and_then(|kind| flock.nearest(&frame, kind, &mut scratch));
         if let Ok(mut states) = STATES.lock() {
@@ -346,12 +348,14 @@ pub fn tick_level(
             }
             *ticks += 1;
             if let Some(velocity) = flowers.velocity(host, level, frame.id, frame.position) {
+                state.aggro.clear();
                 frame.no_gravity = true;
                 frame.velocity = velocity;
                 if velocity.x.abs() + velocity.z.abs() > 0.01 {
                     frame.yaw = crate::vec::yaw_of(velocity.x, velocity.z);
                 }
             } else if let Some(motion) = flowers.returns.motion(host, level, id, frame.position) {
+                state.aggro.clear();
                 match motion {
                     crate::flower_spawn::ReturnMotion::Disappear => frame.removed = true,
                     crate::flower_spawn::ReturnMotion::Fly { velocity, look } => {
@@ -389,39 +393,32 @@ pub fn tick_level(
                 } else {
                     frame.removed = true;
                 }
-            } else if spec.id == "fairy" && flower_pacified(host, entity) {
-                state.target = false;
-                state.pack_target = None;
-                state.revenge = None;
-                if let Ok(mut hits) = LAST_HURT.lock() {
-                    hits.remove(&id);
-                }
-                state.monster = None;
-                state.tick(&mut frame, host, level, None);
-                state.fly(&mut frame, host, level, kind, neighbor);
             } else if !spec.npc {
-                if let Some(player) = pack_alerts.get(&id) {
-                    state.target = true;
-                    state.pack_target = Some(player.living.entity().id());
-                }
-                selected_player = if let Some(target) = state.pack_target {
-                    players.iter().find(|player| player.living.entity().id() == target)
-                } else {
-                    closest
-                };
-                if let Some(monsters) = &monsters
+                let pacified = spec.id == "fairy" && flower_pacified(host, entity);
+                let monster = if let Some(monsters) = &monsters
+                    && !pacified
+                    && state.aggro.id().is_none()
                     && (tick.div_euclid(4) + i64::from(id)).rem_euclid(3) == 0
                 {
-                    state.monster = monsters.closest(
-                        host, level, &frame, state.ai.detection_distance.max(12.0), &mut scratch,
-                    );
-                }
-                state.tick(&mut frame, host, level, selected_player);
+                    let detection = state.ai.detection_distance;
+                    let radius = match spec.id {
+                        "fairy" | "sunflower_fairy" | "phantom" | "familiar" | "ice_familiar" => detection,
+                        _ => detection.max(12.0),
+                    };
+                    monsters.closest(host, level, &frame, radius.min(LEASH), &mut scratch)
+                } else {
+                    None
+                };
+                let targets = TargetInputs {
+                    players: &players,
+                    closest,
+                    pack: pack_alerts.get(&id).copied(),
+                    familiar: familiar_alerts.get(&id).copied(),
+                    monster,
+                    pacified,
+                };
+                state.tick(&mut frame, host, level, targets);
                 state.fly(&mut frame, host, level, kind, neighbor);
-                if !state.target {
-                    state.pack_target = None;
-                }
-
             }
         }
         if frame.removed {
@@ -445,6 +442,13 @@ pub fn tick_level(
             crate::apply_effect(host, entity, "minecraft:strength", 400, 1);
         }
         if !spec.npc {
+            if let Ok(mut attacking) = ATTACKING.lock() {
+                if frame.target.is_some() {
+                    attacking.insert(frame.id);
+                } else {
+                    attacking.remove(&frame.id);
+                }
+            }
             entity.set_no_gravity(host, frame.no_gravity);
             if frame.no_gravity {
                 entity.reset_fall_distance(host);
@@ -459,11 +463,7 @@ pub fn tick_level(
             } else {
                 entity.set_rotation(host, frame.yaw, frame.head_pitch);
             }
-            let target = match frame.target {
-                Some(Who::Mob(id)) => host.entity(id).and_then(|e| host.living(e)),
-                Some(Who::Player) => selected_player.map(|player| player.living),
-                None => None,
-            };
+            let target = frame.target.and_then(|id| host.entity(id)).and_then(|entity| host.living(entity));
             mob.set_target(host, target);
         }
     }
@@ -618,10 +618,8 @@ pub struct Danmaku {
     phase: i32,
     pattern: Pattern,
     span: i32,
-    target: bool,
+    aggro: Aggro,
     counter: i32,
-    lost_target: i32,
-    pack_target: Option<u32>,
     move_vec: V3,
     move_timer: i32,
     move_timer_max: i32,
@@ -630,15 +628,12 @@ pub struct Danmaku {
     rng: Rng,
     /// Toward the next tick its attack advances on (`PACE`).
     pace: f32,
-    /// A mob, not one of ours, that hurt it: it fights that back first.
-    revenge: Option<u32>,
-    monster: Option<u32>,
     flight: Flight,
 }
 
-/// Whom one of our mobs fights: the player, or a mob that hurt it.
+/// The combat target and the positions to look and fire at.
 struct Foe {
-    who: Who,
+    id: u32,
     at: V3,
     eye: f64,
     middle: f64,
@@ -654,16 +649,26 @@ impl Foe {
         }
         let bounds = crate::bounds(host, entity)?;
         Some(Self {
-            who: Who::Mob(id),
+            id,
             at,
             eye: at.y + entity.eye_height(host).unwrap_or(1.62),
             middle: (bounds[0][1] + bounds[1][1]) / 2.0,
         })
     }
+
+    fn visible(&self, host: &dyn Host, level: LevelRef, mob: &MobFrame) -> bool {
+        level.line_of_sight(host, [mob.position.x, mob.eye_y(), mob.position.z], [self.at.x, self.eye, self.at.z]) == Some(true)
+    }
 }
 
-/// How far one of our mobs goes after a mob that hurt it.
-const REVENGE_RANGE: f64 = 40.0;
+struct TargetInputs<'a> {
+    players: &'a [PlayerView],
+    closest: Option<&'a PlayerView>,
+    pack: Option<PackAlert>,
+    familiar: Option<u32>,
+    monster: Option<u32>,
+    pacified: bool,
+}
 
 impl Danmaku {
     pub fn new(spec: &'static mobs::Mob, id: u32) -> Danmaku {
@@ -682,10 +687,8 @@ impl Danmaku {
             phase,
             pattern,
             span: pattern.span,
-            target: false,
+            aggro: Aggro::default(),
             counter: 0,
-            lost_target: 0,
-            pack_target: None,
             move_vec: V3::ZERO,
             move_timer: 0,
             move_timer_max: 0,
@@ -693,8 +696,6 @@ impl Danmaku {
             mem: [0; 4],
             rng,
             pace: 0.0,
-            revenge: None,
-            monster: None,
             flight: Flight::default(),
         }
     }
@@ -762,12 +763,77 @@ impl Danmaku {
         mob.velocity = flight::safe_velocity(host, level, mob.entity, mob.position, mob.velocity);
     }
 
+    fn choose_foe(
+        &mut self,
+        mob: &MobFrame,
+        host: &dyn Host,
+        level: LevelRef,
+        inputs: TargetInputs<'_>,
+    ) -> Option<(Foe, bool)> {
+        let attacker = LAST_HURT.lock().ok().and_then(|mut hits| hits.remove(&mob.id));
+        if inputs.pacified {
+            self.aggro.clear();
+            return None;
+        }
+
+        let resolve = |id| {
+            let entity = host.entity(id)?;
+            if entity.kind(host)?.id(host) == "minecraft:player"
+                && !inputs.players.iter().any(|player| player.living.entity().id() == id)
+            {
+                return None;
+            }
+            Foe::mob(host, level, mob.position, id, LEASH)
+        };
+        if let Some(attacker) = attacker.filter(|id| !ours(*id)).and_then(resolve) {
+            self.aggro.engage(attacker.id, true);
+        } else if !self.aggro.retaliation()
+            && let Some(alert) = inputs.pack.filter(|alert| alert.by_hit)
+            && let Some(foe) = resolve(alert.target)
+            && (self.aggro.permits_alert(foe.id) || foe.visible(host, level, mob))
+        {
+            self.aggro.engage(foe.id, false);
+        }
+        if let Some(id) = self.aggro.id() {
+            if let Some(foe) = resolve(id) {
+                let sees = foe.visible(host, level, mob);
+                if self.aggro.observe(sees) {
+                    return Some((foe, sees));
+                }
+            }
+            self.aggro.disengage();
+            self.move_timer = 0;
+            self.stop = false;
+            return None;
+        }
+
+        let nearby_player = inputs.closest
+            .filter(|player| (player.position - mob.position).length() <= self.ai.detection_distance)
+            .map(|player| player.living.entity().id());
+        let choices = [
+            (inputs.pack.map(|alert| alert.target), true),
+            (inputs.familiar, true),
+            (inputs.monster, false),
+            (nearby_player, false),
+        ];
+        for (id, alerted) in choices {
+            let Some(foe) = id.and_then(resolve) else { continue };
+            let sees = foe.visible(host, level, mob);
+            if sees || (alerted && self.aggro.permits_alert(foe.id)) {
+                self.aggro.engage(foe.id, false);
+                self.aggro.observe(sees);
+                return Some((foe, sees));
+            }
+        }
+        None
+    }
+
     fn tick(
         &mut self,
         m: &mut MobFrame,
         host: &dyn Host,
         world: LevelRef,
-        player: Option<&PlayerView>,
+        targets: TargetInputs<'_>,
     ) {
         if m.health <= 0.0 {
             return;
@@ -790,7 +856,7 @@ impl Danmaku {
             }
         }
         if !m.persistent
-            && let Some(p) = player.map(|p| p.position)
+            && let Some(p) = targets.closest.map(|p| p.position)
         {
             let d = ((p.x - m.position.x).powi(2)
                 + (p.y - m.position.y).powi(2)
@@ -835,66 +901,15 @@ impl Danmaku {
             m.velocity.z = 0.0;
         }
 
-        let attacker = LAST_HURT
-            .lock()
-            .ok()
-            .and_then(|mut hits| hits.remove(&m.id));
-        if let Some(id) = attacker
-            && let Some(entity) = host.entity(id)
-            && let Some(kind) = entity.kind(host).map(|kind| kind.id(host))
-        {
-            if kind == "minecraft:player" {
-                self.target = true;
-            } else if !ours(id) {
-                self.revenge = Some(id);
-            }
-        }
-        let revenge = self.revenge.and_then(|id| Foe::mob(host, world, m.position, id, REVENGE_RANGE));
-        if revenge.is_none() {
-            self.revenge = None;
-        }
-        let enemy = revenge.or_else(|| {
-            self.monster.and_then(|id| {
-                Foe::mob(host, world, m.position, id, self.ai.detection_distance.max(12.0))
-            })
-        });
-        if let Some(p) = player
-            && !self.target
-        {
-            let d = ((p.position.x - m.position.x).powi(2)
-                + (p.position.y - m.position.y).powi(2)
-                + (p.position.z - m.position.z).powi(2))
-            .sqrt();
-            if d <= self.ai.detection_distance {
-                self.target = true;
-            }
-        }
-        if player.is_none() {
-            self.target = false;
-        }
-        // Publish the active target for vanilla combat and other mods.
-        m.target = match &enemy {
-            Some(f) => Some(f.who),
-            None => self.target.then_some(Who::Player),
-        };
-        if let Ok(mut attacking) = ATTACKING.lock() {
-            if m.target.is_some() {
-                attacking.insert(m.id);
-            } else {
-                attacking.remove(&m.id);
-            }
-        }
-
+        let foe = self.choose_foe(m, host, world, targets);
+        m.target = foe.as_ref().map(|(target, _)| target.id);
         if self.ai.flying_height > 0 && !self.stop {
             let mut height = 0;
             while height < 8 && air(host, world, x, y - height, z) {
                 height += 1;
             }
             m.velocity.y *= 0.82;
-            let foe_y = enemy
-                .as_ref()
-                .map(|f| f.at.y)
-                .or_else(|| player.filter(|_| self.target).map(|p| p.position.y));
+            let foe_y = foe.as_ref().map(|(target, _)| target.at.y);
             if let Some(foe_y) = foe_y
                 && height > self.ai.flying_height
             {
@@ -904,15 +919,7 @@ impl Danmaku {
             }
         }
 
-        let foe = enemy.or_else(|| {
-            player.filter(|_| self.target).map(|p| Foe {
-                who: Who::Player,
-                at: v3(p.position.x, p.position.y, p.position.z),
-                eye: p.eye,
-                middle: p.middle,
-            })
-        });
-        let Some(p) = foe else { return };
+        let Some((p, sees)) = foe else { return };
         let eye = m.eye_y();
         let (dx, dy, dz) = (p.at.x - m.position.x, p.eye - eye, p.at.z - m.position.z);
         let yaw = (-(dx.atan2(dz)) as f32).to_degrees();
@@ -929,15 +936,7 @@ impl Danmaku {
         if advance {
             self.pace -= 1.0;
         }
-        let sees = world.line_of_sight(
-            host,
-            [m.position.x, eye, m.position.z],
-            [p.at.x, p.eye, p.at.z],
-        ) == Some(true);
-        if sees && !advance {
-            self.lost_target = 0;
-        } else if sees {
-            self.lost_target = 0;
+        if sees && advance {
             let wet = crate::block_id(host, world, [x, y, z])
                 .is_some_and(|block| block.contains("water"));
             if self.counter >= 0 && self.phase != 127 {
@@ -994,17 +993,12 @@ impl Danmaku {
             if self.spec.fairy_counter && self.counter > self.span {
                 self.counter = 0;
             }
-        } else {
-            self.lost_target += 1;
-            if self.lost_target > 200 {
-                self.target = false;
-            }
         }
 
         if self.stop {
             return;
         }
-        if self.move_timer <= 0 && self.lost_target > 0 {
+        if self.move_timer <= 0 && !sees {
             let dir = vec_from_angle(self.rng.float() + 360.0, self.rng.float() * 360.0, 1.0);
             self.glide(dir, self.ai.speed, 30);
         }
