@@ -4,5 +4,11 @@
     "hardness": 2,
     "light": 0
   },
+  "state_properties": {
+    "waterlogged": { "type": "boolean" }
+  },
+  "default_state": {
+    "waterlogged": "false"
+  },
   "item": true
 }

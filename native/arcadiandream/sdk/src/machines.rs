@@ -10,13 +10,14 @@ use mod_api::serde_json::{self, Value, json};
 use mod_api::{
     BlockEntityPart, BlockEntitySubmitEvent, BlockEntityTickEvent, BlockEntityTickReply,
     BlockEntityTicksEvent, BlockEntityUpdateTagEvent, BlockUpdateFlags, ClientHost, Compound,
-    CriterionContext, CriterionTest, CriterionTestError, Direction, Flow, GameMode, HookId, Host,
+    CriterionContext, CriterionTest, CriterionTestError, Direction, Flow, GameMode, Hand, HookId, Host,
     HostSide, HostTransaction, Identifier, Ingredient, InteractionResult, ItemDisplayContext,
     ItemPlace, ItemResource, ItemStack, LevelRef, MenuContainer, MenuPart, MenuSlotRulesEvent,
     ModContainer, Registrar, RegistrationContext, RightClickBlockEvent, Screen, ScreenEvent,
     ServerHost, Tag,
 };
 
+const PLAIN_PILLAR: &str = "arcadiandream:onbashira_pillar";
 const PILLAR: &str = "arcadiandream:onbashira";
 const SHRINE: &str = "arcadiandream:ritual_shrine";
 const RITUAL_CRAFTING: &str = "arcadiandream:ritual_crafting";
@@ -343,6 +344,74 @@ fn pedestal(level: LevelRef, pos: [i32; 3]) -> ItemPlace {
     }
 }
 
+fn convert_pillar(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    player: mod_api::PlayerRef,
+    pos: [i32; 3],
+) -> bool {
+    let [main, off] = [Hand::Main, Hand::Off].map(|hand| ItemPlace::PlayerHand {
+        player: player.uuid(),
+        hand,
+    });
+    let (Some(main_stack), Some(off_stack)) = (main.stack(host), off.stack(host)) else {
+        return false;
+    };
+    let main_id = main_stack.item().id(host);
+    let off_id = off_stack.item().id(host);
+    if !matches!(
+        (main_id.as_str(), off_id.as_str()),
+        ("minecraft:paper", "minecraft:lead") | ("minecraft:lead", "minecraft:paper")
+    ) {
+        return false;
+    }
+
+    let Some(mut state) = host
+        .block_key(PILLAR)
+        .and_then(|key| host.block_state_default(key))
+    else {
+        return false;
+    };
+    if let Some(source) = level.block_state(host, pos) {
+        let states = host.block_states();
+        if let Ok(Some(value)) = source.property(&states, "waterlogged") {
+            let Ok(updated) = state.with(&states, "waterlogged", value) else {
+                return false;
+            };
+            state = updated;
+        }
+    }
+    let creative = player.game_mode(host) == Some(GameMode::Creative);
+    let converted = host.transaction(|host, tx| {
+        if !creative
+            && (main.extract(host, tx, &ItemResource::of(&main_stack), 1) != 1
+                || off.extract(host, tx, &ItemResource::of(&off_stack), 1) != 1)
+        {
+            return Err(());
+        }
+        matches!(
+            level.set_block(host, pos, state, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS),
+            Ok(true)
+        )
+        .then_some(())
+        .ok_or(())
+    });
+    if converted.is_err() {
+        return false;
+    }
+
+    player.award_stat(host, mod_api::StatType::Crafted, PILLAR, 1);
+    level.play_sound(
+        host,
+        "arcadiandream:block.onbashira.create",
+        pos.map(|axis| f64::from(axis) + 0.5),
+        mod_api::SoundSource::Blocks,
+        0.8,
+        1.2,
+    );
+    true
+}
+
 pub fn interact(host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
     let HostSide::Server(host) = host else {
         return Flow::Continue;
@@ -358,6 +427,13 @@ pub fn interact(host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flo
     let Some(block) = level.block(host, pos).map(|block| block.id(host)) else {
         return Flow::Continue;
     };
+    if block == PLAIN_PILLAR {
+        if convert_pillar(host, level, player, pos) {
+            *event.cancellation_result = InteractionResult::SuccessServer;
+            return Flow::Cancel;
+        }
+        return Flow::Continue;
+    }
     if block != PILLAR && block != SHRINE {
         return Flow::Continue;
     }
