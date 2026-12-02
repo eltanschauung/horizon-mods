@@ -85,3 +85,14 @@ kind = "HEAD"
 target = "horizon_client::game::native_hooks::submit_custom_geometry::Game::native_submit_custom_geometry"
 helper = "src/mixins/hurt-glows.rs"
 bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "thmobs-guard-trader-menu"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::trading::Game::interact_trader"
+helper = "src/mixins/trader-menu.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "index", ty = "usize", value = "index" },
+]

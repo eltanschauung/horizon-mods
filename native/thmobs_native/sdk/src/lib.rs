@@ -1921,28 +1921,6 @@ fn explode(host: &mut dyn ServerHost, id: u32, last: bool) {
     );
 }
 
-/// A trade for a wandering trader's `Offers`: `count` of `buy` for one `sell`.
-fn offer(buy: &str, count: i32, sell: &str) -> Tag {
-    let stack = |id: &str, count: i32| -> Tag {
-        Tag::Compound(
-            [
-                ("id".into(), Tag::String(id.into())),
-                ("count".into(), Tag::Int(count)),
-            ]
-            .into(),
-        )
-    };
-    Tag::Compound(
-        [
-            ("buy".into(), stack(buy, count)),
-            ("sell".into(), stack(sell, 1)),
-            ("maxUses".into(), Tag::Int(9999)),
-            ("rewardExp".into(), Tag::Byte(0)),
-        ]
-        .into(),
-    )
-}
-
 fn summon(
     host: &mut dyn ServerHost,
     dimension: &str,
@@ -1967,24 +1945,6 @@ fn summon_in_pack(
         ("Health".into(), Tag::Float(health.to_bits())),
     ]
     .into();
-    if mob.id == "rinnosuke" {
-        // The one trade of his made of vanilla things; the rest are Touhou Items Mod's items, to come.
-        let offers: Compound = [(
-            "Recipes".into(),
-            Tag::List(vec![offer(
-                "minecraft:gold_ingot",
-                1,
-                "minecraft:ender_pearl",
-            )]),
-        )]
-        .into();
-        nbt = [
-            ("Silent".into(), Tag::Byte(1)),
-            ("Health".into(), Tag::Float(mob.health.to_bits())),
-            ("Offers".into(), Tag::Compound(offers)),
-        ]
-        .into();
-    }
     if let Some(pack) = pack {
         let tag = format!("{}{pack}", ai::PACK_TAG);
         nbt.insert("Tags".into(), Tag::List(vec![Tag::String(tag.as_str().into())]));
@@ -3051,8 +3011,7 @@ impl Hooks for Mod {
         player_hits::knockback(event)
     }
 
-    /// A right click: Rinnosuke trades; Miko sets the danmaku level, from easy to lunatic and round
-    /// again; the others do nothing.
+    /// Miko cycles the danmaku difficulty. The flower-gift hook handles eligible fairies.
     fn entity_interact(
         &self,
         host: HostSide<'_>,
@@ -3065,7 +3024,7 @@ impl Hooks for Mod {
         if !is_ours(kind) {
             return None;
         }
-        if matches!(kind, "thmobs:rinnosuke" | "thmobs:fairy" | "thmobs:woodland_fairy") {
+        if matches!(kind, "thmobs:fairy" | "thmobs:woodland_fairy") {
             return None;
         }
         if kind == "thmobs:miko"
