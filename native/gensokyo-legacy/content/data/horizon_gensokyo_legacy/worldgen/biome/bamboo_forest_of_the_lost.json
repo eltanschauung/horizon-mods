@@ -1,7 +1,8 @@
 {
   "carvers": [
     "minecraft:cave",
-    "minecraft:cave_extra_underground"
+    "minecraft:cave_extra_underground",
+    "minecraft:canyon"
   ],
   "downfall": 0.9,
   "effects": {
@@ -17,8 +18,7 @@
     [],
     [
       "minecraft:lake_lava_underground",
-      "minecraft:lake_lava_surface",
-      "horizon_gensokyo_legacy:bamboo_forest/pond"
+      "minecraft:lake_lava_surface"
     ],
     [],
     [],
@@ -61,15 +61,11 @@
     ],
     [
       "minecraft:glow_lichen",
-      "horizon_gensokyo_legacy:bamboo_forest/grove",
       "horizon_gensokyo_legacy:bamboo_forest/jungle_trees",
-      "horizon_gensokyo_legacy:bamboo_forest/edge_oaks",
       "horizon_gensokyo_legacy:bamboo_forest/bushes",
-      "minecraft:bamboo",
+      "horizon_gensokyo_legacy:bamboo_forest/understory_bamboo",
       "minecraft:patch_grass_jungle",
-      "minecraft:patch_sugar_cane",
-      "minecraft:patch_firefly_bush_swamp",
-      "minecraft:patch_firefly_bush_near_water_swamp"
+      "minecraft:patch_sugar_cane"
     ],
     [
       "minecraft:freeze_top_layer"

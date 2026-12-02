@@ -26,9 +26,10 @@ def add(out,write):
     ]
     for temperature, humidity in forest_bands:
         entries.append(entry('magical_forest',temperature,humidity,[-.19,1.0],[-.35,.5]))
-    # Compete across the jungle bands, including their cooler, drier and warmer margins.
-    entries.append(entry('bamboo_forest_of_the_lost',[.14,.66],[.08,1.0],[-.19,1.0],[-.78,.90]))
-    entries.append(entry('bamboo_forest_of_the_lost',[-.13,.14],[.36,1.0],[0,1.0],[-.35,1.0]))
+    bamboo = [
+        entry('bamboo_forest_of_the_lost',[.14,.66],[.08,1.0],[-.19,1.0],[-.78,.90]),
+        entry('bamboo_forest_of_the_lost',[-.13,.14],[.36,1.0],[0,1.0],[-.35,1.0]),
+    ]
     # Use the BOP Spider Lily Field's surface climate, including its terrain bands.
     # The local snapshot keeps Gensokyo independently buildable and installable.
     spider_lily = json.loads((out.parent/'spider_lily_climate.json').read_text())
@@ -43,10 +44,20 @@ def add(out,write):
     # Leave vanilla's river band open where the shore extends inland.
     for shore in [(-1.,-.05),(.05,1.)]:
         entries.append(entry('misty_lake_shore',[-.45,.55],[-1,1],[-.19,0.0],[-1,1],shore))
-    assert {e['biome'].split(':')[1] for e in entries}==set(BIOMES)
+    assert {e['biome'].split(':')[1] for e in entries+bamboo}==set(BIOMES)
     # Surface and underground surface samples share the climate candidate.
     entries += [dict(e,parameters=dict(e['parameters'],depth=[1.,1.])) for e in entries[:]]
     write(out/f'data/{NS}/worldgen/biome_placement/overworld.json',{'preset':'minecraft:overworld','group':NS+':overworld','weight':4,'selector':'weirdness','biomes':entries,'region_order':5,'region_zooms':3,'vanilla_weight':10,'region_min_quarts':192,'climate_guard':True,'configuration':{'file':'horizon_gensokyo_legacy/generation.toml','key':'overworld.region_weight','scale_key':'overworld.biome_scale'}})
+    bamboo += [dict(e,parameters=dict(e['parameters'],depth=[1.,1.])) for e in bamboo[:]]
+    # A low-weight dedicated pool gets twice the linear footprint when selected.
+    # Follow the main Gensokyo weight switch, at one quarter of its weight.
+    write(out/f'data/{NS}/worldgen/biome_placement/bamboo_forest.json', {
+        'preset': 'minecraft:overworld', 'group': f'{NS}:bamboo_forest',
+        'weight': 4, 'weight_divisor': 4, 'selector': 'weirdness', 'biomes': bamboo,
+        'region_order': 6, 'region_zooms': 3, 'vanilla_weight': 10,
+        'region_min_quarts': 192, 'region_scale': 2.0, 'climate_guard': True,
+        'configuration': {'file': f'{NS}/generation.toml', 'key': 'overworld.region_weight'},
+    })
     # Reuse the source's biome-specific rules, retaining their enclosing floor/water guards.
     source=json.loads((out.parent/'source_surface.json').read_text())
     write(out/f'data/{NS}/worldgen/material_rule/overworld.json',source)

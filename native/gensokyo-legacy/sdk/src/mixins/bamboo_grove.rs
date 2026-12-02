@@ -1,166 +1,302 @@
-// The authored canopy stays at a fixed height while each stem meets the local floor.
-use crate::{
-    registry::BlockStateId,
-    worldgen::{
-        DecodeError,
-        block_feature::FeatureBlockBindings,
-        native_feature::{NativeAlgorithm, NativeRandom, NativeWorld},
-        placement::PlacementQueryError,
-        structure::{Mirror, Rotation, StructureTemplate},
-    },
-};
-use horizon_world::worldgen::tree_blocks::{self as tb, TreeBlocks};
-use serde_json::Value;
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-};
+//! Bamboo Forest of the Lost terrain and canopy. All fields use world coordinates
+//! so that each chunk can paint its own columns in any generation order.
+use super::{GeneratorData, GeneratorError, ProtoChunk};
+use crate::{heightmap::HeightmapType, registry::BlockStateId};
+use std::sync::Arc;
 
-#[derive(Debug)]
-pub struct Grove {
-    templates: Vec<(Arc<StructureTemplate>, i32)>,
-    total: i32,
-    palette: usize,
-    blocks: Arc<TreeBlocks>,
-    soil: Arc<BTreeSet<BlockStateId>>,
+const BIOME: &str = "horizon_gensokyo_legacy:bamboo_forest_of_the_lost";
+const WATER: i32 = 63;
+
+fn mix(mut n: u64) -> u64 {
+    n = (n ^ (n >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    n = (n ^ (n >> 27)).wrapping_mul(0x94d049bb133111eb);
+    n ^ (n >> 31)
 }
 
-impl Grove {
-    pub fn decode(v: Value, bindings: &FeatureBlockBindings<'_>) -> Result<Self, DecodeError> {
-        let structures = bindings
-            .structures
-            .as_ref()
-            .ok_or(DecodeError::Field("bamboo grove templates"))?;
-        let entries = v["templates"]
-            .as_array()
-            .ok_or(DecodeError::Field("bamboo grove templates"))?;
-        let mut total = 0i32;
-        let mut templates = Vec::new();
-        for e in entries {
-            let id = e["id"]
-                .as_str()
-                .ok_or(DecodeError::Field("bamboo grove template id"))?;
-            let weight = e["weight"]
-                .as_i64()
-                .and_then(|n| i32::try_from(n).ok())
-                .filter(|&n| n > 0)
-                .ok_or(DecodeError::Field("bamboo grove weight"))?;
-            total = total
-                .checked_add(weight)
-                .ok_or(DecodeError::Field("bamboo grove total weight"))?;
-            let template = structures
-                .template(id)
-                .filter(|t| t.palettes().len() == 2 && t.size[0] <= 24 && t.size[2] <= 24)
-                .ok_or_else(|| {
-                    DecodeError::Registry(format!("invalid bamboo grove template {id}"))
-                })?;
-            templates.push((template, total));
-        }
-        if total == 0 {
-            return Err(DecodeError::Field("empty bamboo grove templates"));
-        }
-        let registry = bindings.registry();
-        let palette = usize::from(
-            registry.default_state("lunatic:bamboo_leaves").is_none()
-                || registry.default_state("lunatic:bushy_bamboo").is_none(),
-        );
-        let soil = bindings
-            .tags
-            .get("minecraft:substrate_overworld")
-            .cloned()
-            .ok_or(DecodeError::Field("bamboo grove soil"))?;
-        Ok(Self {
-            templates,
-            total,
-            palette,
-            blocks: bindings.tree_blocks()?,
-            soil,
+fn hash(seed: i64, salt: u64, x: i32, z: i32) -> u64 {
+    mix(seed as u64 ^ salt ^ mix(x as u64) ^ mix(z as u64 ^ 0x9e3779b97f4a7c15))
+}
+
+fn smooth(start: f64, end: f64, value: f64) -> f64 {
+    let t = ((value - start) / (end - start)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn lerp(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+fn noise(seed: i64, salt: u64, cell: i32, x: i32, z: i32) -> f64 {
+    let [cx, cz] = [x, z].map(|p| p.div_euclid(cell));
+    let [tx, tz] = [x, z].map(|p| smooth(0.0, f64::from(cell), f64::from(p.rem_euclid(cell))));
+    let at = |dx, dz| (hash(seed, salt, cx + dx, cz + dz) >> 11) as f64 / (1u64 << 53) as f64;
+    lerp(
+        lerp(at(0, 0), at(1, 0), tx),
+        lerp(at(0, 1), at(1, 1), tx),
+        tz,
+    )
+}
+
+pub(crate) fn clearing(seed: i64, x: i32, z: i32) -> bool {
+    noise(seed, 0x434c454152, 152, x, z) + 0.13 * noise(seed, 0x45444745, 37, x, z) > 0.83
+}
+
+fn landscape(seed: i64, x: i32, z: i32) -> (f64, f64) {
+    let hills = smooth(0.54, 0.89, noise(seed, 0x48494c4c, 368, x, z));
+    let dry = 67.0
+        + 7.0 * noise(seed, 0x504c41494e, 138, x, z)
+        + 3.0 * noise(seed, 0x53555246, 44, x, z)
+        + hills * (24.0 + 17.0 * noise(seed, 0x5249444745, 92, x, z));
+    // Meandering contour streams, shallow ponds and wider lake basins share
+    // the vanilla Overworld water table. Aquifers and cave carving run normally.
+    let warp = (noise(seed, 0x4d45414e, 99, x, z) * 58.0) as i32 - 29;
+    let stream = (noise(seed, 0x53545245414d, 192, x + warp, z - warp) - 0.49).abs();
+    let channel = 1.0 - smooth(0.018, 0.13, stream);
+    let pond = smooth(0.72, 0.87, noise(seed, 0x504f4e44, 62, x, z));
+    let lake = smooth(0.67, 0.89, noise(seed, 0x4c414b45, 225, x, z));
+    let wet = channel.max(pond).max(lake);
+    let bed = f64::from(WATER) - 2.0 - 6.0 * lake.max(pond * 0.45);
+    (lerp(dry, bed, wet * (1.0 - 0.8 * hills)), wet)
+}
+
+struct Blocks {
+    air: BlockStateId,
+    stone: BlockStateId,
+    dirt: BlockStateId,
+    grass: BlockStateId,
+    water: BlockStateId,
+    sand: BlockStateId,
+    gravel: BlockStateId,
+    bamboo: BlockStateId,
+    leaves: [BlockStateId; 6],
+}
+
+impl Blocks {
+    fn new(data: &GeneratorData) -> Option<Self> {
+        let r = data.registry();
+        let state = |name: &str| r.default_state(name);
+        let leaf = state("lunatic:bamboo_leaves").or_else(|| state("minecraft:jungle_leaves"))?;
+        let leaves = std::array::from_fn(|i| {
+            let mut properties = r.state(leaf).unwrap().clone();
+            properties
+                .properties
+                .insert("distance".into(), (i + 1).to_string().into());
+            r.id(&properties).unwrap_or(leaf)
+        });
+        Some(Self {
+            air: state("minecraft:air")?,
+            stone: state("minecraft:stone")?,
+            dirt: state("minecraft:dirt")?,
+            grass: state("minecraft:grass_block")?,
+            water: state("minecraft:water")?,
+            sand: state("minecraft:sand")?,
+            gravel: state("minecraft:gravel")?,
+            bamboo: state("minecraft:bamboo_block")?,
+            leaves,
         })
     }
-
-    fn clear(&self, world: &mut dyn NativeWorld, p: [i32; 3]) -> Result<bool, PlacementQueryError> {
-        if !world.context().ensure_can_write(p)? || world.context().outside_build_height(p[1])? {
-            return Ok(false);
-        }
-        let old = world.block(p)?;
-        Ok(!self.blocks.has(old, tb::ANY_FLUID)
-            && self.blocks.has(old, tb::AIR | tb::LEAVES | tb::REPLACEABLE))
-    }
 }
 
-impl NativeAlgorithm for Grove {
-    fn place(
-        &self,
-        world: &mut dyn NativeWorld,
-        random: &mut dyn NativeRandom,
-        origin: [i32; 3],
-    ) -> Result<bool, PlacementQueryError> {
-        let pick = random.int(self.total)?;
-        let template = &self.templates[self.templates.partition_point(|(_, end)| *end <= pick)].0;
-        let rotation = Rotation::ALL[random.int(4)? as usize];
-        let transform = |[x, y, z]: [i32; 3]| {
-            let p = [x - template.size[0] / 2, y, z - template.size[2] / 2];
-            let rotated = StructureTemplate::transform(p, Mirror::None, rotation, [0; 3]);
-            std::array::from_fn(|i| origin[i].wrapping_add(rotated[i]))
-        };
-        let blocks = template.palettes()[self.palette].blocks();
-        let mut floors = BTreeMap::new();
-        let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
-        let mut writes = Vec::with_capacity(blocks.len());
-        for stem in blocks.iter().filter(|block| block.pos[1] == 0) {
-            let [x, y, z] = transform(stem.pos);
-            let mut floor = None;
-            for ground in (y - 3..=y + 2).rev() {
-                let pos = [x, ground, z];
-                if !world.context().ensure_can_write(pos)?
-                    || world.context().outside_build_height(ground)?
-                {
-                    return Ok(false);
-                }
-                let old = world.block(pos)?;
-                if self.soil.contains(&old) {
-                    floor = Some(ground);
-                    break;
-                }
-                if self.blocks.has(old, tb::ANY_FLUID | tb::SOLID)
-                    && !self.blocks.has(old, tb::LEAVES)
-                {
-                    return Ok(false);
-                }
+fn first(chunk: &ProtoChunk, kind: HeightmapType, x: i32, z: i32) -> Option<i32> {
+    chunk
+        .terrain
+        .heightmap(kind)?
+        .first_available(x & 15, z & 15)
+        .ok()
+}
+
+/// Local biome influence using the immutable stored quart palette in the
+/// terrain window. A river or another biome is left completely untouched.
+fn interior(region: &[ProtoChunk; 9], chunk_x: i32, chunk_z: i32, x: i32, y: i32, z: i32) -> f64 {
+    let is_forest = |x: i32, z: i32| {
+        let i = (z.div_euclid(16) - chunk_z + 1) * 3 + x.div_euclid(16) - chunk_x + 1;
+        region[i as usize].biome_at(x, y, z) == BIOME
+    };
+    for radius in [4, 8, 12] {
+        let diag = radius * 3 / 4;
+        if [
+            (radius, 0),
+            (-radius, 0),
+            (0, radius),
+            (0, -radius),
+            (diag, diag),
+            (-diag, diag),
+            (diag, -diag),
+            (-diag, -diag),
+        ]
+        .into_iter()
+        .any(|(dx, dz)| !is_forest(x + dx, z + dz))
+        {
+            return f64::from(radius) / 16.0;
+        }
+    }
+    1.0
+}
+
+fn write(
+    chunk: &mut ProtoChunk,
+    x: i32,
+    y: i32,
+    z: i32,
+    state: BlockStateId,
+) -> Result<(), GeneratorError> {
+    chunk
+        .terrain
+        .set_block_worldgen(x, y, z, state)
+        .map(|_| ())
+        .map_err(|e| GeneratorError::Resource(e.to_string()))
+}
+
+fn paint_canopy(
+    chunk: &mut ProtoChunk,
+    blocks: &Blocks,
+    seed: i64,
+    x: i32,
+    z: i32,
+    floor: i32,
+    edge: f64,
+) -> Result<(), GeneratorError> {
+    const GRID: i32 = 8;
+    let [cx, cz] = [x, z].map(|n| n.div_euclid(GRID));
+    let rise = 13.0 + 7.0 * noise(seed, 0x43414e4f5059, 76, x, z);
+    let mut crown = None;
+    let mut stem = false;
+    for dz in -1..=1 {
+        for dx in -1..=1 {
+            let [gx, gz] = [cx + dx, cz + dz];
+            let pick = hash(seed, 0x47524f5645, gx, gz);
+            let ax = gx * GRID + 2 + (pick % 5) as i32;
+            let az = gz * GRID + 2 + ((pick >> 8) % 5) as i32;
+            if clearing(seed, ax, az) {
+                continue;
             }
-            let Some(ground) = floor else {
-                return Ok(false);
-            };
-            lowest = lowest.min(ground);
-            highest = highest.max(ground);
-            if highest - lowest > 3 {
-                return Ok(false);
-            }
-            floors.insert((x, z), ground);
-            for y in ground + 1..y {
-                let p = [x, y, z];
-                if !self.clear(world, p)? {
-                    return Ok(false);
+            let [lx, lz] = [x - ax, z - az];
+            let radius_x = 5.3 + ((pick >> 16) % 19) as f64 / 10.0;
+            let radius_z = 5.3 + ((pick >> 24) % 19) as f64 / 10.0;
+            let profile = (f64::from(lx) / radius_x).powi(2) + (f64::from(lz) / radius_z).powi(2);
+            stem |= (lx == 0 && lz == 0) || (lx == -1 && lz == 1 && pick & 8 == 0);
+            if profile <= 1.0 {
+                let bulge = 2.6 * (1.0 - profile);
+                if crown.is_none_or(|(best, _, _)| bulge > best) {
+                    crown = Some((bulge, profile, lx.abs() + lz.abs()));
                 }
-                writes.push((p, stem.state));
             }
         }
-        for block in blocks {
-            let p = transform(block.pos);
-            if floors
-                .get(&(p[0], p[2]))
-                .is_some_and(|&floor| p[1] <= floor)
+    }
+    let Some((bulge, profile, distance)) = crown else {
+        return Ok(());
+    };
+    let roof = floor + (lerp(9.0, rise, edge) + bulge).round() as i32;
+    if roof >= chunk.terrain.min_y() + chunk.terrain.height() {
+        return Ok(());
+    }
+    if stem {
+        for y in floor + 1..=roof {
+            if chunk.block(x, y, z) == blocks.air {
+                write(chunk, x, y, z, blocks.bamboo)?;
+            }
+        }
+    }
+    let depth = 1 + (3.0 * (1.0 - profile)).round() as i32;
+    for y in roof - depth..=roof {
+        if chunk.block(x, y, z) == blocks.air {
+            let distance = (distance + roof - y).clamp(1, 6) as usize;
+            write(chunk, x, y, z, blocks.leaves[distance - 1])?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn decorate(
+    data: &Arc<GeneratorData>,
+    seed: i64,
+    region: &mut [ProtoChunk; 9],
+) -> Result<(), GeneratorError> {
+    let center = &region[4];
+    if center.is_decorated() || center.terrain.is_upgrading() {
+        return Ok(());
+    }
+    let (cx, cz) = (center.position().x, center.position().z);
+    let mut columns = Vec::new();
+    for lz in 0..16 {
+        for lx in 0..16 {
+            let [x, z] = [cx * 16 + lx, cz * 16 + lz];
+            let Some(top) = first(center, HeightmapType::OceanFloorWg, x, z) else {
+                continue;
+            };
+            if !(57..=150).contains(&top)
+                || center.biome_at(x, top, z) != BIOME
+                || first(center, HeightmapType::WorldSurfaceWg, x, z)
+                    .is_some_and(|surface| surface > top)
             {
                 continue;
             }
-            if !self.clear(world, p)? {
-                return Ok(false);
-            }
-            writes.push((p, block.state));
+            columns.push((x, z, top - 1, interior(region, cx, cz, x, top, z)));
         }
-        for (p, state) in writes {
-            world.set(p, state, 2)?;
-        }
-        Ok(true)
     }
+    if columns.is_empty() {
+        return Ok(());
+    }
+    let Some(blocks) = Blocks::new(data) else {
+        return Ok(());
+    };
+    // Keep jigsaw and vanilla structure starts on the terrain fitted for them.
+    let structures: Vec<_> = region[4]
+        .structures()
+        .into_iter()
+        .map(|(_, _, min, max)| (min, max))
+        .collect();
+    let chunk = &mut region[4];
+    for (x, z, old, edge) in columns {
+        if structures.iter().any(|(min, max)| {
+            x >= min[0] - 4 && x <= max[0] + 4 && z >= min[2] - 4 && z <= max[2] + 4
+        }) {
+            continue;
+        }
+        let (height, wet) = landscape(seed, x, z);
+        let floor = lerp(f64::from(old), height, edge).round() as i32;
+        let floor = floor.clamp(old - 25, old + 18);
+        let flooded = floor < WATER && wet > 0.58 && edge >= 0.5;
+        let cap = if flooded {
+            if noise(seed, 0x424544, 24, x, z) > 0.46 {
+                blocks.gravel
+            } else {
+                blocks.sand
+            }
+        } else {
+            blocks.grass
+        };
+        // Shape the upper surface only. The vanilla carvers and aquifers below
+        // stay intact. The sloping banks follow the same continuous field.
+        if floor < old {
+            for y in (floor + 1..=old).rev() {
+                write(chunk, x, y, z, blocks.air)?;
+            }
+        } else if floor > old {
+            for y in old..floor {
+                write(
+                    chunk,
+                    x,
+                    y,
+                    z,
+                    if y + 3 >= floor {
+                        blocks.dirt
+                    } else {
+                        blocks.stone
+                    },
+                )?;
+            }
+        }
+        if floor != old || flooded {
+            write(chunk, x, floor, z, cap)?;
+        }
+        if flooded {
+            for y in floor + 1..=WATER {
+                write(chunk, x, y, z, blocks.water)?;
+            }
+        } else if !clearing(seed, x, z) {
+            paint_canopy(chunk, &blocks, seed, x, z, floor, edge)?;
+        }
+    }
+    Ok(())
 }

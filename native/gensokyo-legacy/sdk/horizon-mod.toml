@@ -1,6 +1,6 @@
 id = "horizon_gensokyo_legacy"
 name = "Gensokyo Legacy – Horizon"
-version = "0.1.2"
+version = "0.1.3"
 description = "Gensokyo's forests, fields, lakes and Youkai Mountain biomes in the Overworld."
 authors = ["lcy0x1", "Signifier-Dollhouse", "eltanschauung (Horizon port)"]
 api = "0.2"
@@ -27,10 +27,22 @@ source = "src/mixins/placements.rs"
 
 [[native.module]]
 id = "bamboo-grove"
-file = "crates/horizon-world/src/worldgen/native_feature.rs"
+file = "crates/horizon-world/src/worldgen/native_terrain.rs"
 name = "bamboo_grove"
 visibility = "pub"
 source = "src/mixins/bamboo_grove.rs"
+
+[[native.mixin]]
+id = "bamboo-forest-terrain"
+kind = "HEAD"
+cancellable = true
+target = "horizon_world::worldgen::native_terrain::decorate"
+helper = "src/mixins/bamboo_terrain.rs"
+bindings = [
+ {name="data", ty="&Arc<GeneratorData>", value="_data"},
+ {name="seed", ty="i64", value="_seed"},
+ {name="region", ty="&mut [ProtoChunk; 9]", value="&mut *_region"},
+]
 
 [[native.mixin]]
 id = "feature-decode"

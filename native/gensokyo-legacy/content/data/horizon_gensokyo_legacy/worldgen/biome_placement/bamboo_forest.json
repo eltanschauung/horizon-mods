@@ -1,0 +1,139 @@
+{
+  "preset": "minecraft:overworld",
+  "group": "horizon_gensokyo_legacy:bamboo_forest",
+  "weight": 4,
+  "weight_divisor": 4,
+  "selector": "weirdness",
+  "biomes": [
+    {
+      "biome": "horizon_gensokyo_legacy:bamboo_forest_of_the_lost",
+      "parameters": {
+        "temperature": [
+          0.14,
+          0.66
+        ],
+        "humidity": [
+          0.08,
+          1.0
+        ],
+        "continentalness": [
+          -0.19,
+          1.0
+        ],
+        "erosion": [
+          -0.78,
+          0.9
+        ],
+        "depth": [
+          0.0,
+          0.0
+        ],
+        "weirdness": [
+          -1.0,
+          1.0
+        ],
+        "offset": 0.0
+      }
+    },
+    {
+      "biome": "horizon_gensokyo_legacy:bamboo_forest_of_the_lost",
+      "parameters": {
+        "temperature": [
+          -0.13,
+          0.14
+        ],
+        "humidity": [
+          0.36,
+          1.0
+        ],
+        "continentalness": [
+          0,
+          1.0
+        ],
+        "erosion": [
+          -0.35,
+          1.0
+        ],
+        "depth": [
+          0.0,
+          0.0
+        ],
+        "weirdness": [
+          -1.0,
+          1.0
+        ],
+        "offset": 0.0
+      }
+    },
+    {
+      "biome": "horizon_gensokyo_legacy:bamboo_forest_of_the_lost",
+      "parameters": {
+        "temperature": [
+          0.14,
+          0.66
+        ],
+        "humidity": [
+          0.08,
+          1.0
+        ],
+        "continentalness": [
+          -0.19,
+          1.0
+        ],
+        "erosion": [
+          -0.78,
+          0.9
+        ],
+        "depth": [
+          1.0,
+          1.0
+        ],
+        "weirdness": [
+          -1.0,
+          1.0
+        ],
+        "offset": 0.0
+      }
+    },
+    {
+      "biome": "horizon_gensokyo_legacy:bamboo_forest_of_the_lost",
+      "parameters": {
+        "temperature": [
+          -0.13,
+          0.14
+        ],
+        "humidity": [
+          0.36,
+          1.0
+        ],
+        "continentalness": [
+          0,
+          1.0
+        ],
+        "erosion": [
+          -0.35,
+          1.0
+        ],
+        "depth": [
+          1.0,
+          1.0
+        ],
+        "weirdness": [
+          -1.0,
+          1.0
+        ],
+        "offset": 0.0
+      }
+    }
+  ],
+  "region_order": 6,
+  "region_zooms": 3,
+  "vanilla_weight": 10,
+  "region_min_quarts": 192,
+  "region_scale": 2.0,
+  "climate_guard": true,
+  "configuration": {
+    "file": "horizon_gensokyo_legacy/generation.toml",
+    "key": "overworld.region_weight"
+  }
+}

@@ -1,16 +1,16 @@
 {
-  "feature": "minecraft:jungle_tree",
+  "feature": "minecraft:jungle_tree_no_vine",
   "placement": [
     {
       "type": "minecraft:count",
-      "count": 5
+      "count": 4
     },
     {
       "type": "minecraft:in_square"
     },
     {
       "type": "minecraft:heightmap",
-      "heightmap": "OCEAN_FLOOR_WG"
+      "heightmap": "MOTION_BLOCKING_NO_LEAVES"
     },
     {
       "type": "minecraft:surface_water_depth_filter",
@@ -20,10 +20,7 @@
       "type": "minecraft:biome"
     },
     {
-      "type": "horizon_gensokyo_legacy:biome_density",
-      "edge": 0.95,
-      "interior": 0.3,
-      "salt": 4992
+      "type": "horizon_gensokyo_legacy:bamboo_clearing"
     }
   ]
 }
