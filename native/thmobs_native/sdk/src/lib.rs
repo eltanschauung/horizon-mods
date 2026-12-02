@@ -1940,11 +1940,7 @@ fn summon_in_pack(
     // A classic boss comes with all its cards' health; any other boss, with one life, with the
     // health of its strongest phase.
     let health = mob.max_health();
-    let mut nbt: Compound = [
-        ("Silent".into(), Tag::Byte(1)),
-        ("Health".into(), Tag::Float(health.to_bits())),
-    ]
-    .into();
+    let mut nbt: Compound = [("Health".into(), Tag::Float(health.to_bits()))].into();
     if let Some(pack) = pack {
         let tag = format!("{}{pack}", ai::PACK_TAG);
         nbt.insert("Tags".into(), Tag::List(vec![Tag::String(tag.as_str().into())]));
@@ -2893,7 +2889,7 @@ impl Hooks for Mod {
 
     fn entity_join_level(
         &self,
-        _host: &mut dyn ServerHost,
+        host: &mut dyn ServerHost,
         event: &mut mod_api::EntityJoinLevelEvent<'_>,
     ) -> Flow {
         let mob = mobs::by_kind(event.kind);
@@ -2909,6 +2905,9 @@ impl Hooks for Mod {
             }
         }
         if is_ours(event.kind) {
+            if let Some(entity) = host.entity(event.entity) {
+                entity.set_silent(host, true);
+            }
             forget(event.entity);
             ai::pending(event.entity);
         }
