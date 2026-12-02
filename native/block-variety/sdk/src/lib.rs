@@ -264,6 +264,10 @@ impl Hooks for Mod {
         }
     }
 
+    fn loot_table_load(&self, _: &dyn DataLoadContext, event: &mut LootTableLoadEvent<'_>) {
+        frames::fix_loot_conditions(event.id, event.table);
+    }
+
     fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
         if host
             .block_state_string(event.state)

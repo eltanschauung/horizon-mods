@@ -30,6 +30,31 @@ pub fn is_frame(block: &str) -> bool {
     FRAMES.contains(&block)
 }
 
+/// The companion's self-drop tables use Java's legacy condition discriminator.
+pub fn fix_loot_conditions(table_id: &str, table: &mut mod_api::serde_json::Value) {
+    let Some(name) = table_id.strip_prefix("block_variety:blocks/") else {
+        return;
+    };
+    if !is_frame(&format!("block_variety:{name}")) {
+        return;
+    }
+    let Some(pools) = table.get_mut("pools").and_then(|value| value.as_array_mut()) else {
+        return;
+    };
+    for pool in pools {
+        let Some(conditions) = pool.get_mut("conditions").and_then(|value| value.as_array_mut()) else {
+            continue;
+        };
+        for condition in conditions.iter_mut().filter_map(|value| value.as_object_mut()) {
+            if !condition.contains_key("type")
+                && let Some(kind) = condition.remove("condition")
+            {
+                condition.insert("type".into(), kind);
+            }
+        }
+    }
+}
+
 /// The shape a frame is drawn as: an illusion frame's is its frame's (`illusion_slab` a
 /// `frame_slab`), but for the Illusion Block, which draws its block whole.
 fn shape(block: &str) -> String {
@@ -752,6 +777,30 @@ mod tests {
                 .find(|(a, _)| *a == k)
                 .map(|(_, v)| (*v).to_owned())
         }
+    }
+
+    #[test]
+    fn frame_self_drop_uses_the_current_condition_format() {
+        use mod_api::serde_json::json;
+
+        let legacy = json!({"pools": [{
+            "rolls": 1,
+            "conditions": [{"condition": "minecraft:survives_explosion"}],
+            "entries": [{"type": "minecraft:item", "name": "block_variety:frame_stairs"}]
+        }]});
+        let mut table = legacy.clone();
+        fix_loot_conditions("block_variety:blocks/frame_stairs", &mut table);
+        let mut expected = legacy.clone();
+        expected["pools"][0]["conditions"][0] = json!({"type": "minecraft:survives_explosion"});
+        assert_eq!(table, expected);
+
+        let mut unrelated = legacy.clone();
+        fix_loot_conditions("block_variety:blocks/unrelated", &mut unrelated);
+        assert_eq!(unrelated, legacy);
+        let mut slab = json!({"pools": [{"rolls": 1, "entries": []}]});
+        let before = slab.clone();
+        fix_loot_conditions("block_variety:blocks/frame_slab", &mut slab);
+        assert_eq!(slab, before);
     }
 
     #[test]
