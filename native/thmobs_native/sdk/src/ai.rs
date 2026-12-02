@@ -184,7 +184,12 @@ fn configure(host: &mut dyn ServerHost, mob: MobRef, spec: &mobs::Mob) {
     }
 }
 
-pub fn tick_level(host: &mut dyn ServerHost, level: LevelRef, tracked: &[(u32, &'static mobs::Mob)]) {
+pub fn tick_level(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    tracked: &[(u32, &'static mobs::Mob)],
+    flowers: &mut crate::flower_spawn::FlowerSpawns,
+) {
     if tracked.is_empty() {
         return;
     }
@@ -262,7 +267,13 @@ pub fn tick_level(host: &mut dyn ServerHost, level: LevelRef, tracked: &[(u32, &
                 configure(host, mob, spec);
             }
             *ticks += 1;
-            if spec.id == "cursed_decoy_doll" {
+            if let Some(velocity) = flowers.velocity(host, level, frame.id, frame.position) {
+                frame.no_gravity = true;
+                frame.velocity = velocity;
+                if velocity.x.abs() + velocity.z.abs() > 0.01 {
+                    frame.yaw = crate::vec::yaw_of(velocity.x, velocity.z);
+                }
+            } else if spec.id == "cursed_decoy_doll" {
                 frame.velocity.x = 0.0;
                 frame.velocity.z = 0.0;
                 frame.removed = *ticks > 180;

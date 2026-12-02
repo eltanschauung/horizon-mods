@@ -16,6 +16,7 @@ mod cards;
 mod classic;
 mod config;
 mod familiars;
+mod flower_spawn;
 mod mobs;
 mod model;
 mod models_gen;
@@ -101,6 +102,7 @@ struct Server {
     bars: HashMap<(u128, u32), (String, i32, String)>,
     next_id: u32,
     player_hits: player_hits::Streaks,
+    flower_spawns: HashMap<String, flower_spawn::FlowerSpawns>,
     rng: Rng,
     /// Spawner ticks before the next named character (a boss, or one of the people) may spawn.
     named_wait: u32,
@@ -242,6 +244,7 @@ static SERVER: LazyLock<Mutex<Server>> = LazyLock::new(|| {
         bars: HashMap::new(),
         next_id: 1,
         player_hits: Default::default(),
+        flower_spawns: HashMap::new(),
         rng: Rng::new(seed),
         named_wait: NAMED_EVERY / 2,
     })
@@ -1259,7 +1262,13 @@ impl Server {
 
     /// About once a second for each player, a try at a group of one of our mobs 24 to 48 blocks off,
     /// by the original's weights, biomes and rules.
-    fn spawn(&mut self, host: &mut dyn ServerHost, dimension: &str, mobs: &[(u32, &mobs::Mob)]) {
+    fn spawn(
+        &mut self,
+        host: &mut dyn ServerHost,
+        dimension: &str,
+        mobs: &[(u32, &mobs::Mob)],
+        flowers: &mut flower_spawn::FlowerSpawns,
+    ) {
         let Some(level) = host.level(dimension) else {
             return;
         };
@@ -1268,6 +1277,7 @@ impl Server {
             || level.difficulty(host) == Some("peaceful")
             || matches!(level.game_rule(host, "minecraft:spawn_mobs"), Ok(Some(mod_api::GameRuleValue::Bool(false))))
         {
+            flowers.clear_queue();
             return;
         }
         self.named_wait = self.named_wait.saturating_sub(1);
@@ -1276,6 +1286,7 @@ impl Server {
         self.config
             .refresh(|| Some(host.instance_dir().join("config")));
         let cfg = self.config.config.clone();
+        let reserved = flowers.release(host, level, &players, &cfg);
         let mut weight = None;
         for p in players.iter().filter(|p| p.game_mode != 3) {
             // `rate` tries a second, about, at twenty ticks a second.
@@ -1290,6 +1301,7 @@ impl Server {
             }
             let ours = population.get_or_insert_with(|| mobs.iter()
                 .filter_map(|(id, _)| host.entity(*id)?.position(host))
+                .chain(reserved.iter().copied())
                 .collect::<Vec<_>>());
             let near = ours
                 .iter()
@@ -1390,6 +1402,7 @@ impl Server {
                 self.named_wait = NAMED_EVERY;
             }
             let mut torches = None;
+            let mut flower_site = None;
             let avoid_torches = matches!(rule.light, mobs::Light::Fairy)
                 || matches!(mob.id, "phantom" | "crow_tengu" | "old_crow_tengu");
             for _ in 0..count {
@@ -1424,6 +1437,14 @@ impl Server {
                 let this = mobs::classic_of(mob)
                     .filter(|_| self.rng.int(CLASSIC_IN) == 0)
                     .unwrap_or(mob);
+                if flower_spawn::is_fairy(this)
+                    && let Some(site) = flower_site.get_or_insert_with(|| {
+                        flower_spawn::Site::find(host, level, [x, y, z], this, &players, &mut self.rng)
+                    })
+                {
+                    ours.push(flowers.queue(site, this, at, &mut self.rng));
+                    continue;
+                }
                 if summon(host, dimension, this, at).is_some() {
                     ours.push(at);
                     if is_named {
@@ -2773,6 +2794,7 @@ impl Hooks for Mod {
             r.particle_key("minecraft:explosion_emitter"),
         ]);
         familiars::register(r);
+        flower_spawn::register(r);
         for spec in mobs::MOBS {
             let egg = format!("thmobs:{}_spawn_egg", spec.id);
             let item = r.item_key(&egg);
@@ -2827,6 +2849,7 @@ impl Hooks for Mod {
             server.halved.clear();
             server.bars.clear();
             server.player_hits = Default::default();
+            server.flower_spawns.clear();
         }
     }
 
@@ -3044,7 +3067,11 @@ impl Hooks for Mod {
         let mobs: Vec<_> = tracked_mobs(dimension).into_iter()
             .filter(|(id, _)| host.entity(*id).and_then(|e| e.level(host)) == Some(event.level))
             .collect();
-        ai::tick_level(host, event.level, &mobs);
+        let mut flowers = SERVER.lock().ok()
+            .and_then(|mut server| server.flower_spawns.remove(dimension))
+            .unwrap_or_default();
+        flowers.prune(host, event.level);
+        ai::tick_level(host, event.level, &mobs, &mut flowers);
         familiars::tick(host, event.level, &mobs);
         TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // A refill that finds no living mob in any dimension within a few ticks is dropped: its
@@ -3059,7 +3086,10 @@ impl Hooks for Mod {
         classic_cards(host, dimension, &bosses);
         let batch = match SERVER.lock() {
             Ok(mut server) => {
-                server.spawn(host, dimension, &mobs);
+                server.spawn(host, dimension, &mobs, &mut flowers);
+                if !flowers.is_empty() {
+                    server.flower_spawns.insert(dimension.to_owned(), flowers);
+                }
                 let batch = server.tick(host, dimension, &mobs);
                 server.boss_bars(host, dimension, &bosses);
                 batch
