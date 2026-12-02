@@ -8,8 +8,7 @@ pub fn extend(id: &str, table: &mut Value) {
     if matches!(
         id,
         "arcadiandream:entities/fairy" | "arcadiandream:entities/ice_fairy"
-            | "arcadiandream:entities/sunflower_fairy" | "thmobs:entities/woodland_fairy"
-            | "thmobs:entities/frost_fairy"
+            | "arcadiandream:entities/sunflower_fairy"
     ) {
         let mut flowers = pool(0.25, Value::Null);
         flowers["entries"] = Value::Array([

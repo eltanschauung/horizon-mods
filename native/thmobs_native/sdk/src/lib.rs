@@ -2720,10 +2720,12 @@ const UMBRELLA: &str = "yukari_gap:yukari_umbrella";
 
 /// The fairies and crows, which drop what Arcadian Dream's fairies do (and sound as they do:
 /// `fairy_voice.rs`).
-const FAIRIES: [&str; 9] = [
+const FAIRIES: [&str; 11] = [
     "thmobs:fairy",
     "thmobs:sunflower_fairy",
     "thmobs:ice_fairy",
+    "thmobs:woodland_fairy",
+    "thmobs:frost_fairy",
     "thmobs:nether_fairy",
     "thmobs:moon_fairy",
     "thmobs:moon_sunflower_fairy",
@@ -2802,6 +2804,10 @@ fn drop_points(host: &mut dyn ServerHost, id: u32, kind: &str) {
         drops.push((UMBRELLA, 1));
     }
     for (id, count) in drops {
+        let Some(key) = mod_api::Identifier::parse(id).ok() else { continue };
+        if host.item_key(&key).is_none() {
+            continue;
+        }
         let item: Compound = [
             ("id".into(), Tag::String(id.into())),
             ("count".into(), Tag::Int(count as i32)),
@@ -2833,10 +2839,6 @@ impl Hooks for Mod {
         for spec in mobs::MOBS {
             let egg = format!("thmobs:{}_spawn_egg", spec.id);
             let item = r.item_key(&egg);
-            r.item_part(item, Egg);
-        }
-        for id in COPIED_FAIRIES {
-            let item = r.item_key(&format!("thmobs:{id}_spawn_egg"));
             r.item_part(item, Egg);
         }
     }
@@ -3246,7 +3248,7 @@ impl Hooks for Mod {
                 draw.scale([size, -size, -size]);
                 draw.translate([0.0, -1.501, 0.0]);
                 draw.model_part(root, &format!("thmobs:entity/{texture}"), 0xFFFF_FFFF);
-                if spec.id == "fairy"
+                if matches!(spec.id, "fairy" | "woodland_fairy")
                     && let Some(flower) = host.entity(event.entity.id)
                         .and_then(|entity| flower_spawn::held(host, entity))
                     && let Some(arm) = model::part_mut(root, "rightArm")
@@ -3327,9 +3329,6 @@ fn send_shots(host: &mut dyn ServerHost, player: PlayerRef, message: &[u8]) {
     let _ = host.player_send_packet(player, mod_api::ClientboundPlayPacket::new(packet, body));
 }
 
-// These use Arcadian Dream's fairy AI, animation and danmaku.
-const COPIED_FAIRIES: [&str; 2] = ["woodland_fairy", "frost_fairy"];
-
 struct Egg;
 
 impl ItemPart for Egg {
@@ -3350,17 +3349,8 @@ impl ItemPart for Egg {
             f64::from(event.pos[1] + event.face[1]),
             f64::from(event.pos[2] + event.face[2]) + 0.5,
         ];
-        let spawned = if COPIED_FAIRIES.contains(&id) {
-            host.summon(
-                level.dimension_id(),
-                &format!("thmobs:{id}"),
-                at,
-                [("NoAI".into(), Tag::Byte(1)), ("NoGravity".into(), Tag::Byte(1))].into(),
-            ).is_some()
-        } else {
-            let mob = mobs::MOBS.iter().find(|spec| spec.id == id)?;
-            summon(host, level.dimension_id(), mob, at).is_some()
-        };
+        let mob = mobs::MOBS.iter().find(|spec| spec.id == id)?;
+        let spawned = summon(host, level.dimension_id(), mob, at).is_some();
         if !spawned {
             return Some(InteractionResult::Consume);
         }

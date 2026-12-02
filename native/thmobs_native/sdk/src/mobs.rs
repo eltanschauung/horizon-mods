@@ -184,6 +184,11 @@ pub const MOBS: &[Mob] = &[
         spawn: spawn(30, 1, 6, FAIRY_BIOMES, Light::Fairy), burns: false, npc: false, egg: (0x8FD3FF, 0xFFFFFF),
     },
     Mob {
+        id: "woodland_fairy", name: "Woodland Fairy", look: Look::Model("kaguya/ModelTHFairy", &["fairy_0", "fairy_1", "fairy_2"]),
+        health: 10.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        spawn: spawn(15, 1, 6, FAIRY_BIOMES, Light::Fairy), burns: false, npc: false, egg: (0x8FD3FF, 0xFFFFFF),
+    },
+    Mob {
         id: "sunflower_fairy", name: "Sunflower Fairy", look: Look::Model("kaguya/ModelSunFlowerFairy", &["fairy_10"]),
         health: 6.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: spawn(3, 1, 1, FAIRY_BIOMES, Light::Fairy), burns: false, npc: false, egg: (0xFFD800, 0x8FD3FF),
@@ -322,6 +327,11 @@ pub const MOBS: &[Mob] = &[
         id: "ice_fairy", name: "Ice Fairy", look: Look::Model("jtg/ModelTHFairyIce", &["fairy_ice"]),
         health: 10.0, ai: ai(0.6, 12.0, 12.0, 3), attack: attack::ice_fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: spawn(20, 1, 3, COLD, Light::Any), burns: false, npc: false, egg: (0xB8E8FF, 0x4080FF),
+    },
+    Mob {
+        id: "frost_fairy", name: "Frost Fairy", look: Look::Model("jtg/ModelTHFairyIce", &["fairy_ice"]),
+        health: 16.0, ai: ai(0.6, 12.0, 12.0, 3), attack: attack::ice_fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        spawn: spawn(10, 1, 3, COLD, Light::Any), burns: false, npc: false, egg: (0xB8E8FF, 0x4080FF),
     },
     Mob {
         id: "nether_fairy", name: "Nether Fairy", look: Look::Model("jtg/ModelTHFairyJTG", &["fairy_zombie"]),

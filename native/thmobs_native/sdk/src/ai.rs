@@ -191,7 +191,7 @@ pub(crate) fn flower_pacified(host: &dyn ServerHost, entity: mod_api::EntityRef)
 pub(crate) const PACK_TAG: &str = "thmobs:fairy_pack/";
 
 pub(crate) fn uses_pack_aggro(spec: &mobs::Mob) -> bool {
-    matches!(spec.id, "fairy" | "ice_fairy")
+    matches!(spec.id, "fairy" | "woodland_fairy" | "ice_fairy" | "frost_fairy")
 }
 
 // Find each pack's provocation before ticking a member, so iteration order
@@ -213,7 +213,7 @@ fn pack_alerts<'a>(
         }
         let Some(entity) = host.entity(id) else { continue };
         let Some(tag) = entity.tags(host).and_then(|tags| tags.into_iter().find(|tag| tag.starts_with(PACK_TAG))) else { continue };
-        if spec.id == "fairy" && flower_pacified(host, entity) {
+        if matches!(spec.id, "fairy" | "woodland_fairy") && flower_pacified(host, entity) {
             continue;
         }
         packs.insert(id, tag.clone());
@@ -365,7 +365,7 @@ pub fn tick_level(
                 } else {
                     frame.removed = true;
                 }
-            } else if spec.id == "fairy" && flower_pacified(host, entity) {
+            } else if matches!(spec.id, "fairy" | "woodland_fairy") && flower_pacified(host, entity) {
                 state.target = false;
                 state.pack_target = None;
                 state.revenge = None;

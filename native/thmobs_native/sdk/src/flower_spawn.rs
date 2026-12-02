@@ -255,7 +255,7 @@ impl FlowerSpawns {
         let pacified = PACIFIED_ARRIVALS.get_existing(host.attachments(), Holder::Level)
             .ok().flatten().unwrap_or_default();
         let pacify = |host: &mut dyn ServerHost, arrival: &Arrival, id| {
-            if arrival.mob.id == "fairy"
+            if matches!(arrival.mob.id, "fairy" | "woodland_fairy")
                 && let Some(pack) = &arrival.pack
                 && pacified.get(&format!("{}{pack}", crate::ai::PACK_TAG)).is_some_and(|&until| until > now)
                 && let Some(entity) = host.entity(id)
