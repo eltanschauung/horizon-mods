@@ -15,7 +15,7 @@ use crate::{
 };
 
 mod returning;
-pub(crate) use returning::Motion as ReturnMotion;
+pub(crate) use returning::{Motion as ReturnMotion, Returns};
 
 const SEARCH_RADIUS: i32 = 9;
 const PATH_SAMPLES: u8 = 8;

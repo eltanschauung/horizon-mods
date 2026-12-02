@@ -3110,7 +3110,7 @@ impl Hooks for Mod {
         flowers.prune(host, event.level);
         flowers.returns.tick(host, event.level, &mobs);
         ai::tick_level(host, event.level, &mobs, &mut flowers);
-        familiars::tick(host, event.level, &mobs);
+        familiars::tick(host, event.level, &mobs, &flowers.returns);
         TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // A refill that finds no living mob in any dimension within a few ticks is dropped: its
         // mob is gone, and the id may come to another.
