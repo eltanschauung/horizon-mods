@@ -665,15 +665,35 @@ pub fn spawn(host: &mut dyn ServerHost, level: LevelRef) {
         if !settings["fairyOptions"][enabled].as_bool().unwrap_or(true) {
             continue;
         }
-        // The copies occupy the same spawn budget as their corresponding original.
-        let name = if roll & (1 << 31) != 0 {
-            match name {
-                "arcadiandream:fairy" if woodland => "thmobs:woodland_fairy",
-                "arcadiandream:ice_fairy" if frost => "thmobs:frost_fairy",
-                _ => name,
+        // Choose the variant after the shared spawn, light, and ground checks.
+        let name = match name {
+            "arcadiandream:fairy" if woodland => {
+                let forest = in_tag("minecraft:is_forest") || in_tag("c:is_forest");
+                let plains = in_tag("minecraft:is_plains")
+                    || in_tag("c:is_plains")
+                    || matches!(
+                        biome.as_str(),
+                        "minecraft:plains"
+                            | "minecraft:sunflower_plains"
+                            | "minecraft:snowy_plains"
+                    );
+                // Double the preferred variant's weight while keeping the same spawn budget.
+                let woodland_chance = match (forest, plains) {
+                    (true, false) => 2.0 / 3.0,
+                    (false, true) => 1.0 / 3.0,
+                    _ => 0.5,
+                };
+                let variant_roll = level
+                    .with_random(host, |random| random.next_float())
+                    .unwrap_or(0.5);
+                if variant_roll < woodland_chance {
+                    "thmobs:woodland_fairy"
+                } else {
+                    name
+                }
             }
-        } else {
-            name
+            "arcadiandream:ice_fairy" if frost && roll & (1 << 31) != 0 => "thmobs:frost_fairy",
+            _ => name,
         };
         let capped = uses_spawn_budget(name);
         let number = if capped {
