@@ -26,6 +26,7 @@ pub use player_hits::confirm_knockback;
 mod shot;
 mod spatial;
 mod vec;
+mod voices;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
@@ -216,6 +217,7 @@ fn next_life(spec: &mobs::Mob, phase: i32, killed: bool) -> Option<&mobs::Phase>
 
 /// Everything kept about mob `id`: it is gone, or its id is someone else's now.
 fn forget(id: u32) {
+    voices::forget(id);
     if let Ok(mut b) = ai::BOSSES.lock() {
         b.remove(&id);
     }
@@ -2951,6 +2953,7 @@ impl Hooks for Mod {
         }
         let Some(next) = next else {
             // Gone for good: it scatters Point items, a boss many more than a fairy.
+            voices::death(host, event.entity, spec);
             drop_points(host, event.entity, kind);
             forget(event.entity);
             return Flow::Continue;
@@ -2997,8 +3000,13 @@ impl Hooks for Mod {
         _: &mut dyn mod_api::LevelRandomHost,
         event: &mut mod_api::LivingDamagePostEvent<'_>,
     ) {
-        if is_ours(mobs::bare(event.kind)) {
+        if let Some(spec) = mobs::by_kind(event.kind) {
             ai::hurt_by(event.entity as u32, event.source.causing);
+            if event.container.health_damage() > 0.0
+                || event.container.reduction(mod_api::Reduction::Absorption) > 0.0
+            {
+                voices::hit(event.entity as u32, spec);
+            }
         }
     }
 

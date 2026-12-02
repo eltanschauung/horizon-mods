@@ -413,6 +413,9 @@ pub fn tick_level(
 
             }
         }
+        crate::voices::tick(
+            host, level, entity, spec, frame.position.array(), frame.age as i64, frame.target.is_none(),
+        );
         if frame.removed {
             entity.discard(host);
             crate::forget(entity.id());
@@ -698,7 +701,7 @@ impl Danmaku {
     fn tick(
         &mut self,
         m: &mut MobFrame,
-        host: &dyn Host,
+        host: &mut dyn ServerHost,
         world: LevelRef,
         player: Option<&PlayerView>,
     ) {
@@ -922,10 +925,13 @@ impl Danmaku {
                 {
                     q.push((m.id, card));
                 }
+                if self.spec.id == "phantom" && !fired.is_empty() {
+                    crate::voices::phantom_attack(host, world, m.id, m.age as i64, m.position.array());
+                }
                 if !fired.is_empty()
                     && let Ok(mut q) = FIRED.lock()
                 {
-                    let mut first = sound;
+                    let mut first = sound && self.spec.id != "phantom";
                     for s in fired {
                         q.push((m.id, s, std::mem::take(&mut first)));
                     }
