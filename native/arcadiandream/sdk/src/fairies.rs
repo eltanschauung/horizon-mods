@@ -209,6 +209,11 @@ fn nearby_players(host: &dyn ServerHost, level: LevelRef) -> Vec<PlayerRef> {
         .collect()
 }
 
+pub fn pack_members(host: &mut dyn ServerHost, entity: EntityRef) -> Vec<u128> {
+    FAIRY.get_existing(host, Holder::Entity(entity.id())).ok().flatten()
+        .map_or_else(Vec::new, |fairy| fairy.pack)
+}
+
 pub fn aggro(id: u32) {
     if let Ok(mut hurt) = HURT.lock()
         && hurt.len() < 4096
@@ -354,6 +359,9 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
 
     data.anger = data.anger.saturating_sub(1);
     data.cooldown = data.cooldown.saturating_sub(1);
+    if crate::flower_gift::is_pacified(host, entity) {
+        data.anger = 0;
+    }
     if data.anger == 0 {
         data.pack_target = None;
     }

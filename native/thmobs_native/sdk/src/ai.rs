@@ -184,6 +184,10 @@ fn configure(host: &mut dyn ServerHost, mob: MobRef, spec: &mobs::Mob) {
     }
 }
 
+pub(crate) fn flower_pacified(host: &dyn ServerHost, entity: mod_api::EntityRef) -> bool {
+    entity.tags(host).is_some_and(|tags| tags.iter().any(|tag| tag == "lunatic:flower_pacified"))
+}
+
 pub(crate) const PACK_TAG: &str = "thmobs:fairy_pack/";
 
 pub(crate) fn uses_pack_aggro(spec: &mobs::Mob) -> bool {
@@ -209,6 +213,9 @@ fn pack_alerts<'a>(
         }
         let Some(entity) = host.entity(id) else { continue };
         let Some(tag) = entity.tags(host).and_then(|tags| tags.into_iter().find(|tag| tag.starts_with(PACK_TAG))) else { continue };
+        if spec.id == "fairy" && flower_pacified(host, entity) {
+            continue;
+        }
         packs.insert(id, tag.clone());
         let Some(at) = entity.position(host).map(V3::from_array) else { continue };
         let alive = host.living(entity).and_then(|living| living.health(host)).is_some_and(|hp| hp > 0.0);
@@ -358,6 +365,14 @@ pub fn tick_level(
                 } else {
                     frame.removed = true;
                 }
+            } else if spec.id == "fairy" && flower_pacified(host, entity) {
+                state.target = false;
+                state.pack_target = None;
+                state.revenge = None;
+                if let Ok(mut hits) = LAST_HURT.lock() {
+                    hits.remove(&id);
+                }
+                state.tick(&mut frame, host, level, None);
             } else if !spec.npc {
                 if let Some(player) = pack_alerts.get(&id) {
                     state.target = true;

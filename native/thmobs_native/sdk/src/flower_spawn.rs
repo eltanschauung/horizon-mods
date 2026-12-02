@@ -4,7 +4,7 @@ use std::{
 };
 
 use mod_api::{
-    LevelRef, LightLayer, ParticleKey, ParticleOptions, Registrar, ServerHost, SoundSource,
+    AttachmentHolder, AttachmentQueries, AttachmentType, ClientHost, EntityRef, Holder, ITEM_STACKS, ItemResource, ItemStack, StackList, LevelRef, LightLayer, ParticleKey, ParticleOptions, Registrar, ServerHost, SoundSource,
 };
 
 use crate::{
@@ -19,6 +19,32 @@ pub(crate) use returning::Motion as ReturnMotion;
 
 const SEARCH_RADIUS: i32 = 9;
 const PATH_SAMPLES: u8 = 8;
+
+// Synced by Arcadian Dream for the custom hand layer.
+static FLOWER: AttachmentType<StackList<ItemResource>> = AttachmentType {
+    namespace: "arcadiandream",
+    name: "fairy_flower",
+    default: Vec::new,
+    codec: Some(ITEM_STACKS),
+    copy_on_death: false,
+    sync: true,
+};
+
+pub fn held(host: &dyn ClientHost, entity: EntityRef) -> Option<ItemStack> {
+    let items = host.query(&FLOWER).ok()?.get(AttachmentHolder::Entity(entity)).ok()??;
+    let (item, count) = items.first()?.as_ref()?;
+    item.to_stack(*count)
+}
+
+// Set by Arcadian Dream when a player gives a flower to a pack member.
+static PACIFIED_ARRIVALS: AttachmentType<HashMap<String, i64>> = AttachmentType {
+    namespace: "arcadiandream",
+    name: "pacified_fairy_arrivals",
+    default: HashMap::new,
+    codec: None,
+    copy_on_death: false,
+    sync: false,
+};
 
 static OFFSETS: LazyLock<Vec<[i32; 3]>> = LazyLock::new(|| offsets(SEARCH_RADIUS));
 
@@ -223,6 +249,20 @@ impl FlowerSpawns {
         let Some(now) = level.game_time(host) else {
             return reserved;
         };
+        if self.pending.is_empty() {
+            return reserved;
+        }
+        let pacified = PACIFIED_ARRIVALS.get_existing(host.attachments(), Holder::Level)
+            .ok().flatten().unwrap_or_default();
+        let pacify = |host: &mut dyn ServerHost, arrival: &Arrival, id| {
+            if arrival.mob.id == "fairy"
+                && let Some(pack) = &arrival.pack
+                && pacified.get(&format!("{}{pack}", crate::ai::PACK_TAG)).is_some_and(|&until| until > now)
+                && let Some(entity) = host.entity(id)
+            {
+                entity.add_tag(host, "lunatic:flower_pacified");
+            }
+        };
         self.pending.retain(|arrival| {
             if config.rule(arrival.mob).is_none()
                 || !players.iter().any(|player| {
@@ -250,6 +290,7 @@ impl FlowerSpawns {
                     arrival.pack.as_deref(),
                 )
             {
+                pacify(host, arrival, id);
                 self.active.insert(
                     id,
                     Flight {
@@ -275,15 +316,15 @@ impl FlowerSpawns {
                 let fallback = V3::from_array(arrival.fallback);
                 if site_allowed(host, level, arrival.mob, fallback, players)
                     && clear_step(host, level, fallback, fallback)
-                    && crate::summon_in_pack(
+                    && let Some(id) = crate::summon_in_pack(
                         host,
                         level.dimension_id(),
                         arrival.mob,
                         arrival.fallback,
                         arrival.pack.as_deref(),
                     )
-                    .is_some()
                 {
+                    pacify(host, arrival, id);
                     reserved.push(arrival.fallback);
                 }
             }

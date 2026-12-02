@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2-or-later
 // Geometry and keyframes originate in Arcadian Dream, CC-BY-SA-4.0.
 use mod_api::serde_json::{self, Value};
-use mod_api::{BlockEntityDrawContext, ClientHost, CubeFace, EquipmentSlot, LightLayer, MobRender};
+use mod_api::{BlockEntityDrawContext, ClientHost, CubeFace, EquipmentSlot, ItemDisplayContext, ItemStack, LightLayer, MobRender};
 use std::sync::LazyLock;
 
 static MODELS: LazyLock<Value> = LazyLock::new(|| {
@@ -218,6 +218,8 @@ pub fn draw_fairy(
     };
     let animations = &MODELS[format!("animations/entity/{animname}.animation.json")]["animations"];
     let mob = host.entity(m.id);
+    let flower = mob.filter(|_| matches!(m.kind, "arcadiandream:fairy" | "thmobs:woodland_fairy"))
+        .and_then(|entity| crate::flower_gift::held(host, entity));
     let moving = mob
         .and_then(|mob| mob.velocity(host))
         .is_some_and(|v| (v[0].abs() + v[2].abs()) / 2.0 >= 0.015 && m.walk_speed != 0.0);
@@ -287,7 +289,7 @@ pub fn draw_fairy(
                 bones,
                 i,
                 &poses,
-                0.0,
+                flower.as_ref(),
                 m,
                 &sprite,
                 &wing_sprite,
@@ -306,7 +308,7 @@ fn bone(
     bones: &[Value],
     index: usize,
     poses: &std::collections::HashMap<String, BonePose>,
-    _time: f32,
+    flower: Option<&ItemStack>,
     m: &MobRender<'_>,
     sprite: &str,
     wings: &str,
@@ -405,12 +407,27 @@ fn bone(
                     0xffffff
                 },
             );
+            if name == "rightArm" && let Some(flower) = flower {
+                // The geo cube has its own rotation inside the animated arm bone.
+                // Grip near the outer end of that cube, then stand the stem upright.
+                draw.push();
+                draw.translate([(to[0] - 1.0) / 16.0, (origin[1] + 1.0) / 16.0, (origin[2] + 1.0) / 16.0]);
+                for i in [0, 1, 2] {
+                    let mut axis = [0.0; 3];
+                    axis[i] = 1.0;
+                    draw.rotate_about(axis, -r[i], [0.0; 3]);
+                }
+                draw.translate([0.0, 0.12, 0.0]);
+                draw.scale([0.6; 3]);
+                draw.item(flower, ItemDisplayContext::Fixed, None, m.id as i32);
+                draw.pop();
+            }
             draw.pop();
         }
     }
     for (j, child) in bones.iter().enumerate() {
         if child["parent"].as_str() == Some(name) {
-            bone(draw, bones, j, poses, 0.0, m, sprite, wings, tw, th);
+            bone(draw, bones, j, poses, flower, m, sprite, wings, tw, th);
         }
     }
     draw.pop();
@@ -438,7 +455,7 @@ pub fn draw_hat(host: &dyn ClientHost, m: &MobRender<'_>, draw: &mut dyn BlockEn
                 bones,
                 i,
                 &std::collections::HashMap::new(),
-                m.age / 20.0,
+                None,
                 m,
                 "arcadiandream:models/armor/ordinary_armor",
                 "arcadiandream:models/armor/ordinary_armor",

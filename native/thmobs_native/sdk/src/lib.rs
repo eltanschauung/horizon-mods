@@ -3005,7 +3005,7 @@ impl Hooks for Mod {
         if !is_ours(kind) {
             return None;
         }
-        if kind == "thmobs:rinnosuke" {
+        if matches!(kind, "thmobs:rinnosuke" | "thmobs:fairy" | "thmobs:woodland_fairy") {
             return None;
         }
         if kind == "thmobs:miko"
@@ -3227,6 +3227,34 @@ impl Hooks for Mod {
                 draw.scale([size, -size, -size]);
                 draw.translate([0.0, -1.501, 0.0]);
                 draw.model_part(root, &format!("thmobs:entity/{texture}"), 0xFFFF_FFFF);
+                if spec.id == "fairy"
+                    && let Some(flower) = host.entity(event.entity.id)
+                        .and_then(|entity| flower_spawn::held(host, entity))
+                    && let Some(arm) = model::part_mut(root, "rightArm")
+                {
+                    draw.push();
+                    draw.translate([arm.x / 16.0, arm.y / 16.0, arm.z / 16.0]);
+                    for (axis, angle) in [
+                        ([0.0, 0.0, 1.0], arm.z_rot),
+                        ([0.0, 1.0, 0.0], arm.y_rot),
+                        ([1.0, 0.0, 0.0], arm.x_rot),
+                    ] {
+                        draw.rotate_about(axis, angle.to_degrees(), [0.0; 3]);
+                    }
+                    draw.translate([0.0, 6.0 / 16.0, 0.0]);
+                    for (axis, angle) in [
+                        ([1.0, 0.0, 0.0], arm.x_rot),
+                        ([0.0, 1.0, 0.0], arm.y_rot),
+                        ([0.0, 0.0, 1.0], arm.z_rot),
+                    ] {
+                        draw.rotate_about(axis, -angle.to_degrees(), [0.0; 3]);
+                    }
+                    draw.rotate_about([0.0, 0.0, 1.0], 180.0, [0.0; 3]);
+                    draw.translate([0.0, 0.12, 0.0]);
+                    draw.scale([0.6; 3]);
+                    draw.item(&flower, mod_api::ItemDisplayContext::Fixed, None, event.entity.id as i32);
+                    draw.pop();
+                }
                 draw.pop();
             }
             Look::Vanilla(layer, sprite) => {

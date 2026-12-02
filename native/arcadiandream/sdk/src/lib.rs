@@ -3,6 +3,7 @@
 mod config;
 mod danmaku;
 mod fairies;
+mod flower_gift;
 mod hourai;
 mod items;
 mod loot;
@@ -35,6 +36,7 @@ impl Hooks for ArcadianDream {
         items::register(registrar);
         relics::register(registrar);
         fairies::register(registrar);
+        flower_gift::register(registrar);
         weapons::register(registrar);
         config::register(registrar);
         let _ = registrar.register_custom_stat("arcadiandream:bullets_cancelled");
@@ -84,10 +86,13 @@ impl Hooks for ArcadianDream {
         host: mod_api::HostSide<'_>,
         event: &mut mod_api::EntityInteractEvent<'_>,
     ) -> Option<mod_api::InteractionResult> {
-        if let mod_api::HostSide::Server(host) = host {
-            trades::interact(host, event);
+        match host {
+            mod_api::HostSide::Server(host) => {
+                trades::interact(host, event);
+                flower_gift::interact(mod_api::HostSide::Server(host), event)
+            }
+            client => flower_gift::interact(client, event),
         }
-        None
     }
 
     fn level_tick_post(
@@ -115,10 +120,13 @@ impl Hooks for ArcadianDream {
         host: &mut dyn ServerHost,
         event: &mut mod_api::EntityTickPostEvent<'_>,
     ) {
-        if fairies::is_fairy(event.kind)
+        if (fairies::is_fairy(event.kind) || event.kind == "thmobs:fairy")
             && let Some(entity) = host.entity(event.entity)
         {
-            fairies::tick(host, entity, event.kind);
+            flower_gift::tick(host, entity, event.kind);
+            if fairies::is_fairy(event.kind) {
+                fairies::tick(host, entity, event.kind);
+            }
         }
     }
 
