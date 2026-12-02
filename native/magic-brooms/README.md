@@ -15,7 +15,14 @@ sneak-right-click it to retrieve it. Move with the normal directional
 controls, hold jump to climb, and hold sprint to descend. Sneak dismounts.
 Use a scroll from the matching family while mounted to cast it.
 
-The assembly bench accepts wood, a hay bale, and then optional infusion
-and upgrade materials. The scribing table takes paper and a catalyst.
-Use an empty hand to collect the output. The rack stores two brooms and
+Broom Mastery I unlocks assembly. The bench accepts wood, a hay bale, and
+optional infusion and upgrade materials. Use an empty hand to collect
+the output.
+
+Place a finished broom on an empty bench by right-clicking while holding it.
+Anyone can retrieve it with an empty hand. With Broom Mastery III or higher,
+right-click the stored broom or its bench with a log or hay bale to repair
+8% of maximum durability per mastery level.
+
+The scribing table takes paper and a catalyst. The rack stores brooms and
 keeps their item data.

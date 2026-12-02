@@ -274,10 +274,17 @@ def assemble(source, root):
         write(root, f'{assets}/items/{block}.json', {
             'model': {'type': 'minecraft:model', 'model': f'{NS}:block/{block}'},
         })
+    broom_outputs = {f'{NS}:broom_{family}{suffix}'
+                     for family in FAMILIES for suffix in ('', '_upgraded')}
     for name in source.namelist():
         if not name.startswith('data/brooms/recipes/') or not name.endswith('.json'):
             continue
         recipe = json.loads(source.read(name))
+        result = recipe['result']
+        item_id = result.pop('item').replace('brooms:', NS+':')
+        if item_id in broom_outputs:
+            continue  # Finished brooms are assembled at the bench.
+        result['id'] = item_id
         for key in ('ingredients', 'key'):
             if key in recipe:
                 entries = recipe[key]
@@ -289,8 +296,6 @@ def assemble(source, root):
                     return '#'+part['tag'].replace('brooms:', NS+':')
                 recipe[key] = ({k: ingredients(v) for k,v in entries.items()} if isinstance(entries, dict)
                                else [ingredients(v) for v in entries])
-        result = recipe['result']
-        result['id'] = result.pop('item').replace('brooms:', NS+':')
         write(root, f'{data}/recipe/{Path(name).name}', recipe)
     write(root, f'{assets}/lang/en_us.json', lang)
     write(root, f'{data}/horizon/creative_tab/magic_brooms.json', {
