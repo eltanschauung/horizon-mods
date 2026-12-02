@@ -288,6 +288,13 @@ fn middle(b: [[f64; 3]; 2]) -> V3 {
     )
 }
 
+fn collider(host: &dyn Host, level: LevelRef, from: V3, to: V3) -> Option<V3> {
+    level
+        .clip(host, from.array(), to.array(), ClipBlock::Collider, ClipFluid::None)
+        .filter(|impact| !impact.miss)
+        .map(|impact| V3::from_array(impact.location))
+}
+
 fn passable(block: &str) -> bool {
     const SOFT: [&str; 30] = [
         "air",
@@ -920,27 +927,18 @@ impl Server {
                         s.damage_for(false, difficulty) * scale,
                     );
                     let moving = s.speed() > 1e-6;
-                    if let Some(l) = level {
-                        let mut d = 0.25;
-                        while d < length {
-                            let p = from + dir * d;
-                            if block_id(
-                                host,
-                                l,
-                                [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32],
-                            )
-                            .is_some_and(|b| !passable(&b))
-                            {
-                                if d <= 0.3 && moving {
-                                    hit = true;
-                                } else {
-                                    live.shot.laser = d as f32;
-                                    resend = true;
-                                }
-                                break;
-                            }
-                            d += 0.5;
+                    if let Some(wall) = level.and_then(|level| collider(host, level, from, from + dir * length)) {
+                        let distance = (wall - from).length();
+                        if distance <= 0.3 && moving {
+                            hit = true;
+                        } else {
+                            live.shot.laser = distance as f32;
+                            resend = true;
                         }
+                    }
+                    if hit {
+                        batch.gone.push(live.shot.id);
+                        continue;
                     }
                     let length = f64::from(live.shot.laser);
                     let end = from + dir * length.max(1e-6);
@@ -998,17 +996,8 @@ impl Server {
                     } else {
                         v3(0.0, 1.0, 0.0)
                     };
-                    let mut reach = reach.max(1e-6);
-                    // A faster shot can cross an entire block in one tick.
-                    let wall = level
-                        .filter(|_| reach > 1.0)
-                        .and_then(|l| {
-                            l.clip(host, s.prev.array(), s.pos.array(), ClipBlock::Collider, ClipFluid::None)
-                        })
-                        .filter(|impact| !impact.miss);
-                    if let Some(wall) = wall {
-                        reach = (V3::from_array(wall.location) - s.prev).length();
-                    }
+                    let wall = level.and_then(|level| collider(host, level, s.prev, s.pos));
+                    let reach = wall.map_or(reach, |at| (at - s.prev).length()).max(1e-6);
                     let end = s.prev + dir * reach;
                     for &candidate in index.query(
                         spatial::swept(s.prev.array(), end.array(), f64::from(s.size) * 0.5),
@@ -1038,14 +1027,7 @@ impl Server {
                         }
                     }
                     hit |= wall.is_some();
-                    if !hit && let Some(l) = level {
-                        let at = [
-                            s.pos.x.floor() as i32,
-                            s.pos.y.floor() as i32,
-                            s.pos.z.floor() as i32,
-                        ];
-                        hit = block_id(host, l, at).is_some_and(|b| !passable(&b));
-                    }
+
                 }
                 if hit {
                     batch.gone.push(live.shot.id);
