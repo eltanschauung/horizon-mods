@@ -191,12 +191,12 @@ pub const MOBS: &[Mob] = &[
     Mob {
         id: "phantom", name: "Phantom", look: Look::Glow("light", 0.7),
         // A full-draw unenchanted arrow can roll 11 damage at close range.
-        health: 12.0, ai: ai(0.18, 6.0, 30.0, 3), attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 12.0, ai: ai(0.18, 6.0, 30.0, 3), attack: attack::fixed_fairy_volley, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: spawn(20, 1, 3, EVERYWHERE, Light::Dark), burns: true, npc: false, egg: (0xD8F0FF, 0x7FA7FF),
     },
     Mob {
         id: "familiar", name: "Familiar", look: Look::Glow("familiar", 0.5),
-        health: 2.0, ai: ai(0.3, 8.0, 8.0, 2), attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 2.0, ai: ai(0.3, 8.0, 8.0, 2), attack: attack::fixed_fairy_volley, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: None, burns: false, npc: false, egg: (0xFF7FD8, 0xFFFFFF),
     },
     Mob {
@@ -320,7 +320,7 @@ pub const MOBS: &[Mob] = &[
     // ---- Journey To Gensokyo ----
     Mob {
         id: "ice_fairy", name: "Ice Fairy", look: Look::Model("jtg/ModelTHFairyIce", &["fairy_ice"]),
-        health: 10.0, ai: ai(0.6, 12.0, 12.0, 3), attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 10.0, ai: ai(0.6, 12.0, 12.0, 3), attack: attack::ice_fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: spawn(20, 1, 3, COLD, Light::Any), burns: false, npc: false, egg: (0xB8E8FF, 0x4080FF),
     },
     Mob {
@@ -396,7 +396,7 @@ pub const MOBS: &[Mob] = &[
     },
     Mob {
         id: "ice_familiar", name: "Ice Familiar", look: Look::Glow("familiar", 0.5),
-        health: 2.0, ai: ai(0.6, 12.0, 8.0, 3), attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 2.0, ai: ai(0.6, 12.0, 8.0, 3), attack: attack::fixed_fairy_volley, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: None, burns: false, npc: false, egg: (0x80E0FF, 0xFFFFFF),
     },
     // ---- The classic bosses: the named characters as the original mods had them, at their full

@@ -590,10 +590,7 @@ impl Danmaku {
     pub fn new(spec: &'static mobs::Mob, id: u32) -> Danmaku {
         let mut rng = Rng::new(u64::from(id).wrapping_mul(0x2545_F491_4F6C_DD1D) ^ 0x7A11);
         let level = &mobs::FAIRY_PATTERNS[(level() - 1) as usize];
-        let mut pattern = level[rng.int(level.len() as u32) as usize];
-        if spec.id == "ice_fairy" {
-            pattern.shot = pattern.shot / 8 * 8 + 5;
-        }
+        let pattern = level[rng.int(level.len() as u32) as usize];
         let phase = mobs::start_of(spec, id);
         let ai = spec
             .start_ai

@@ -27,7 +27,7 @@ pub struct Atk<'a> {
     pub fire: Fire<'a>,
     /// `danmakuSpan`: for the fairy kind, the counter goes back to 0 past it.
     pub span: i32,
-    /// The registry pattern a fairy was born with.
+    /// A preset for mobs that keep the same volley, such as phantoms.
     pub pattern: Pattern,
     /// A glide asked for: way, speed, ticks.
     pub glide: Option<(V3, f64, i32)>,
@@ -183,24 +183,64 @@ pub fn hanabeeper(a: &mut Atk) {
 /// No attack: the people of Gensokyo who don't fight.
 pub fn none(_: &mut Atk) {}
 
-/// `EntityTHFairy.danmakuPattern`: the registry pattern it was born with.
-pub fn fairy(a: &mut Atk) {
-    a.span = a.pattern.span;
+/// Select once per attack cycle. The stored index is one-based so zero means
+/// that this mob has not attacked yet.
+fn next_fairy_attack(a: &mut Atk, choices: u32) -> u32 {
     if a.c == 0 {
-        a.play_shot_sound();
-        mobs::fairy_volley(a.pattern, a.pos, a.look(), &mut a.fire);
+        let previous = a.mem[0] as u32;
+        let pick = if previous == 0 {
+            a.ri(choices)
+        } else {
+            let pick = a.ri(choices - 1);
+            pick + u32::from(pick >= previous - 1)
+        };
+        a.mem[0] = pick as i32 + 1;
+    }
+    (a.mem[0] as u32).saturating_sub(1)
+}
+
+fn fairy_pattern(a: &Atk, index: u32) -> Pattern {
+    mobs::FAIRY_PATTERNS[(a.level - 1) as usize][index as usize]
+}
+
+fn fire_fairy_pattern(a: &mut Atk, pattern: Pattern) {
+    a.span = pattern.span;
+    a.play_shot_sound();
+    mobs::fairy_volley(pattern, a.pos, a.look(), &mut a.fire);
+}
+
+pub fn fixed_fairy_volley(a: &mut Atk) {
+    if a.c == 0 {
+        fire_fairy_pattern(a, a.pattern);
     }
 }
 
-/// A Nether fairy of the zombie kind: slow, close, a light now and then.
-pub fn zombie_fairy(a: &mut Atk) {
-    a.pattern = Pattern { code: 0, span: 50 - a.level * 10, speed: 0.2, shot: 40 };
-    fairy(a);
+pub fn fairy(a: &mut Atk) {
+    if a.c == 0 {
+        let index = next_fairy_attack(a, 9);
+        fire_fairy_pattern(a, fairy_pattern(a, index));
+    }
 }
 
-/// A Nether fairy: half are the ordinary kind, half the zombie kind.
+pub fn ice_fairy(a: &mut Atk) {
+    if a.c == 0 {
+        let index = next_fairy_attack(a, 9);
+        let mut pattern = fairy_pattern(a, index);
+        pattern.shot = pattern.shot / 8 * 8 + 5;
+        fire_fairy_pattern(a, pattern);
+    }
+}
+
 pub fn nether_fairy(a: &mut Atk) {
-    if a.phase == 2 { zombie_fairy(a) } else { fairy(a) }
+    if a.c == 0 {
+        let index = next_fairy_attack(a, 10);
+        let pattern = if index == 9 {
+            Pattern { code: 0, span: 50 - a.level * 10, speed: 0.2, shot: 40 }
+        } else {
+            fairy_pattern(a, index)
+        };
+        fire_fairy_pattern(a, pattern);
+    }
 }
 
 pub fn cirno(a: &mut Atk) {
@@ -441,12 +481,29 @@ fn level_span(level: i32) -> i32 {
     }
 }
 
-/// `EntityTHFairyEnd`: its form, 1 to 3, picks the volley.
 pub fn fairy_end(a: &mut Atk) {
+    moon_fairy(a, false);
+}
+
+pub fn sunflower_fairy_end(a: &mut Atk) {
+    moon_fairy(a, true);
+}
+
+fn moon_fairy(a: &mut Atk, sunflower: bool) {
+    let attack = next_fairy_attack(a, 3);
+    if sunflower && attack == 0 {
+        a.span = 10;
+        if a.c == 0 {
+            let ang = aimed(a);
+            a.play_shot_sound();
+            a.fire.random_ring(a.pos, ang, 0.0, 0, 0.2, 0.4, 0.05, V3::ZERO, shot(9, 8, 0, 80, 0), a.level, 0.5, 20.0);
+        }
+        return;
+    }
     let ang = aimed(a);
     let level = a.level;
-    match a.phase {
-        1 => {
+    match attack {
+        0 => {
             a.span = 30;
             let d = shot(13, 1, 0, 80, 0);
             let speed = 0.4;
@@ -464,7 +521,7 @@ pub fn fairy_end(a: &mut Atk) {
                 a.play_shot_sound();
             }
         }
-        2 | 3 => {
+        1 | 2 => {
             a.span = level_span(level);
             let d = shot(11, 0, 0, 80, special::SEED);
             let num = match level {
@@ -474,7 +531,7 @@ pub fn fairy_end(a: &mut Atk) {
             };
             if a.c == 0 {
                 a.play_shot_sound();
-                if a.phase == 2 {
+                if attack == 1 {
                     if level != 4 {
                         a.wide(a.pos, ang, 0.1, d, num, 20.0);
                     } else {
@@ -488,21 +545,6 @@ pub fn fairy_end(a: &mut Atk) {
         _ => {}
     }
 }
-
-pub fn sunflower_fairy_end(a: &mut Atk) {
-    if a.phase == 1 {
-        let ang = aimed(a);
-        a.span = 10;
-        if a.c == 0 {
-            a.play_shot_sound();
-            let level = a.level;
-            a.fire.random_ring(a.pos, ang, 0.0, 0, 0.2, 0.4, 0.05, V3::ZERO, shot(9, 8, 0, 80, 0), level, 0.5, 20.0);
-        }
-    } else {
-        fairy_end(a);
-    }
-}
-
 fn crow_moves(a: &mut Atk, accurate: V3) {
     if a.c == 0 {
         let r = a.ri(4);

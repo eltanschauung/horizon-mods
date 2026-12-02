@@ -4,7 +4,7 @@ use crate::danmaku::{directions, number};
 use mod_api::serde_json::{self, Value, json};
 use mod_api::{
     AttachmentCodec, AttachmentError, AttachmentType, EntityRef, EntityUuid, Holder, LeashHolder,
-    LevelRandomHost, LevelRef, PlayerRef, ServerHost, Tag,
+    LevelRandomHost, LevelRef, PlayerRef, RandomSource, ServerHost, Tag,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -307,6 +307,7 @@ pub fn sync_variants(host: &mut dyn ServerHost, level: LevelRef) {
 }
 
 pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<()> {
+    let use_attack_pool = matches!(kind, "thmobs:woodland_fairy" | "thmobs:frost_fairy");
     let kind = source_kind(kind);
     let mob = host.mob(entity)?;
     let living = host.living(entity)?;
@@ -335,7 +336,9 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
         ];
         data.initialized = true;
         data.variant = pick(4) as u8;
-        data.attack = pick(if kind == FAIRIES[0] { 6 } else { 8 }) as u8;
+        if !use_attack_pool {
+            data.attack = pick(if kind == FAIRIES[0] { 6 } else { 8 }) as u8;
+        }
         data.bullet = pick(if kind == FAIRIES[0] { 2 } else { 3 }) as u8;
         data.offset = pick(11) as i32 - 5;
         data.random = pick(11) as i32 + 1;
@@ -393,6 +396,15 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
             ],
         );
         if data.cooldown <= 0 {
+            if use_attack_pool {
+                let choices: u8 = if kind == FAIRIES[0] { 6 } else { 8 };
+                let pick = level
+                    .with_random(host, |random| {
+                        (random.next_float() * f32::from(choices - 1)) as u8
+                    })
+                    .unwrap_or(0);
+                data.attack = pick + u8::from(pick >= data.attack);
+            }
             let mut spell = attack(kind, &data);
             spell["icy"] = json!(kind == FAIRIES[2]);
             let family = if kind == FAIRIES[0] {
