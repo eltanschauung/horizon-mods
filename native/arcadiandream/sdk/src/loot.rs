@@ -5,6 +5,29 @@ pub fn extend(id: &str, table: &mut Value) {
     let mut added = Vec::new();
     let item = |name: &str| json!({"type":"minecraft:item","name":format!("arcadiandream:{name}")});
     let pool = |chance: f64, entry: Value| json!({"rolls":1,"conditions":[{"condition":"minecraft:random_chance","chance":chance}],"entries":[entry]});
+    if matches!(
+        id,
+        "arcadiandream:entities/fairy" | "arcadiandream:entities/ice_fairy"
+            | "arcadiandream:entities/sunflower_fairy" | "thmobs:entities/woodland_fairy"
+            | "thmobs:entities/frost_fairy"
+    ) {
+        let mut flowers = pool(0.25, Value::Null);
+        flowers["entries"] = Value::Array([
+            "minecraft:dandelion",
+            "minecraft:poppy",
+            "minecraft:blue_orchid",
+            "minecraft:allium",
+            "minecraft:azure_bluet",
+            "minecraft:red_tulip",
+            "minecraft:orange_tulip",
+            "minecraft:white_tulip",
+            "minecraft:pink_tulip",
+            "minecraft:oxeye_daisy",
+            "minecraft:cornflower",
+            "minecraft:lily_of_the_valley",
+        ].into_iter().map(|name| json!({"type":"minecraft:item","name":name})).collect());
+        added.push(flowers);
+    }
     let path = id.strip_prefix("minecraft:chests/").unwrap_or("");
     if [
         "simple_dungeon",

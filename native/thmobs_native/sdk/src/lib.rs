@@ -2779,6 +2779,25 @@ fn drop_points(host: &mut dyn ServerHost, id: u32, kind: &str) {
     if !FAIRIES.contains(&kind) && roll(25) == 0 {
         drops.push(("thkaguyamod:point_item", 1 + roll(3)));
     }
+    if kind.ends_with("_fairy") || kind == "thmobs:fairy" {
+        const FLOWERS: [&str; 12] = [
+            "minecraft:dandelion",
+            "minecraft:poppy",
+            "minecraft:blue_orchid",
+            "minecraft:allium",
+            "minecraft:azure_bluet",
+            "minecraft:red_tulip",
+            "minecraft:orange_tulip",
+            "minecraft:white_tulip",
+            "minecraft:pink_tulip",
+            "minecraft:oxeye_daisy",
+            "minecraft:cornflower",
+            "minecraft:lily_of_the_valley",
+        ];
+        if roll(4) == 0 {
+            drops.push((FLOWERS[roll(FLOWERS.len() as u32) as usize], 1));
+        }
+    }
     if roll(100) < umbrella_chance(kind) {
         drops.push((UMBRELLA, 1));
     }
