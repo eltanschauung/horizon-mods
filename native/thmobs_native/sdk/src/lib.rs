@@ -1403,7 +1403,7 @@ impl Server {
             }
             let mut torches = None;
             let mut flower_site = None;
-            let pack = (count > 1 && ai::uses_pack_aggro(mob))
+            let pack = (count > 1 && flower_spawn::is_fairy(mob))
                 .then(|| format!("{:016x}", self.rng.next()));
             let avoid_torches = matches!(rule.light, mobs::Light::Fairy)
                 || matches!(mob.id, "phantom" | "crow_tengu" | "old_crow_tengu");
@@ -3087,6 +3087,7 @@ impl Hooks for Mod {
             .and_then(|mut server| server.flower_spawns.remove(dimension))
             .unwrap_or_default();
         flowers.prune(host, event.level);
+        flowers.returns.tick(host, event.level, &mobs);
         ai::tick_level(host, event.level, &mobs, &mut flowers);
         familiars::tick(host, event.level, &mobs);
         TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

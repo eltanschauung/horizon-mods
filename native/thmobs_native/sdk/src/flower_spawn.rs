@@ -3,7 +3,9 @@ use std::{
     sync::{LazyLock, OnceLock},
 };
 
-use mod_api::{LevelRef, LightLayer, ParticleKey, ParticleOptions, Registrar, ServerHost};
+use mod_api::{
+    LevelRef, LightLayer, ParticleKey, ParticleOptions, Registrar, ServerHost, SoundSource,
+};
 
 use crate::{
     MIN_PLAYER_SPAWN_DISTANCE, PlayerView, TORCH_SPAWN_RADIUS,
@@ -12,15 +14,20 @@ use crate::{
     vec::{Rng, V3, v3},
 };
 
+mod returning;
+pub(crate) use returning::Motion as ReturnMotion;
+
 const SEARCH_RADIUS: i32 = 9;
 const PATH_SAMPLES: u8 = 8;
 
-static OFFSETS: LazyLock<Vec<[i32; 3]>> = LazyLock::new(|| {
+static OFFSETS: LazyLock<Vec<[i32; 3]>> = LazyLock::new(|| offsets(SEARCH_RADIUS));
+
+fn offsets(radius: i32) -> Vec<[i32; 3]> {
     let mut offsets = Vec::new();
-    for x in -SEARCH_RADIUS..=SEARCH_RADIUS {
-        for y in -SEARCH_RADIUS..=SEARCH_RADIUS {
-            for z in -SEARCH_RADIUS..=SEARCH_RADIUS {
-                if x * x + y * y + z * z <= SEARCH_RADIUS * SEARCH_RADIUS {
+    for x in -radius..=radius {
+        for y in -radius..=radius {
+            for z in -radius..=radius {
+                if x * x + y * y + z * z <= radius * radius {
                     offsets.push([x, y, z]);
                 }
             }
@@ -28,12 +35,26 @@ static OFFSETS: LazyLock<Vec<[i32; 3]>> = LazyLock::new(|| {
     }
     offsets.sort_unstable_by_key(|&[x, y, z]| x * x + y * y + z * z);
     offsets
-});
+}
 
 static POOF: OnceLock<ParticleKey> = OnceLock::new();
 
 pub(crate) fn register(registrar: &mut dyn Registrar) {
     let _ = POOF.set(registrar.particle_key("minecraft:poof"));
+}
+
+fn poof(host: &mut dyn ServerHost, level: LevelRef, at: V3) {
+    if let Some(&kind) = POOF.get() {
+        level.send_particles(
+            host,
+            &ParticleOptions::simple(kind),
+            None,
+            (at + v3(0.0, 0.45, 0.0)).array(),
+            [0.18, 0.23, 0.18],
+            0.015,
+            10,
+        );
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -156,11 +177,12 @@ struct Flight {
 pub(crate) struct FlowerSpawns {
     pending: Vec<Arrival>,
     active: HashMap<u32, Flight>,
+    pub(crate) returns: returning::Returns,
 }
 
 impl FlowerSpawns {
     pub(crate) fn is_empty(&self) -> bool {
-        self.pending.is_empty() && self.active.is_empty()
+        self.pending.is_empty() && self.active.is_empty() && !self.returns.watching()
     }
 
     pub(crate) fn queue(
@@ -239,17 +261,15 @@ impl FlowerSpawns {
                 if let Some(entity) = host.entity(id) {
                     entity.set_no_gravity(host, true);
                 }
-                if let Some(&kind) = POOF.get() {
-                    level.send_particles(
-                        host,
-                        &ParticleOptions::simple(kind),
-                        None,
-                        (at + v3(0.0, 0.45, 0.0)).array(),
-                        [0.18, 0.23, 0.18],
-                        0.015,
-                        10,
-                    );
-                }
+                poof(host, level, at);
+                level.play_sound(
+                    host,
+                    "minecraft:block.amethyst_cluster.place",
+                    at.array(),
+                    SoundSource::Neutral,
+                    0.5,
+                    1.3,
+                );
                 reserved.push(at.array());
             } else {
                 let fallback = V3::from_array(arrival.fallback);

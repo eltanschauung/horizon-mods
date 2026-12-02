@@ -320,6 +320,16 @@ pub fn tick_level(
                 if velocity.x.abs() + velocity.z.abs() > 0.01 {
                     frame.yaw = crate::vec::yaw_of(velocity.x, velocity.z);
                 }
+            } else if let Some(motion) = flowers.returns.motion(host, level, id, frame.position) {
+                match motion {
+                    crate::flower_spawn::ReturnMotion::Disappear => frame.removed = true,
+                    crate::flower_spawn::ReturnMotion::Fly { velocity, look } => {
+                        frame.no_gravity = true;
+                        frame.velocity = velocity;
+                        frame.yaw = crate::vec::yaw_of(-look.x, look.z);
+                        frame.head_pitch = -crate::vec::pitch_of(look.x, look.y, look.z);
+                    }
+                }
             } else if spec.id == "cursed_decoy_doll" {
                 frame.velocity.x = 0.0;
                 frame.velocity.z = 0.0;
