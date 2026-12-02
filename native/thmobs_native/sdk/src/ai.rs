@@ -1,6 +1,13 @@
-//! `EntityDanmakuMob.onUpdate` as a goal: hover above the ground, find the player in range, face them,
-//! keep at its attack distance, and run its attack while it can see them. A goal has no host, so what
-//! it fires waits in `FIRED`, and the spell cards it declares in `CASTS`, for the level's tick.
+//! Danmaku combat and movement. Select a nearby enemy, keep at attack distance, and
+//! advance the attack pattern while the enemy is visible. Shots and spell cards
+//! wait in `FIRED` and `CASTS` for the level's tick.
+
+pub(crate) mod flight;
+mod monsters;
+
+use flight::{Flight, Flock, flock_kind};
+pub(crate) use monsters::Hostility;
+use monsters::Monsters;
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -274,6 +281,21 @@ pub fn tick_level(
     if let Ok(mut ours) = OURS.lock() {
         ours.extend(ids);
     }
+    let hostiles = crate::tracked_hostiles(level.dimension_id());
+    // Split scans across three batches and only index monsters on scan ticks.
+    let tick = level.game_time(host).unwrap_or_default();
+    let monsters = (tick % 4 == 0).then(|| Monsters::snapshot(host, &hostiles));
+    let mut flock = Flock::default();
+    for &(id, spec) in tracked {
+        if let Some(kind) = flock_kind(spec)
+            && let Some(entity) = host.entity(id)
+            && host.living(entity).and_then(|living| living.health(host)).is_some_and(|hp| hp > 0.0)
+            && let Some(at) = entity.position(host)
+        {
+            flock.insert(id, kind, V3::from_array(at));
+        }
+    }
+    let mut scratch = Vec::new();
     for &(id, spec) in tracked {
         let Some(entity) = host.entity(id) else { continue };
         let (Some(mob), Some(living), Some(position), Some(velocity)) = (
@@ -313,6 +335,8 @@ pub fn tick_level(
                 .total_cmp(&(b.position - frame.position).length())
         });
         let mut selected_player = closest;
+        let kind = flock_kind(spec);
+        let neighbor = kind.and_then(|kind| flock.nearest(&frame, kind, &mut scratch));
         if let Ok(mut states) = STATES.lock() {
             let (state, ticks) = states
                 .entry(frame.id)
@@ -372,7 +396,9 @@ pub fn tick_level(
                 if let Ok(mut hits) = LAST_HURT.lock() {
                     hits.remove(&id);
                 }
+                state.monster = None;
                 state.tick(&mut frame, host, level, None);
+                state.fly(&mut frame, host, level, kind, neighbor);
             } else if !spec.npc {
                 if let Some(player) = pack_alerts.get(&id) {
                     state.target = true;
@@ -383,7 +409,15 @@ pub fn tick_level(
                 } else {
                     closest
                 };
+                if let Some(monsters) = &monsters
+                    && (tick.div_euclid(4) + i64::from(id)).rem_euclid(3) == 0
+                {
+                    state.monster = monsters.closest(
+                        host, level, &frame, state.ai.detection_distance.max(12.0), &mut scratch,
+                    );
+                }
                 state.tick(&mut frame, host, level, selected_player);
+                state.fly(&mut frame, host, level, kind, neighbor);
                 if !state.target {
                     state.pack_target = None;
                 }
@@ -412,6 +446,9 @@ pub fn tick_level(
         }
         if !spec.npc {
             entity.set_no_gravity(host, frame.no_gravity);
+            if frame.no_gravity {
+                entity.reset_fall_distance(host);
+            }
             entity.set_velocity(host, frame.velocity.array());
             if spec.id == "yin_yang_orb" {
                 entity.teleport_to(
@@ -430,14 +467,18 @@ pub fn tick_level(
             mob.set_target(host, target);
         }
     }
-    redirect_hostiles(host, level, tracked);
+    redirect_hostiles(host, level, tracked, &hostiles);
 }
 
-/// Vanilla's monster species with a targeting selector.
-pub(crate) fn monster(kind: &str) -> bool {
-    let Some(id) = kind.strip_prefix("minecraft:") else {
-        return false;
-    };
+/// Vanilla monsters and neutral species that can actively target players.
+pub(crate) fn hostility(kind: &str) -> Option<Hostility> {
+    let id = kind.strip_prefix("minecraft:")?;
+    if id == "creeper" {
+        return Some(Hostility::Creeper);
+    }
+    if matches!(id, "enderman" | "piglin" | "zombified_piglin" | "polar_bear" | "wolf" | "bee" | "llama" | "trader_llama" | "iron_golem" | "goat" | "panda" | "dolphin") {
+        return Some(Hostility::Conditional);
+    }
     matches!(
         id,
         "blaze"
@@ -479,20 +520,20 @@ pub(crate) fn monster(kind: &str) -> bool {
             | "giant"
             | "camel_husk"
             | "zombie_nautilus"
-    )
+    ).then_some(Hostility::Monster)
 }
 
 fn redirect_hostiles(
     host: &mut dyn ServerHost,
     level: LevelRef,
     ours: &[(u32, &mobs::Mob)],
+    hostiles: &[(u32, Hostility)],
 ) {
     use crate::spatial::{Grid, swept};
 
     let decoys = DECOYS.lock().unwrap_or_else(|err| err.into_inner());
     let attacking = ATTACKING.lock().unwrap_or_else(|err| err.into_inner());
     let active = ours.iter().any(|(id, _)| decoys.contains(id) || attacking.contains(id));
-    let hostiles = crate::tracked_hostiles(level.dimension_id(), active);
     if hostiles.is_empty() {
         return;
     }
@@ -523,10 +564,13 @@ fn redirect_hostiles(
     }
     let all: Vec<_> = (0..priority.len()).collect();
     let mut candidates = Vec::new();
-    for (id, creeper) in hostiles {
+    for &(id, hostility) in hostiles {
+        if hostility == Hostility::Conditional || (!active && hostility != Hostility::Creeper) {
+            continue;
+        }
         let Some(entity) = host.entity(id) else { continue };
         let Some(mob) = host.mob(entity) else { continue };
-        if creeper {
+        if hostility == Hostility::Creeper {
             if mob.target(host).is_some_and(|target| {
                 ours.binary_search_by_key(&target.entity().id(), |(id, _)| *id).is_ok()
             }) {
@@ -588,6 +632,8 @@ pub struct Danmaku {
     pace: f32,
     /// A mob, not one of ours, that hurt it: it fights that back first.
     revenge: Option<u32>,
+    monster: Option<u32>,
+    flight: Flight,
 }
 
 /// Whom one of our mobs fights: the player, or a mob that hurt it.
@@ -596,6 +642,24 @@ struct Foe {
     at: V3,
     eye: f64,
     middle: f64,
+}
+
+impl Foe {
+    fn mob(host: &dyn Host, level: LevelRef, from: V3, id: u32, range: f64) -> Option<Self> {
+        let entity = host.entity(id)?;
+        let living = host.living(entity)?;
+        let at = V3::from_array(entity.position(host)?);
+        if entity.level(host) != Some(level) || living.health(host)? <= 0.0 || (at - from).length() > range {
+            return None;
+        }
+        let bounds = crate::bounds(host, entity)?;
+        Some(Self {
+            who: Who::Mob(id),
+            at,
+            eye: at.y + entity.eye_height(host).unwrap_or(1.62),
+            middle: (bounds[0][1] + bounds[1][1]) / 2.0,
+        })
+    }
 }
 
 /// How far one of our mobs goes after a mob that hurt it.
@@ -630,6 +694,8 @@ impl Danmaku {
             rng,
             pace: 0.0,
             revenge: None,
+            monster: None,
+            flight: Flight::default(),
         }
     }
 
@@ -672,6 +738,30 @@ fn shot_y(eye_y: f64, pitch: f32) -> f64 {
 }
 
 impl Danmaku {
+    fn fly(
+        &mut self,
+        mob: &mut MobFrame,
+        host: &dyn Host,
+        level: LevelRef,
+        kind: Option<flight::FlockKind>,
+        neighbor: Option<(u32, V3, f64)>,
+    ) {
+        if !mob.no_gravity || mob.removed || mob.health <= 0.0 {
+            return;
+        }
+        if mob.target.is_none() {
+            self.stop = false;
+            self.move_timer = 0;
+            self.flight.idle(host, level, mob, kind, neighbor, &mut self.rng);
+        } else {
+            self.flight.combat();
+        }
+        if kind.is_some() && !self.stop {
+            self.flight.spread(mob, neighbor, &mut self.rng);
+        }
+        mob.velocity = flight::safe_velocity(host, level, mob.entity, mob.position, mob.velocity);
+    }
+
     fn tick(
         &mut self,
         m: &mut MobFrame,
@@ -759,24 +849,15 @@ impl Danmaku {
                 self.revenge = Some(id);
             }
         }
-        let revenge = self.revenge.and_then(|id| {
-            let entity = host.entity(id)?;
-            let living = host.living(entity)?;
-            let at = V3::from_array(entity.position(host)?);
-            let bounds = crate::bounds(host, entity)?;
-            if living.health(host)? <= 0.0 || (at - m.position).length() > REVENGE_RANGE {
-                return None;
-            }
-            Some(Foe {
-                who: Who::Mob(id),
-                at,
-                eye: at.y + entity.eye_height(host).unwrap_or(1.62),
-                middle: (bounds[0][1] + bounds[1][1]) / 2.0,
-            })
-        });
+        let revenge = self.revenge.and_then(|id| Foe::mob(host, world, m.position, id, REVENGE_RANGE));
         if revenge.is_none() {
             self.revenge = None;
         }
+        let enemy = revenge.or_else(|| {
+            self.monster.and_then(|id| {
+                Foe::mob(host, world, m.position, id, self.ai.detection_distance.max(12.0))
+            })
+        });
         if let Some(p) = player
             && !self.target
         {
@@ -791,13 +872,13 @@ impl Danmaku {
         if player.is_none() {
             self.target = false;
         }
-        // While it fights it holds the player as its target, so the dolls and hostile mobs know it.
-        m.target = match &revenge {
+        // Publish the active target for vanilla combat and other mods.
+        m.target = match &enemy {
             Some(f) => Some(f.who),
             None => self.target.then_some(Who::Player),
         };
         if let Ok(mut attacking) = ATTACKING.lock() {
-            if self.target || revenge.is_some() {
+            if m.target.is_some() {
                 attacking.insert(m.id);
             } else {
                 attacking.remove(&m.id);
@@ -809,20 +890,21 @@ impl Danmaku {
             while height < 8 && air(host, world, x, y - height, z) {
                 height += 1;
             }
-            let foe_y = revenge
+            m.velocity.y *= 0.82;
+            let foe_y = enemy
                 .as_ref()
                 .map(|f| f.at.y)
                 .or_else(|| player.filter(|_| self.target).map(|p| p.position.y));
             if let Some(foe_y) = foe_y
                 && height > self.ai.flying_height
             {
-                m.velocity.y += (foe_y - m.position.y) * 6.0e-4;
+                m.velocity.y += ((foe_y - m.position.y) * 0.01).clamp(-0.045, 0.045);
             } else if height < self.ai.flying_height {
-                m.velocity.y += 0.006;
+                m.velocity.y += 0.035;
             }
         }
 
-        let foe = revenge.or_else(|| {
+        let foe = enemy.or_else(|| {
             player.filter(|_| self.target).map(|p| Foe {
                 who: Who::Player,
                 at: v3(p.position.x, p.position.y, p.position.z),

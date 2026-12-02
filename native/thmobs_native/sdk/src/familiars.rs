@@ -163,7 +163,7 @@ fn update_fairy(host: &mut dyn ServerHost, level: LevelRef, fairy: EntityRef, no
             .and_then(|id| host.entity_by_uuid(EntityUuid(id)))
             && alive(host, familiar)
         {
-            follow_orbit(host, familiar, target);
+            follow_orbit(host, level, familiar, target);
             slot.due = None;
             continue;
         }
@@ -204,13 +204,15 @@ fn orbit_point(center: V3, angle: f64) -> V3 {
     center + v3(2.5 * cos, 0.2 * sin, 2.5 * sin)
 }
 
-fn follow_orbit(host: &mut dyn ServerHost, familiar: EntityRef, target: V3) {
+fn follow_orbit(host: &mut dyn ServerHost, level: LevelRef, familiar: EntityRef, target: V3) {
     let Some(at) = familiar.position(host) else {
         return;
     };
-    let delta = target - V3::from_array(at);
+    let at = V3::from_array(at);
+    let delta = target - at;
     let velocity = delta * (0.65_f64.min(0.55 / delta.length().max(0.001)));
-    familiar.set_velocity(host, velocity.array());
+    let safe = crate::ai::flight::safe_velocity(host, level, familiar, at, velocity);
+    familiar.set_velocity(host, safe.array());
 }
 
 fn summon(host: &mut dyn ServerHost, level: LevelRef, at: V3, owner: u128) -> Option<u128> {

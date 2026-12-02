@@ -111,7 +111,7 @@ struct Server {
 #[derive(Default)]
 struct Population {
     mobs: BTreeMap<u32, &'static mobs::Mob>,
-    hostiles: BTreeMap<u32, bool>,
+    hostiles: BTreeMap<u32, ai::Hostility>,
 }
 
 // Separate from SERVER: summoning during a spawn attempt can run lifecycle hooks.
@@ -124,9 +124,9 @@ fn tracked_mobs(dimension: &str) -> Vec<(u32, &'static mobs::Mob)> {
         .unwrap_or_default()
 }
 
-fn tracked_hostiles(dimension: &str, active: bool) -> Vec<(u32, bool)> {
+fn tracked_hostiles(dimension: &str) -> Vec<(u32, ai::Hostility)> {
     POPULATIONS.lock().ok()
-        .and_then(|levels| Some(levels.get(dimension)?.hostiles.iter().filter(|&(_, &creeper)| active || creeper).map(|(&id, &creeper)| (id, creeper)).collect()))
+        .and_then(|levels| Some(levels.get(dimension)?.hostiles.iter().map(|(&id, &kind)| (id, kind)).collect()))
         .unwrap_or_default()
 }
 
@@ -478,6 +478,16 @@ fn dot(a: V3, b: V3) -> f64 {
 }
 
 /// A mob as a caster: where it stands and looks.
+fn non_player_target(host: &dyn Host, owner: u32) -> Option<V3> {
+    let mob = host.mob(host.entity(owner)?)?;
+    let target = mob.target(host)?;
+    let entity = target.entity();
+    if entity.kind(host)?.id(host) == "minecraft:player" || target.health(host)? <= 0.0 {
+        return None;
+    }
+    bounds(host, entity).map(middle)
+}
+
 fn actor_of(host: &dyn Host, id: u32) -> Option<Actor> {
     let e = host.entity(id)?;
     let pos = V3::from_array(e.position(host)?);
@@ -806,12 +816,14 @@ impl Server {
                 if live.shot.hold == 0 {
                     let s = &mut live.shot;
                     match s.special {
-                        // Fantasy Seal's orb homes on the nearest player, twelve degrees a tick at most.
+                        // Fantasy Seal's orb turns toward its target, at most twelve degrees a tick.
                         special::FANTASY_ORB if s.ticks >= 15 => {
                             s.limit = 0.6;
                             s.accel = 0.03;
-                            if let Some(t) = nearest(s.pos) {
-                                let to = (t + v3(0.0, 0.72, 0.0) - s.pos).normalize();
+                            let target = non_player_target(host, live.owner)
+                                .or_else(|| nearest(s.pos).map(|at| at + v3(0.0, 0.72, 0.0)));
+                            if let Some(t) = target {
+                                let to = (t - s.pos).normalize();
                                 let axis = cross(s.angle, to);
                                 if axis.length() > 1e-6 {
                                     let deg = dot(s.angle.normalize(), to)
@@ -856,11 +868,13 @@ impl Server {
                 }
                 // Gagouji Cyclone's shots turn at their shooter's target at their end.
                 if live.shot.special == special::SEEK_TARGET && live.shot.ticks >= live.shot.end {
+                    let target = non_player_target(host, live.owner)
+                        .or_else(|| player.first().map(|at| *at - v3(0.0, 0.9, 0.0)));
                     if let (Some(t), Some(from)) =
-                        (player.first(), host.entity(live.owner).and_then(|e| bounds(host, e)))
+                        (target, host.entity(live.owner).and_then(|e| bounds(host, e)))
                     {
                         let s = &mut live.shot;
-                        s.angle = angle_to(middle(from), *t - v3(0.0, 0.9, 0.0));
+                        s.angle = angle_to(middle(from), t);
                         s.motion = s.angle * s.speed();
                     }
                     let s = &mut live.shot;
@@ -872,7 +886,11 @@ impl Server {
                 }
                 // Bursts: shots some specials fire from where they are.
                 let full = self.classic.contains(&live.owner);
-                let target = nearest(live.shot.pos);
+                let target = if live.shot.special == special::CURSE_SEEK && live.shot.ticks == live.shot.end {
+                    non_player_target(host, live.owner).or_else(|| nearest(live.shot.pos))
+                } else {
+                    None
+                };
                 let burst = if live.shot.hold > 0 {
                     Vec::new()
                 } else {
@@ -901,7 +919,8 @@ impl Server {
                 if (11100..=11105).contains(&live.shot.special) && live.shot.ticks == live.shot.end
                 {
                     let from = host.entity(live.owner).and_then(|e| bounds(host, e)).map(middle);
-                    fantasy_seal(&mut live.shot, from.zip(player.first().copied()));
+                    let target = non_player_target(host, live.owner).or_else(|| player.first().copied());
+                    fantasy_seal(&mut live.shot, from.zip(target));
                     batch.fired.push(live.shot.clone());
                 }
                 let mut hit = gone;
@@ -2894,14 +2913,14 @@ impl Hooks for Mod {
         event: &mut mod_api::EntityJoinLevelEvent<'_>,
     ) -> Flow {
         let mob = mobs::by_kind(event.kind);
-        let creeper = event.kind == "minecraft:creeper";
-        if mob.is_some() || creeper || (ai::monster(event.kind) && !matches!(event.kind, "minecraft:enderman" | "minecraft:zombified_piglin" | "minecraft:piglin")) {
+        let hostility = ai::hostility(event.kind);
+        if mob.is_some() || hostility.is_some() {
             if let Ok(mut levels) = POPULATIONS.lock() {
                 let level = levels.entry(event.dimension.to_owned()).or_default();
                 if let Some(mob) = mob {
                     level.mobs.insert(event.entity, mob);
-                } else {
-                    level.hostiles.insert(event.entity, creeper);
+                } else if let Some(hostility) = hostility {
+                    level.hostiles.insert(event.entity, hostility);
                 }
             }
         }
@@ -2987,6 +3006,11 @@ impl Hooks for Mod {
         }
         if !is_ours(mobs::bare(event.kind)) {
             return Flow::Continue;
+        }
+        if event.source.damage_type == "minecraft:fall"
+            && mobs::by_kind(event.kind).is_some_and(|mob| mob.ai.flying_height > 0)
+        {
+            return Flow::Cancel;
         }
         if ai::invincible(event.entity as u32) {
             return Flow::Cancel;
