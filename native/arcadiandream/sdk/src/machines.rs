@@ -10,8 +10,9 @@ use mod_api::serde_json::{self, Value, json};
 use mod_api::{
     BlockEntityPart, BlockEntitySubmitEvent, BlockEntityTickEvent, BlockEntityTickReply,
     BlockEntityTicksEvent, BlockEntityUpdateTagEvent, BlockUpdateFlags, ClientHost, Compound,
-    CriterionContext, CriterionTest, CriterionTestError, Direction, Flow, GameMode, Hand, HookId, Host,
-    HostSide, HostTransaction, Identifier, Ingredient, InteractionResult, ItemDisplayContext,
+    CriterionContext, CriterionTest, CriterionTestError, Direction, Flow, GameMode, Hand, HookId,
+    Host, HostBlockStates, HostSide, HostTransaction, Identifier, Ingredient, InteractionResult,
+    ItemDisplayContext,
     ItemPlace, ItemResource, ItemStack, LevelRef, MenuContainer, MenuPart, MenuSlotRulesEvent,
     ModContainer, Registrar, RegistrationContext, RightClickBlockEvent, Screen, ScreenEvent,
     ServerHost, Tag,
