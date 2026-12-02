@@ -390,9 +390,23 @@ fn block_id(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> Option<String> {
     level.block(host, pos).map(|block| block.id(host))
 }
 
-const TORCH_SPAWN_RADIUS: i32 = 16;
+const TORCH_SPAWN_RADIUS: i32 = 8;
 const SPAWN_GROUP_SPREAD: i32 = 2;
-const MIN_PLAYER_SPAWN_DISTANCE: f64 = 12.0;
+const MIN_PLAYER_SPAWN_DISTANCE: f64 = 6.0;
+
+fn fairy_spawn_ground(host: &dyn Host, block: mod_api::BlockKey) -> bool {
+    [
+        "minecraft:dirt",
+        "minecraft:grass_blocks",
+        "minecraft:sand",
+        "c:dirts",
+        "c:grass_blocks",
+        "c:sands",
+    ]
+    .into_iter()
+    .any(|tag| host.block_in_tag(block, tag) == Some(true))
+        || matches!(block.id(host).as_str(), "minecraft:grass_block" | "minecraft:dirt" | "minecraft:sand")
+}
 
 fn torches_near_spawn_group(host: &dyn ServerHost, level: LevelRef, [x, y, z]: [i32; 3]) -> Vec<[f64; 3]> {
     let keys: Vec<_> = [
@@ -1318,17 +1332,6 @@ impl Server {
             if total == 0 {
                 continue;
             }
-            let ours = population.get_or_insert_with(|| mobs.iter()
-                .filter_map(|(id, _)| host.entity(*id)?.position(host))
-                .chain(reserved.iter().copied())
-                .collect::<Vec<_>>());
-            let near = ours
-                .iter()
-                .filter(|q| (q[0] - p.position[0]).hypot(q[2] - p.position[2]) < 64.0)
-                .count();
-            if near >= cfg.cap {
-                continue;
-            }
             let mut pick = self.rng.int(total);
             let Some(mob) = mobs::MOBS.iter().find(|m| match cfg.rule(m) {
                 Some(r) if pick < r.weight => true,
@@ -1343,6 +1346,23 @@ impl Server {
             let (Some(rule), Some(chosen)) = (mob.spawn, cfg.rule(mob)) else {
                 continue;
             };
+            let is_fairy = flower_spawn::is_fairy(mob);
+            let cap = if is_fairy { cfg.cap_fairy } else { cfg.cap_other };
+            let ours = population.get_or_insert_with(|| {
+                mobs.iter()
+                    .filter_map(|(id, mob)| {
+                        Some((host.entity(*id)?.position(host)?, flower_spawn::is_fairy(mob)))
+                    })
+                    .chain(reserved.iter().map(|&position| (position, true)))
+                    .collect::<Vec<_>>()
+            });
+            let near = ours.iter()
+                .filter(|(q, fairy)| *fairy == is_fairy && (q[0] - p.position[0]).hypot(q[2] - p.position[2]) < 64.0)
+                .count();
+            let available = u32::try_from(cap.saturating_sub(near)).unwrap_or(u32::MAX);
+            if available == 0 {
+                continue;
+            }
             // A named character: only after the wait, now and then, and never two of the same.
             let is_named = named(mob);
             if is_named
@@ -1387,10 +1407,8 @@ impl Server {
                     {
                         continue;
                     }
-                    let below = block_id(host, level, [x, y - 1, z]).unwrap_or_default();
-                    if !["minecraft:grass_block", "minecraft:dirt", "minecraft:sand"]
-                        .iter()
-                        .any(|b| below.starts_with(b))
+                    if !level.block(host, [x, y - 1, z])
+                        .is_some_and(|block| fairy_spawn_ground(host, block))
                     {
                         continue;
                     }
@@ -1415,7 +1433,7 @@ impl Server {
             let count = if is_named {
                 1
             } else {
-                (chosen.min + self.rng.int(chosen.max - chosen.min + 1)).min((cfg.cap - near) as u32)
+                (chosen.min + self.rng.int(chosen.max - chosen.min + 1)).min(available)
             };
             if is_named {
                 self.named_wait = NAMED_EVERY;
@@ -1463,11 +1481,11 @@ impl Server {
                         flower_spawn::Site::find(host, level, [x, y, z], this, &players, &mut self.rng)
                     })
                 {
-                    ours.push(flowers.queue(site, this, at, pack.clone(), &mut self.rng));
+                    ours.push((flowers.queue(site, this, at, pack.clone(), &mut self.rng), true));
                     continue;
                 }
                 if summon_in_pack(host, dimension, this, at, pack.as_deref()).is_some() {
-                    ours.push(at);
+                    ours.push((at, is_fairy));
                     if is_named {
                         spawned_named.insert(mob.id);
                     }

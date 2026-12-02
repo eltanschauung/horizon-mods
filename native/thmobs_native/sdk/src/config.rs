@@ -21,7 +21,8 @@ pub struct Config {
     /// How many tries a second for each player, about; 1.25 by default.
     pub rate: f64,
     /// How many of our mobs may be within 64 blocks of a player.
-    pub cap: usize,
+    pub cap_fairy: usize,
+    pub cap_other: usize,
     pub rules: HashMap<String, Rule>,
 }
 
@@ -33,7 +34,7 @@ impl Default for Config {
             .iter()
             .filter_map(|m| m.spawn.map(|s| (m.id.to_owned(), Rule { enabled: true, weight: s.weight, min: s.min, max: s.max })))
             .collect();
-        Config { rate: 1.25, cap: 12, rules }
+        Config { rate: 1.25, cap_fairy: 12, cap_other: 12, rules }
     }
 }
 
@@ -51,16 +52,17 @@ impl Config {
              # Delete this file to get the defaults back.\n\
              #\n\
              # rate: tries a second for each player, about (each try picks one mob by weight, and fails if\n\
-             #   the spot isn't in that mob's biomes or its light). cap: the most of these mobs within 64\n\
-             #   blocks of a player.\n",
+             #   the spot isn't in that mob's biomes or its light).\n\
+             # cap_fairy and cap_other: maximum per group within 64 horizontal blocks of a player.\n\
+             # Both caps default to 12.\n",
         );
-        out += &format!("rate = {}\ncap = {}\n\n", self.rate, self.cap);
+        out += &format!("rate = {}\ncap_fairy = {}\ncap_other = {}\n\n", self.rate, self.cap_fairy, self.cap_other);
         out += "# mob = on/off weight smallest-group largest-group    (where and in what light, for reference)\n";
         for m in MOBS {
             let Some(s) = m.spawn else { continue };
             let r = self.rules.get(m.id).copied().unwrap_or(Rule { enabled: true, weight: s.weight, min: s.min, max: s.max });
             let light = match s.light {
-                Light::Fairy => "daylight, open sky, on grass, dirt or sand",
+                Light::Fairy => "daylight, open sky, on grass-, dirt- or sand-type blocks",
                 Light::Dark => "in the dark",
                 Light::Any => "any light",
                 Light::Rare => "any light, 2 tries in 100",
@@ -85,6 +87,7 @@ impl Config {
     /// Reads a file in `text`'s form: what it doesn't say, or says wrong, keeps its default.
     pub fn parse(text: &str) -> Config {
         let mut c = Config::default();
+        let (mut legacy_cap, mut fairy_cap, mut other_cap) = (None, None, None);
         for line in text.lines() {
             let line = line.split('#').next().unwrap_or("").trim();
             let Some((key, value)) = line.split_once('=') else { continue };
@@ -98,9 +101,13 @@ impl Config {
                         c.rate = v.min(20.0);
                     }
                 }
-                "cap" => {
-                    if let Ok(v) = value.parse() {
-                        c.cap = v;
+                key @ ("cap" | "cap_fairy" | "cap_other") => {
+                    if let Ok(cap) = value.parse() {
+                        match key {
+                            "cap_fairy" => fairy_cap = Some(cap),
+                            "cap_other" => other_cap = Some(cap),
+                            _ => legacy_cap = Some(cap),
+                        }
                     }
                 }
                 _ => {
@@ -122,6 +129,8 @@ impl Config {
                 }
             }
         }
+        c.cap_fairy = fairy_cap.or(legacy_cap).unwrap_or(c.cap_fairy);
+        c.cap_other = other_cap.or(legacy_cap).unwrap_or(c.cap_other);
         c
     }
 }
@@ -179,13 +188,23 @@ mod tests {
     fn a_line_changes_its_mob_alone() {
         let c = Config::parse("rate = 0.5\ncap = 4\nfairy = off 30 1 6\ncirno = on 9 2 3\nnobody = on 1 1 1\n");
         assert_eq!(c.rate, 0.5);
-        assert_eq!(c.cap, 4);
+        assert_eq!(c.cap_fairy, 4);
+        assert_eq!(c.cap_other, 4);
         let fairy = MOBS.iter().find(|m| m.id == "fairy").unwrap();
         let cirno = MOBS.iter().find(|m| m.id == "cirno").unwrap();
         assert_eq!(c.rule(fairy), None);
         assert_eq!(c.rule(cirno), Some(Rule { enabled: true, weight: 9, min: 2, max: 3 }));
         let rumia = MOBS.iter().find(|m| m.id == "rumia").unwrap();
         assert_eq!(c.rule(rumia).map(|r| r.weight), Some(4));
+    }
+
+    #[test]
+    fn split_caps_override_legacy_independently() {
+        let c = Config::parse("cap_fairy = 0\ncap = 4\ncap_other = 9\n");
+        assert_eq!((c.cap_fairy, c.cap_other), (0, 9));
+
+        let c = Config::parse("cap_fairy = 7\n");
+        assert_eq!((c.cap_fairy, c.cap_other), (7, 12));
     }
 
     #[test]
