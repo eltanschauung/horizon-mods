@@ -2975,11 +2975,20 @@ impl Hooks for Mod {
         if ai::invincible(event.entity as u32) {
             return Flow::Cancel;
         }
-        ai::hurt_by(event.entity as u32, event.source.causing);
         if let Ok(mut h) = HITS.lock() {
             h.insert(event.entity as u32, now());
         }
         Flow::Continue
+    }
+
+    fn living_damage_post(
+        &self,
+        _: &mut dyn mod_api::LevelRandomHost,
+        event: &mut mod_api::LivingDamagePostEvent<'_>,
+    ) {
+        if is_ours(mobs::bare(event.kind)) {
+            ai::hurt_by(event.entity as u32, event.source.causing);
+        }
     }
 
     fn living_knockback(

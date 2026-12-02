@@ -247,6 +247,9 @@ pub fn apply_pack_alerts(host: &mut dyn ServerHost, level: LevelRef) {
             aggro(alert.victim);
             continue;
         };
+        if let Some(victim) = host.entity(alert.victim) {
+            victim.remove_tag(host, crate::flower_gift::PACIFIED);
+        }
         if fairy.pack.is_empty() {
             aggro(alert.victim);
             continue;
@@ -255,6 +258,7 @@ pub fn apply_pack_alerts(host: &mut dyn ServerHost, level: LevelRef) {
             let Some(member) = host.entity_by_uuid(EntityUuid(uuid)) else {
                 continue;
             };
+            member.remove_tag(host, crate::flower_gift::PACIFIED);
             let holder = Holder::Entity(member.id());
             if let Ok(Some(mut fairy)) = FAIRY.get_existing(host, holder) {
                 fairy.anger = 600;

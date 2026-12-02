@@ -197,7 +197,7 @@ pub(crate) fn uses_pack_aggro(spec: &mobs::Mob) -> bool {
 // Find each pack's provocation before ticking a member, so iteration order
 // cannot give one fairy a head start. A hit takes priority over proximity.
 fn pack_alerts<'a>(
-    host: &dyn ServerHost,
+    host: &mut dyn ServerHost,
     tracked: &[(u32, &mobs::Mob)],
     players: &'a [PlayerView],
 ) -> HashMap<u32, &'a PlayerView> {
@@ -206,17 +206,28 @@ fn pack_alerts<'a>(
     }
     let mut packs = HashMap::new();
     let mut targets = HashMap::<String, ((bool, f64), &PlayerView)>::new();
+    let mut provoked = std::collections::HashSet::new();
     let Ok(hurt) = LAST_HURT.lock() else { return HashMap::new() };
     for &(id, spec) in tracked {
         if !uses_pack_aggro(spec) {
             continue;
         }
         let Some(entity) = host.entity(id) else { continue };
-        let Some(tag) = entity.tags(host).and_then(|tags| tags.into_iter().find(|tag| tag.starts_with(PACK_TAG))) else { continue };
-        if matches!(spec.id, "fairy" | "woodland_fairy") && flower_pacified(host, entity) {
+        let pacified = matches!(spec.id, "fairy" | "woodland_fairy") && flower_pacified(host, entity);
+        let tag = entity.tags(host).and_then(|tags| tags.into_iter().find(|tag| tag.starts_with(PACK_TAG)));
+        let attacked = hurt.get(&id).is_some_and(|attacker| {
+            players.iter().any(|player| player.living.entity().id() == *attacker)
+        });
+        if pacified && attacked {
+            entity.remove_tag(host, "lunatic:flower_pacified");
+        }
+        let Some(tag) = tag else { continue };
+        packs.insert(id, (tag.clone(), pacified));
+        if attacked {
+            provoked.insert(tag.clone());
+        } else if pacified {
             continue;
         }
-        packs.insert(id, tag.clone());
         let Some(at) = entity.position(host).map(V3::from_array) else { continue };
         let alive = host.living(entity).and_then(|living| living.health(host)).is_some_and(|hp| hp > 0.0);
         for player in players {
@@ -233,7 +244,19 @@ fn pack_alerts<'a>(
             }
         }
     }
-    packs.into_iter().filter_map(|(id, tag)| Some((id, targets.get(&tag)?.1))).collect()
+    drop(hurt);
+    crate::flower_spawn::clear_pacified_arrivals(host, &provoked);
+    packs.into_iter().filter_map(|(id, (tag, pacified))| {
+        if pacified {
+            if !provoked.contains(&tag) {
+                return None;
+            }
+            if let Some(member) = host.entity(id) {
+                member.remove_tag(host, "lunatic:flower_pacified");
+            }
+        }
+        Some((id, targets.get(&tag)?.1))
+    }).collect()
 }
 
 pub fn tick_level(

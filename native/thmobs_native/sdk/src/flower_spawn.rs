@@ -366,6 +366,17 @@ impl FlowerSpawns {
     }
 }
 
+pub(crate) fn clear_pacified_arrivals(host: &mut dyn ServerHost, packs: &std::collections::HashSet<String>) {
+    if packs.is_empty() {
+        return;
+    }
+    let store = host.attachments();
+    if let Ok(Some(mut arrivals)) = PACIFIED_ARRIVALS.get_existing(store, Holder::Level) {
+        arrivals.retain(|pack, _| !packs.contains(pack));
+        let _ = PACIFIED_ARRIVALS.set(store, Holder::Level, arrivals);
+    }
+}
+
 pub(crate) fn is_fairy(mob: &Mob) -> bool {
     mob.id == "fairy" || mob.id.ends_with("_fairy")
 }
