@@ -136,7 +136,6 @@ impl Site {
     }
 }
 
-#[derive(Clone, Copy)]
 struct Arrival {
     mob: &'static Mob,
     flower: [i32; 3],
@@ -144,6 +143,7 @@ struct Arrival {
     duration: u8,
     due: i64,
     fallback: [f64; 3],
+    pack: Option<String>,
 }
 
 struct Flight {
@@ -168,6 +168,7 @@ impl FlowerSpawns {
         site: &mut Site,
         mob: &'static Mob,
         fallback: [f64; 3],
+        pack: Option<String>,
         rng: &mut Rng,
     ) -> [f64; 3] {
         let path = site.paths[site.next_path];
@@ -178,6 +179,7 @@ impl FlowerSpawns {
             duration: (12 + rng.int(13)) as u8,
             due: site.due,
             fallback,
+            pack,
         });
         site.due += 6 + i64::from(rng.int(11));
         site.next_path = (site.next_path + 1) % site.paths.len();
@@ -218,7 +220,13 @@ impl FlowerSpawns {
                 .is_some_and(|block| flower_kind(host, block))
                 && site_allowed(host, level, arrival.mob, at, players)
                 && arrival.path.clear(host, level)
-                && let Some(id) = crate::summon(host, level.dimension_id(), arrival.mob, at.array())
+                && let Some(id) = crate::summon_in_pack(
+                    host,
+                    level.dimension_id(),
+                    arrival.mob,
+                    at.array(),
+                    arrival.pack.as_deref(),
+                )
             {
                 self.active.insert(
                     id,
@@ -247,8 +255,14 @@ impl FlowerSpawns {
                 let fallback = V3::from_array(arrival.fallback);
                 if site_allowed(host, level, arrival.mob, fallback, players)
                     && clear_step(host, level, fallback, fallback)
-                    && crate::summon(host, level.dimension_id(), arrival.mob, arrival.fallback)
-                        .is_some()
+                    && crate::summon_in_pack(
+                        host,
+                        level.dimension_id(),
+                        arrival.mob,
+                        arrival.fallback,
+                        arrival.pack.as_deref(),
+                    )
+                    .is_some()
                 {
                     reserved.push(arrival.fallback);
                 }

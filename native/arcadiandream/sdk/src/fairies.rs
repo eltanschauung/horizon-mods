@@ -16,7 +16,15 @@ const FAIRIES: [&str; 3] = [
     "arcadiandream:sunflower_fairy",
     "arcadiandream:ice_fairy",
 ];
-const WOODLAND_FAIRY: &str = "thmobs:woodland_fairy";
+fn uses_pack_aggro(kind: &str) -> bool {
+    matches!(
+        kind,
+        "arcadiandream:fairy"
+            | "arcadiandream:ice_fairy"
+            | "thmobs:woodland_fairy"
+            | "thmobs:frost_fairy"
+    )
+}
 const FAIRY_CAP: u64 = 24;
 const DESPAWN_DISTANCE: f64 = 128.0;
 
@@ -210,7 +218,7 @@ pub fn aggro(id: u32) {
 }
 
 pub fn alert_pack(level: &mut dyn LevelRandomHost, kind: &str, victim: u32, attacker: i32) -> bool {
-    if kind != WOODLAND_FAIRY || attacker <= 0 {
+    if !uses_pack_aggro(kind) || attacker <= 0 {
         return false;
     }
     let store = level.attachments();
@@ -692,7 +700,7 @@ pub fn spawn(host: &mut dyn ServerHost, level: LevelRef) {
             if capped && spawned.is_some() {
                 remaining -= 1;
             }
-            if name == WOODLAND_FAIRY
+            if uses_pack_aggro(name)
                 && let Some(entity) = spawned.and_then(|id| host.entity(id))
                 && let Some(uuid) = entity.uuid(host)
             {

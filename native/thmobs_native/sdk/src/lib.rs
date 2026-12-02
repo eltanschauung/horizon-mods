@@ -1403,6 +1403,8 @@ impl Server {
             }
             let mut torches = None;
             let mut flower_site = None;
+            let pack = (count > 1 && ai::uses_pack_aggro(mob))
+                .then(|| format!("{:016x}", self.rng.next()));
             let avoid_torches = matches!(rule.light, mobs::Light::Fairy)
                 || matches!(mob.id, "phantom" | "crow_tengu" | "old_crow_tengu");
             for _ in 0..count {
@@ -1442,10 +1444,10 @@ impl Server {
                         flower_spawn::Site::find(host, level, [x, y, z], this, &players, &mut self.rng)
                     })
                 {
-                    ours.push(flowers.queue(site, this, at, &mut self.rng));
+                    ours.push(flowers.queue(site, this, at, pack.clone(), &mut self.rng));
                     continue;
                 }
-                if summon(host, dimension, this, at).is_some() {
+                if summon_in_pack(host, dimension, this, at, pack.as_deref()).is_some() {
                     ours.push(at);
                     if is_named {
                         spawned_named.insert(mob.id);
@@ -1970,6 +1972,16 @@ fn summon(
     mob: &mobs::Mob,
     at: [f64; 3],
 ) -> Option<u32> {
+    summon_in_pack(host, dimension, mob, at, None)
+}
+
+fn summon_in_pack(
+    host: &mut dyn ServerHost,
+    dimension: &str,
+    mob: &mobs::Mob,
+    at: [f64; 3],
+    pack: Option<&str>,
+) -> Option<u32> {
     // A classic boss comes with all its cards' health; any other boss, with one life, with the
     // health of its strongest phase.
     let health = mob.max_health();
@@ -1995,6 +2007,10 @@ fn summon(
             ("Offers".into(), Tag::Compound(offers)),
         ]
         .into();
+    }
+    if let Some(pack) = pack {
+        let tag = format!("{}{pack}", ai::PACK_TAG);
+        nbt.insert("Tags".into(), Tag::List(vec![Tag::String(tag.as_str().into())]));
     }
     host.summon(dimension, &format!("thmobs:{}", mob.id), at, nbt)
 }

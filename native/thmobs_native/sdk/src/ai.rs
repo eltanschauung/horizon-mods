@@ -184,6 +184,51 @@ fn configure(host: &mut dyn ServerHost, mob: MobRef, spec: &mobs::Mob) {
     }
 }
 
+pub(crate) const PACK_TAG: &str = "thmobs:fairy_pack/";
+
+pub(crate) fn uses_pack_aggro(spec: &mobs::Mob) -> bool {
+    matches!(spec.id, "fairy" | "ice_fairy")
+}
+
+// Find each pack's provocation before ticking a member, so iteration order
+// cannot give one fairy a head start. A hit takes priority over proximity.
+fn pack_alerts<'a>(
+    host: &dyn ServerHost,
+    tracked: &[(u32, &mobs::Mob)],
+    players: &'a [PlayerView],
+) -> HashMap<u32, &'a PlayerView> {
+    if players.is_empty() {
+        return HashMap::new();
+    }
+    let mut packs = HashMap::new();
+    let mut targets = HashMap::<String, ((bool, f64), &PlayerView)>::new();
+    let Ok(hurt) = LAST_HURT.lock() else { return HashMap::new() };
+    for &(id, spec) in tracked {
+        if !uses_pack_aggro(spec) {
+            continue;
+        }
+        let Some(entity) = host.entity(id) else { continue };
+        let Some(tag) = entity.tags(host).and_then(|tags| tags.into_iter().find(|tag| tag.starts_with(PACK_TAG))) else { continue };
+        packs.insert(id, tag.clone());
+        let Some(at) = entity.position(host).map(V3::from_array) else { continue };
+        let alive = host.living(entity).and_then(|living| living.health(host)).is_some_and(|hp| hp > 0.0);
+        for player in players {
+            let by_hit = hurt.get(&id) == Some(&player.living.entity().id());
+            let distance = (at - player.position).length();
+            if !by_hit && (!alive || distance > spec.ai.detection_distance)
+            {
+                continue;
+            }
+            let rank = (!by_hit, distance);
+            let best = targets.entry(tag.clone()).or_insert((rank, player));
+            if rank < best.0 {
+                *best = (rank, player);
+            }
+        }
+    }
+    packs.into_iter().filter_map(|(id, tag)| Some((id, targets.get(&tag)?.1))).collect()
+}
+
 pub fn tick_level(
     host: &mut dyn ServerHost,
     level: LevelRef,
@@ -217,6 +262,7 @@ pub fn tick_level(
             })
         })
         .collect();
+    let pack_alerts = pack_alerts(host, tracked, &players);
     let ids = tracked.iter().map(|&(id, _)| id);
     if let Ok(mut ours) = OURS.lock() {
         ours.extend(ids);
@@ -259,6 +305,7 @@ pub fn tick_level(
                 .length()
                 .total_cmp(&(b.position - frame.position).length())
         });
+        let mut selected_player = closest;
         if let Ok(mut states) = STATES.lock() {
             let (state, ticks) = states
                 .entry(frame.id)
@@ -302,7 +349,20 @@ pub fn tick_level(
                     frame.removed = true;
                 }
             } else if !spec.npc {
-                state.tick(&mut frame, host, level, closest);
+                if let Some(player) = pack_alerts.get(&id) {
+                    state.target = true;
+                    state.pack_target = Some(player.living.entity().id());
+                }
+                selected_player = if let Some(target) = state.pack_target {
+                    players.iter().find(|player| player.living.entity().id() == target)
+                } else {
+                    closest
+                };
+                state.tick(&mut frame, host, level, selected_player);
+                if !state.target {
+                    state.pack_target = None;
+                }
+
             }
         }
         if frame.removed {
@@ -339,7 +399,7 @@ pub fn tick_level(
             }
             let target = match frame.target {
                 Some(Who::Mob(id)) => host.entity(id).and_then(|e| host.living(e)),
-                Some(Who::Player) => closest.map(|player| player.living),
+                Some(Who::Player) => selected_player.map(|player| player.living),
                 None => None,
             };
             mob.set_target(host, target);
@@ -492,6 +552,7 @@ pub struct Danmaku {
     target: bool,
     counter: i32,
     lost_target: i32,
+    pack_target: Option<u32>,
     move_vec: V3,
     move_timer: i32,
     move_timer_max: i32,
@@ -538,6 +599,7 @@ impl Danmaku {
             target: false,
             counter: 0,
             lost_target: 0,
+            pack_target: None,
             move_vec: V3::ZERO,
             move_timer: 0,
             move_timer_max: 0,
