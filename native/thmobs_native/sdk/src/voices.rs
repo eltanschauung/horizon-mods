@@ -25,10 +25,20 @@ static PHANTOM: Voice = Voice {
     death: Sound("minecraft:entity.vex.death", 2.0, 0.95),
 };
 
+static FAIRY: Voice = Voice {
+    idle: Sound("minecraft:entity.allay.ambient_with_item", 0.65, 1.25),
+    hurt: Sound("minecraft:entity.allay.hurt", 1.0, 1.2),
+    death: Sound("minecraft:entity.allay.death", 0.75, 1.10),
+};
+
 static HURT: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Default::default);
 
 fn voice(spec: &Mob) -> Option<&'static Voice> {
-    (spec.id == "phantom").then_some(&PHANTOM)
+    if spec.id == "phantom" {
+        Some(&PHANTOM)
+    } else {
+        crate::flower_spawn::is_fairy(spec).then_some(&FAIRY)
+    }
 }
 
 pub(crate) fn hit(id: u32, spec: &Mob) {

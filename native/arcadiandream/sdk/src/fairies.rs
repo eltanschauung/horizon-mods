@@ -304,6 +304,24 @@ pub fn sync_variants(host: &mut dyn ServerHost, level: LevelRef) {
     }
 }
 
+static HURT_SOUNDS: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Default::default);
+
+pub(crate) fn record_hurt_sound(id: u32) {
+    if let Ok(mut hits) = HURT_SOUNDS.lock() {
+        hits.insert(id);
+    }
+}
+
+pub(crate) fn death_sound(host: &mut dyn ServerHost, id: u32) {
+    HURT_SOUNDS.lock().is_ok_and(|mut hits| hits.remove(&id));
+    let Some(entity) = host.entity(id) else { return };
+    if let (Some(level), Some(at)) = (entity.level(host), entity.position(host)) {
+        level.play_sound(
+            host, "minecraft:entity.allay.death", at, mod_api::SoundSource::Master, 0.75, 1.10,
+        );
+    }
+}
+
 pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<()> {
     let mob = host.mob(entity)?;
     let living = host.living(entity)?;
@@ -371,6 +389,19 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
                 continue;
             }
             target = Some((at, dist));
+        }
+    }
+    if HURT_SOUNDS.lock().is_ok_and(|mut hits| hits.remove(&entity.id())) {
+        level.play_sound(
+            host, "minecraft:entity.allay.hurt", pos, mod_api::SoundSource::Master, 1.0, 1.2,
+        );
+    } else if target.is_none() {
+        let id = i64::from(entity.id());
+        let age = i64::from(entity.tick_count(host).unwrap_or_default());
+        if (age + id * 47) % (75 + id % 71) == 0 {
+            level.play_sound(
+                host, "minecraft:entity.allay.ambient_with_item", pos, mod_api::SoundSource::Master, 0.65, 1.25,
+            );
         }
     }
     if let Some((at, dist)) = target {

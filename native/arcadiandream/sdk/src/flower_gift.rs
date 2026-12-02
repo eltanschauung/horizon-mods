@@ -4,7 +4,7 @@ use mod_api::{
     AttachmentHolder, AttachmentQueries, AttachmentType, EntityInteractEvent, EntityRef,
     EntityUuid, Holder, Host, HostSide, HostTransaction, ITEM_STACKS, Identifier,
     InteractionResult, ItemPlace, ItemResource, ItemStack, ParticleKey, ParticleOptions, Registrar,
-    ServerHost, StackList,
+    ServerHost, SoundSource, StackList,
 };
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -53,7 +53,7 @@ pub fn is_pacified(host: &dyn Host, entity: EntityRef) -> bool {
         .is_some_and(|tags| tags.iter().any(|tag| tag == PACIFIED))
 }
 
-fn accepts_flowers(kind: &str) -> bool {
+pub(crate) fn accepts_flowers(kind: &str) -> bool {
     matches!(
         kind,
         "arcadiandream:fairy" | "thmobs:fairy" | "thmobs:woodland_fairy"
@@ -118,6 +118,9 @@ pub fn interact(side: HostSide<'_>, event: &EntityInteractEvent<'_>) -> Option<I
     fairy.add_tag(
         host,
         &format!("{EXPIRY}{}", time.saturating_add(HOLD_TICKS)),
+    );
+    level.play_sound(
+        host, "minecraft:entity.allay.item_given", at, SoundSource::Master, 1.0, 1.25,
     );
     if let Some(&heart) = HEART.get() {
         level.send_particles(
