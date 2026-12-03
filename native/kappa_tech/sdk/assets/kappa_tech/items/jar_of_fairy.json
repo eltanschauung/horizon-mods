@@ -1,0 +1,55 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "cases": [
+      {
+        "when": "fairy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "kappa_tech:item/jar_of_fairy/fairy"
+        }
+      },
+      {
+        "when": "sunflower_fairy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "kappa_tech:item/jar_of_fairy/sunflower_fairy"
+        }
+      },
+      {
+        "when": "ice_fairy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "kappa_tech:item/jar_of_fairy/ice_fairy"
+        }
+      },
+      {
+        "when": "nether_fairy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "kappa_tech:item/jar_of_fairy/nether_fairy"
+        }
+      },
+      {
+        "when": "moon_fairy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "kappa_tech:item/jar_of_fairy/moon_fairy"
+        }
+      },
+      {
+        "when": "moon_sunflower_fairy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "kappa_tech:item/jar_of_fairy/moon_sunflower_fairy"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "kappa_tech:item/jar_of_fairy/fairy"
+    }
+  }
+}

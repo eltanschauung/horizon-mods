@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "kappa_tech:kappa_cell",
+    "kappa_tech:kappa_boiler",
+    "kappa_tech:doll_charger",
+    "kappa_tech:moisture_turbine",
+    "kappa_tech:metallurgic_infuser"
+  ]
+}

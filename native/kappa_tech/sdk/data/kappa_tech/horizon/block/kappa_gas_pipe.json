@@ -1,0 +1,11 @@
+{
+  "template": "minecraft:chorus_plant",
+  "connects_to": "#kappa_tech:kappa_gas_pipe_joins",
+  "thickness": 6,
+  "properties": {
+    "hardness": 0.5,
+    "explosion_resistance": 3.0,
+    "sounds": "minecraft:iron_block"
+  },
+  "item": true
+}

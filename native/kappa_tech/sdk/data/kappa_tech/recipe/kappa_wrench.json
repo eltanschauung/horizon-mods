@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "I I",
+    " G ",
+    " I "
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:green_dye"
+  },
+  "result": {
+    "id": "kappa_tech:kappa_wrench",
+    "count": 1
+  }
+}

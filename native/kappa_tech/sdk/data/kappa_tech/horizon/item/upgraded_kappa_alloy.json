@@ -1,0 +1,10 @@
+{
+  "template": "minecraft:paper",
+  "max_stack_size": 64,
+  "rarity": "uncommon",
+  "components": {
+    "minecraft:item_name": {
+      "translate": "item.kappa_tech.upgraded_kappa_alloy"
+    }
+  }
+}

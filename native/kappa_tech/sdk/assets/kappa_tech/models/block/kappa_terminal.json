@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "kappa_tech:block/kappa_terminal_front",
+    "south": "kappa_tech:block/kappa_casing_side",
+    "east": "kappa_tech:block/kappa_casing_side",
+    "west": "kappa_tech:block/kappa_casing_side",
+    "up": "kappa_tech:block/kappa_casing_top",
+    "down": "kappa_tech:block/kappa_casing_bottom",
+    "particle": "kappa_tech:block/kappa_casing_side"
+  }
+}

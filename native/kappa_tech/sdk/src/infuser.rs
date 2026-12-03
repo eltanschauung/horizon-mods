@@ -1,0 +1,414 @@
+//! The Metallurgic Infuser, after Mekanism's: an infuse item (a diamond, a diamond block) fills
+//! its infuse buffer, and an item in its input with enough of the right infuse and power is
+//! infused into its output over 200 ticks, 20 FE a tick (Mekanism's 50 J/t).
+//!
+//! - Upgraded Kappa Alloy: a Kappa Alloy (crafted from iron and gold) and 20 mB of diamond
+//!   infuse, as Mekanism's Reinforced Alloy takes. Fairy Milk and Bloom Nectar are not infuse:
+//!   they go in the Kappa Boiler, for power.
+//!
+//! Its power is the game's own, so pipes, cells and boilers reach it, and its slots are a
+//! container: the infuse slot from the top, the input from the sides, the output from below.
+
+use mod_api::{
+    BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockPart, ClientHost, Compound, Host, ItemStack,
+    ModContainer, ModEnergyBuffer, Screen, ScreenDrawEvent, ScreenEvent, ServerHost, Tag,
+};
+
+use crate::machines::fe;
+
+pub const INFUSER: &str = "kappa_tech:metallurgic_infuser";
+pub const KAPPA_ALLOY: &str = "kappa_tech:kappa_alloy";
+pub const UPGRADED_ALLOY: &str = "kappa_tech:upgraded_kappa_alloy";
+/// Its menu type (`data/kappa_tech/horizon/menu/metallurgic_infuser.json`).
+pub const MENU: &str = "kappa_tech:metallurgic_infuser";
+/// Mekanism's infuser holds 20,000 J.
+pub const CAPACITY: u32 = 8_000;
+/// And uses 50 J a tick.
+pub const USAGE: u32 = 20;
+/// And takes 200 ticks an item.
+pub const TICKS: u32 = 200;
+/// The most infuse it holds, in mB.
+pub const INFUSE_MAX: u32 = 1_000;
+const STACK_MAX: u32 = 64;
+
+pub const SLOT_INFUSE: usize = 0;
+pub const SLOT_INPUT: usize = 1;
+pub const SLOT_OUTPUT: usize = 2;
+
+const INFUSE: &str = "infuse";
+const INFUSED: &str = "infused";
+const PROGRESS: &str = "progress";
+const ENERGY: &str = "energy";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Infuse {
+    Diamond,
+}
+
+impl Infuse {
+    fn code(self) -> i32 {
+        match self {
+            Self::Diamond => 2,
+        }
+    }
+
+    fn from_code(code: i32) -> Option<Self> {
+        match code {
+            2 => Some(Self::Diamond),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Diamond => "Diamond",
+        }
+    }
+
+    fn colour(self) -> u32 {
+        match self {
+            Self::Diamond => 0xFF6C_E5E0,
+        }
+    }
+}
+
+/// The infuse an item gives, and how much.
+pub fn infuse_of(item: &str) -> Option<(Infuse, u32)> {
+    match item {
+        "minecraft:diamond" => Some((Infuse::Diamond, 10)),
+        "minecraft:diamond_block" => Some((Infuse::Diamond, 90)),
+        _ => None,
+    }
+}
+
+pub struct Recipe {
+    pub input: &'static str,
+    pub infuse: Infuse,
+    pub amount: u32,
+    pub output: &'static str,
+}
+
+pub const RECIPES: &[Recipe] = &[
+    Recipe { input: KAPPA_ALLOY, infuse: Infuse::Diamond, amount: 20, output: UPGRADED_ALLOY },
+];
+
+/// What it keeps besides its slots.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct State {
+    pub energy: u32,
+    pub infuse: Option<Infuse>,
+    pub amount: u32,
+    pub progress: u32,
+}
+
+/// What a tick did to its slots.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Step {
+    pub took_infuse_item: bool,
+    pub made: Option<&'static str>,
+}
+
+/// One tick: the infuse slot empties into the buffer while it fits (one item a tick), and the
+/// input is worked while there is power, infuse and room in the output.
+pub fn tick(s: &mut State, infuse_item: Option<&str>, input: Option<&str>, output: Option<(&str, u32)>) -> Step {
+    let mut step = Step::default();
+    if let Some((kind, n)) = infuse_item.and_then(infuse_of)
+        && s.infuse.is_none_or(|k| k == kind)
+        && s.amount + n <= INFUSE_MAX
+    {
+        s.infuse = Some(kind);
+        s.amount += n;
+        step.took_infuse_item = true;
+    }
+    let recipe = input.and_then(|i| RECIPES.iter().find(|r| r.input == i && Some(r.infuse) == s.infuse));
+    let Some(r) = recipe.filter(|r| s.amount >= r.amount) else {
+        s.progress = 0;
+        return step;
+    };
+    let fits = match output {
+        None => true,
+        Some((id, n)) => id == r.output && n < STACK_MAX,
+    };
+    if !fits || s.energy < USAGE {
+        return step;
+    }
+    s.energy -= USAGE;
+    s.progress += 1;
+    if s.progress >= TICKS {
+        s.progress = 0;
+        s.amount -= r.amount;
+        if s.amount == 0 {
+            s.infuse = None;
+        }
+        step.made = Some(r.output);
+    }
+    step
+}
+
+pub fn buffer() -> ModEnergyBuffer {
+    ModEnergyBuffer {
+        capacity: CAPACITY as i32,
+        max_insert: CAPACITY as i32,
+        max_extract: 0,
+        insert_faces: [true; 6],
+        extract_faces: [false; 6],
+    }
+}
+
+/// Faces by `Direction`: down, up, north, south, west, east.
+pub fn container() -> ModContainer {
+    let side = vec![SLOT_INPUT, SLOT_OUTPUT];
+    ModContainer {
+        slots: 3,
+        faces: [vec![SLOT_OUTPUT], vec![SLOT_INFUSE], side.clone(), side.clone(), side.clone(), side],
+        inputs: vec![SLOT_INFUSE, SLOT_INPUT],
+        outputs: vec![SLOT_OUTPUT],
+        menu: Some(MENU.to_owned()),
+    }
+}
+
+fn key<K: From<&'static str>>(_: &std::collections::BTreeMap<K, Tag>, k: &'static str) -> K {
+    k.into()
+}
+
+fn int(nbt: &Compound, k: &'static str) -> i32 {
+    match nbt.get(&key(nbt, k)) {
+        Some(Tag::Int(v)) => *v,
+        Some(Tag::Short(v)) => i32::from(*v),
+        Some(Tag::Byte(v)) => i32::from(*v),
+        Some(Tag::Long(v)) => (*v).clamp(0, i64::from(i32::MAX)) as i32,
+        _ => 0,
+    }
+}
+
+pub fn state_of(nbt: &Compound) -> State {
+    State {
+        energy: crate::cell::energy_in(nbt).min(CAPACITY),
+        infuse: Infuse::from_code(int(nbt, INFUSE)),
+        amount: (int(nbt, INFUSED).max(0) as u32).min(INFUSE_MAX),
+        progress: int(nbt, PROGRESS).max(0) as u32,
+    }
+}
+
+fn write_state(nbt: &mut Compound, s: &State) {
+    nbt.insert(ENERGY.into(), Tag::Int(s.energy as i32));
+    nbt.insert(INFUSE.into(), Tag::Int(s.infuse.map_or(0, Infuse::code)));
+    nbt.insert(INFUSED.into(), Tag::Int(s.amount as i32));
+    nbt.insert(PROGRESS.into(), Tag::Int(s.progress as i32));
+}
+
+/// Its screen's numbers, each in 16 bits: energy (low, high), infuse, amount, progress.
+pub fn data_of(s: &State) -> Vec<i32> {
+    vec![
+        (s.energy & 0xFFFF) as i32,
+        (s.energy >> 16) as i32,
+        s.infuse.map_or(0, Infuse::code),
+        s.amount as i32,
+        s.progress as i32,
+    ]
+}
+
+pub fn read_data(data: &[i32]) -> Option<State> {
+    let [lo, hi, infuse, amount, progress] = data else { return None };
+    let u = |v: i32| (v as u32) & 0xFFFF;
+    Some(State {
+        energy: u(*lo) | (u(*hi) << 16),
+        infuse: Infuse::from_code(*infuse),
+        amount: u(*amount),
+        progress: u(*progress),
+    })
+}
+
+/// A right-click on the infuser opens its screen (unless the player sneaks with something in
+/// hand, to place it). `None` when it is not the infuser.
+pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -> Option<()> {
+    let player = host.player(click.player)?;
+    let level = player.level(host)?;
+    if level.block(host, click.pos)?.id(host) != INFUSER {
+        return None;
+    }
+    if player.is_secondary_use_active(host) == Some(true) && click.stack.is_some() {
+        return None;
+    }
+    if crate::fresh_click(click.player) {
+        let entity = host.block_entity(level, click.pos)?;
+        let _ = player.open_menu(host, entity);
+    }
+    Some(())
+}
+
+fn stack_of(host: &dyn Host, id: &str) -> Option<ItemStack> {
+    ItemStack::new(host.item_key(&mod_api::Identifier::parse(id).ok()?)?, 1)
+}
+
+pub struct InfuserPart;
+
+#[mod_api::horizon_part]
+impl BlockPart for InfuserPart {}
+
+#[mod_api::horizon_part]
+impl BlockEntityPart for InfuserPart {
+    fn block_entity_ticks(&self, _: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
+        if event.block == INFUSER {
+            event.ticks = true;
+        }
+    }
+
+    fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
+        let host: &dyn Host = host;
+        let slot = |i: usize| event.entity.items.get(i).cloned().flatten();
+        let (infuse_stack, input_stack, output_stack) = (slot(SLOT_INFUSE), slot(SLOT_INPUT), slot(SLOT_OUTPUT));
+        let id = |s: &Option<ItemStack>| s.as_ref().map(|s| s.item().id(host));
+        let (infuse_item, input) = (id(&infuse_stack), id(&input_stack));
+        let output = output_stack.as_ref().map(|s| (s.item().id(host), s.count()));
+        let before = state_of(&event.entity.nbt);
+        let mut s = before;
+        let mut step = tick(&mut s, infuse_item.as_deref(), input.as_deref(), output.as_ref().map(|(i, n)| (i.as_str(), *n)));
+        let made = step.made.and_then(|out| match output_stack.clone() {
+            Some(mut have) => have.set_count(have.count() + 1).ok().map(|()| have),
+            None => stack_of(host, out),
+        });
+        if step.made.is_some() && made.is_none() {
+            // The output could not be made: the tick is undone, to try again.
+            s = before;
+            step = Step::default();
+        }
+        let data = data_of(&s);
+        if s == before && event.entity.data == data {
+            *event.reply = mod_api::BlockEntityTickReply::Unchanged;
+            return;
+        }
+        let entity = &mut *event.entity;
+        if entity.items.len() < 3 {
+            entity.items.resize(3, None);
+        }
+        if step.took_infuse_item {
+            entity.items[SLOT_INFUSE] = infuse_stack.and_then(|st| st.shrink(1));
+        }
+        if let Some(out) = made {
+            entity.items[SLOT_INPUT] = input_stack.and_then(|st| st.shrink(1));
+            entity.items[SLOT_OUTPUT] = Some(out);
+        }
+        write_state(&mut entity.nbt, &s);
+        entity.data = data;
+    }
+
+    fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
+        (event.block == INFUSER).then(|| Screen {
+            width: 176.0,
+            height: 166.0,
+            slots: vec![Some([17.0, 35.0]), Some([51.0, 43.0]), Some([109.0, 43.0])],
+            inventory_y: 84.0,
+            inventory_x: 8.0,
+            own_labels: false,
+            own_background: false,
+            recipe_book: None,
+            recipe_book_toggle: None,
+        })
+    }
+
+    fn screen_draw(&self, _: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+        if event.block != INFUSER {
+            return;
+        }
+        let [x, y] = event.origin;
+        let s = read_data(event.data).unwrap_or_default();
+        let draw = &mut *event.draw;
+        let bar = |draw: &mut dyn mod_api::DrawContext, bx: f32, have: u32, max: u32, colour: u32| {
+            let (by, bw, bh) = (y + 17.0, 4.0, 52.0);
+            draw.fill([bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0], 0xFF37_3737);
+            draw.fill([bx, by, bw, bh], 0xFF10_1810);
+            let h = (bh * have.min(max) as f32 / max.max(1) as f32).round();
+            if h > 0.0 {
+                draw.fill([bx, by + bh - h, bw, h], colour);
+            }
+        };
+        // The infuse to the left, the power to the right, as Mekanism's screen has them.
+        bar(draw, x + 8.0, s.amount, INFUSE_MAX, s.infuse.map_or(0xFF6C_E5E0, Infuse::colour));
+        bar(draw, x + 164.0, s.energy, CAPACITY, 0xFF2E_8F5E);
+        // The progress arrow from input to output.
+        let (ax, ay, aw) = (x + 72.0, y + 48.0, 32.0);
+        draw.fill([ax, ay, aw, 6.0], 0xFF37_3737);
+        let done = (aw * s.progress.min(TICKS) as f32 / TICKS as f32).round();
+        if done > 0.0 {
+            draw.fill([ax, ay, done, 6.0], 0xFF32_9550);
+        }
+        let infuse = s.infuse.map_or("Empty", Infuse::name);
+        draw.text(&format!("{infuse}: {} / {} mB", fe(s.amount), fe(INFUSE_MAX)), [x + 40.0, y + 20.0], 0xFF40_4040, false);
+        draw.text(&format!("{} / {} FE", fe(s.energy), fe(CAPACITY)), [x + 40.0, y + 66.0], 0xFF40_4040, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IRON: &str = "minecraft:iron_ingot";
+
+    #[test]
+    fn it_works_as_mekanisms() {
+        // 20,000 J, 50 J/t at 0.4 FE to the joule.
+        assert_eq!((CAPACITY, USAGE), (20_000 * 2 / 5, 50 * 2 / 5));
+        assert_eq!(TICKS, 200);
+    }
+
+    #[test]
+    fn fairy_extracts_are_not_infuse() {
+        let mut s = State { energy: CAPACITY, ..State::default() };
+        for item in [crate::machines::FAIRY_MILK, crate::machines::NECTAR] {
+            assert!(infuse_of(item).is_none());
+            assert!(!tick(&mut s, Some(item), Some(IRON), None).took_infuse_item);
+        }
+        assert_eq!(s, State { energy: CAPACITY, ..State::default() });
+    }
+
+    #[test]
+    fn diamonds_upgrade_kappa_alloy() {
+        let mut s = State { energy: CAPACITY, ..State::default() };
+        tick(&mut s, Some("minecraft:diamond"), None, None);
+        // One diamond is 10 mB: not enough for the 20 an upgrade takes.
+        assert_eq!(tick(&mut s, None, Some(KAPPA_ALLOY), None), Step::default());
+        assert_eq!(s.progress, 0);
+        tick(&mut s, Some("minecraft:diamond"), None, None);
+        let mut made = None;
+        for _ in 0..TICKS {
+            made = tick(&mut s, None, Some(KAPPA_ALLOY), None).made.or(made);
+        }
+        assert_eq!(made, Some(UPGRADED_ALLOY));
+        assert_eq!((s.infuse, s.amount, s.progress, s.energy), (None, 0, 0, CAPACITY - TICKS * USAGE));
+        // Nothing else is infused: iron stays iron.
+        s = State { energy: CAPACITY, infuse: Some(Infuse::Diamond), amount: 100, progress: 0 };
+        tick(&mut s, None, Some(IRON), None);
+        assert_eq!(s.progress, 0);
+    }
+
+    #[test]
+    fn it_waits_for_power_and_room_and_never_overfills() {
+        let mut s = State { energy: USAGE - 1, infuse: Some(Infuse::Diamond), amount: 20, progress: 5 };
+        tick(&mut s, None, Some(KAPPA_ALLOY), None);
+        assert_eq!(s.progress, 5);
+        s.energy = CAPACITY;
+        tick(&mut s, None, Some(KAPPA_ALLOY), Some(("minecraft:stone", 1)));
+        assert_eq!(s.progress, 5);
+        tick(&mut s, None, Some(KAPPA_ALLOY), Some((UPGRADED_ALLOY, 64)));
+        assert_eq!(s.progress, 5);
+        tick(&mut s, None, Some(KAPPA_ALLOY), Some((UPGRADED_ALLOY, 63)));
+        assert_eq!(s.progress, 6);
+        // A diamond block waits while it would overflow the buffer.
+        s.amount = INFUSE_MAX - 50;
+        assert!(!tick(&mut s, Some("minecraft:diamond_block"), None, None).took_infuse_item);
+        assert!(tick(&mut s, Some("minecraft:diamond"), None, None).took_infuse_item);
+    }
+
+    #[test]
+    fn its_state_is_kept_and_its_screen_numbers_cross() {
+        let s = State { energy: 7_999, infuse: Some(Infuse::Diamond), amount: 1_000, progress: 199 };
+        let mut nbt = Compound::new();
+        write_state(&mut nbt, &s);
+        assert_eq!(state_of(&nbt), s);
+        let data = data_of(&s);
+        assert!(data.iter().all(|&d| (0..=0xFFFF).contains(&d)));
+        assert_eq!(read_data(&data), Some(s));
+        assert_eq!(state_of(&Compound::new()), State::default());
+    }
+}

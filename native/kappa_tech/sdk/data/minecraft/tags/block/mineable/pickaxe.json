@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "kappa_tech:kappa_extractor",
+    "kappa_tech:kappa_boiler",
+    "kappa_tech:moisture_turbine",
+    "kappa_tech:metallurgic_infuser",
+    "kappa_tech:kappa_terminal",
+    "kappa_tech:doll_charger",
+    "kappa_tech:kappa_cell",
+    "kappa_tech:kappa_energy_pipe",
+    "kappa_tech:kappa_item_pipe",
+    "kappa_tech:kappa_gas_pipe",
+    "kappa_tech:kappa_network_cable",
+    "kappa_tech:iron_chest",
+    "kappa_tech:gold_chest",
+    "kappa_tech:diamond_chest",
+    "kappa_tech:obsidian_chest",
+    "kappa_tech:netherite_chest"
+  ]
+}
