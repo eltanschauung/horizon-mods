@@ -462,6 +462,11 @@ pub fn tick_level(
                 );
             } else {
                 entity.set_rotation(host, frame.yaw, frame.head_pitch);
+                // The renderer uses the mob's independent head yaw, which set_rotation
+                // leaves alone. Keep the raven's head pointed where its combat AI aims.
+                if spec.id == "hell_raven" && frame.target.is_some() {
+                    entity.set_head_yaw(host, frame.yaw);
+                }
             }
             let target = frame.target.and_then(|id| host.entity(id)).and_then(|entity| host.living(entity));
             mob.set_target(host, target);
