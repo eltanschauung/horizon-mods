@@ -12,9 +12,23 @@ pub fn hide_body(camera_pitch: f32, swimming: bool, gliding: bool) -> bool {
 pub fn hide_empty_hand(camera_pitch: f32) -> bool {
     !above_hide_angle(camera_pitch)
 }
+/// Horizon's hand renderer treats any stack with a map ID as a filled map.
+pub fn is_map(item: &str, map_id: Option<i32>) -> bool {
+    map_id.is_some() || matches!(item, "minecraft:map" | "minecraft:filled_map")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn recognizes_maps_by_item_or_component() {
+        assert!(is_map("minecraft:map", None));
+        assert!(is_map("minecraft:filled_map", Some(7)));
+        assert!(is_map("example:ancient_city_map", Some(8)));
+        assert!(!is_map("minecraft:paper", None));
+        assert!(!is_map("minecraft:spyglass", None));
+    }
+
     #[test]
     fn swaps_fist_and_body_and_hides_horizontal_poses() {
         assert!(hide_body(0.0, false, false));

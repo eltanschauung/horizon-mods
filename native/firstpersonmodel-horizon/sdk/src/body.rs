@@ -50,13 +50,19 @@ pub(in crate::game) fn frame_pre(game: &mut Game<'_>) {
             .as_ref()
             .is_some_and(|player| !player.health.dead_or_dying())
         && game.player_model.is_some()
-        && (vanilla
-            || !game.visible_hand_items().iter().flatten().any(|stack| {
-                matches!(
-                    stack.item.as_ref(),
-                    "minecraft:filled_map" | "minecraft:spyglass"
-                )
-            }));
+        && {
+            let visible = game.visible_hand_items();
+            // Check both the inventory and rendered hands across equip animations.
+            let holding_map = game.inventory[game.selected]
+                .as_ref()
+                .into_iter()
+                .chain(game.offhand.as_ref())
+                .chain(visible.iter().flatten())
+                .any(|stack| view_policy::is_map(&stack.item, stack.data().and_then(|data| data.map_id)));
+            !holding_map
+                && (vanilla
+                    || !visible.iter().flatten().any(|stack| stack.item.as_ref() == "minecraft:spyglass"))
+        };
 
     ACTIVE.with(|flag| flag.set(active));
     VANILLA_HANDS.with(|flag| flag.set(vanilla));
