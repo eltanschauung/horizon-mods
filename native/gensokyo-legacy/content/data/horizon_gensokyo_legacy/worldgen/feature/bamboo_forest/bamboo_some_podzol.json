@@ -1,5 +1,4 @@
 {
-  "type": "minecraft:bamboo",
-  "probability": 0.03,
-  "height_multiplier": 2
+  "type": "horizon_gensokyo_legacy:lost_bamboo",
+  "podzol_probability": 0.03
 }

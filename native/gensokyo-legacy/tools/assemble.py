@@ -162,6 +162,8 @@ def main():
     apply(OUT,write)
     from bamboo_forest import add as add_bamboo_forest
     add_bamboo_forest(OUT, write, minecraft_jar)
+    from lost_bamboo import add as add_lost_bamboo
+    add_lost_bamboo(OUT, write, minecraft_jar)
     from namespace import rebase
     rebase(OUT)
     licenses=OUT/'assets/horizon_gensokyo_legacy/licenses';licenses.mkdir(parents=True,exist_ok=True)

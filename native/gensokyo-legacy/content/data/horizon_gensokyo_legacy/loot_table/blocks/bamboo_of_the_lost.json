@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "horizon_gensokyo_legacy:bamboo_of_the_lost"
+        }
+      ]
+    }
+  ]
+}

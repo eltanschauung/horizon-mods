@@ -15,7 +15,6 @@ def add(out, write, minecraft_jar):
 
         forest = vanilla('biome', 'bamboo_jungle')
         jungle = vanilla('biome', 'jungle')
-        bamboo = vanilla('feature', 'bamboo_some_podzol')
         bamboo_placement = vanilla('placed_feature', 'bamboo')
         vegetation = vanilla('feature', 'bamboo_vegetation')
         vegetation_placement = vanilla('placed_feature', 'bamboo_vegetation')
@@ -27,8 +26,7 @@ def add(out, write, minecraft_jar):
     ]
 
     namespace = f'{NS}:bamboo_forest'
-    bamboo['probability'] = 0.03
-    bamboo['height_multiplier'] = 2
+    bamboo = {'type': f'{NS}:lost_bamboo', 'podzol_probability': 0.03}
     bamboo_placement['feature'] = f'{namespace}/bamboo_some_podzol'
     grove_filter = {'type': f'{NS}:bamboo_grove', 'trees': False}
     # Both features use the same x/z partition after choosing each candidate.
@@ -66,6 +64,7 @@ def add(out, write, minecraft_jar):
 
     write(out / f'data/{NS}/tags/block/bamboo_stalks_and_shoots.json', {
         'values': ['minecraft:bamboo', 'minecraft:bamboo_sapling',
+                   f'{NS}:bamboo_of_the_lost', f'{NS}:bushy_bamboo_of_the_lost',
                    {'id': 'lunatic:bushy_bamboo', 'required': False},
                    {'id': 'lunatic:bushy_bamboo_shoot', 'required': False}],
     })

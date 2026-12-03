@@ -1,0 +1,58 @@
+{
+  "multipart": [
+    {
+      "apply": [
+        {
+          "model": "horizon_gensokyo_legacy:block/bushy_bamboo_of_the_lost/bamboo1_age0"
+        },
+        {
+          "model": "horizon_gensokyo_legacy:block/bushy_bamboo_of_the_lost/bamboo2_age0"
+        },
+        {
+          "model": "horizon_gensokyo_legacy:block/bushy_bamboo_of_the_lost/bamboo3_age0"
+        },
+        {
+          "model": "horizon_gensokyo_legacy:block/bushy_bamboo_of_the_lost/bamboo4_age0"
+        }
+      ],
+      "when": {
+        "age": "0"
+      }
+    },
+    {
+      "apply": [
+        {
+          "model": "horizon_gensokyo_legacy:block/bushy_bamboo_of_the_lost/bamboo1_age1"
+        },
+        {
+          "model": "horizon_gensokyo_legacy:block/bushy_bamboo_of_the_lost/bamboo2_age1"
+        },
+        {
+          "model": "horizon_gensokyo_legacy:block/bushy_bamboo_of_the_lost/bamboo3_age1"
+        },
+        {
+          "model": "horizon_gensokyo_legacy:block/bushy_bamboo_of_the_lost/bamboo4_age1"
+        }
+      ],
+      "when": {
+        "age": "1"
+      }
+    },
+    {
+      "apply": {
+        "model": "horizon_gensokyo_legacy:block/bushy_bamboo_of_the_lost/bamboo_small_leaves"
+      },
+      "when": {
+        "leaves": "small"
+      }
+    },
+    {
+      "apply": {
+        "model": "horizon_gensokyo_legacy:block/bushy_bamboo_of_the_lost/bamboo_large_leaves"
+      },
+      "when": {
+        "leaves": "large"
+      }
+    }
+  ]
+}

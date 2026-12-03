@@ -2,6 +2,8 @@
   "values": [
     "minecraft:bamboo",
     "minecraft:bamboo_sapling",
+    "horizon_gensokyo_legacy:bamboo_of_the_lost",
+    "horizon_gensokyo_legacy:bushy_bamboo_of_the_lost",
     {
       "id": "lunatic:bushy_bamboo",
       "required": false

@@ -55,3 +55,17 @@ bindings = [
  {name="bundle",ty="&str",value="_bundle"},
  {name="base",ty="&mut BTreeMap<String,String>",value="_base"},
 ]
+
+[[native.module]]
+id = "lost-bamboo-worldgen"
+file = "crates/horizon-world/src/worldgen/native_feature.rs"
+name = "lost_bamboo"
+source = "src/mixins/lost-bamboo-worldgen.rs"
+
+[[native.mixin]]
+id = "lost-bamboo-dynamic-shape"
+kind = "HEAD"
+cancellable = true
+target = "horizon_world::dynamic_support::DynamicSupport::from_state"
+helper = "src/mixins/lost-bamboo-shape.rs"
+bindings = [{name="state", ty="&crate::chunk::BlockState", value="state"}]

@@ -3,6 +3,12 @@ fn feature_decode(
     json: &str,
     bindings: &FeatureBlockBindings<'_>,
 ) -> core::ops::ControlFlow<Option<Result<NativeFeature, DecodeError>>> {
+    if kind == "horizon_gensokyo_legacy:lost_bamboo" {
+        return core::ops::ControlFlow::Break(Some(
+            lost_bamboo::LostBamboo::decode(json, bindings)
+                .map(|feature| NativeFeature(std::sync::Arc::new(feature))),
+        ));
+    }
     if !kind.starts_with("horizon_gensokyo_legacy:") {
         return core::ops::ControlFlow::Continue(());
     }

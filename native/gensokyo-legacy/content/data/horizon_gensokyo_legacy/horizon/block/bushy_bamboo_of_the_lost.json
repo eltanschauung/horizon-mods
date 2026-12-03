@@ -1,0 +1,14 @@
+{
+  "template": "minecraft:bamboo",
+  "item": true,
+  "default_state": {
+    "age": "0",
+    "leaves": "none",
+    "stage": "0"
+  },
+  "components": {
+    "minecraft:item_name": {
+      "translate": "block.horizon_gensokyo_legacy.bushy_bamboo_of_the_lost"
+    }
+  }
+}
