@@ -1,13 +1,52 @@
 // SPDX-License-Identifier: MIT
-use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU16, Ordering::Relaxed};
 
-use mod_api::{ClientHost, ClientTickPostEvent, Hooks, Registrar, RegistrationContext, SettingSpec};
+use mod_api::{
+    ClientHost, ClientTickPostEvent, Hooks, Registrar, RegistrationContext, SettingSpec,
+};
 
 const ID: &str = "invis_armor";
-// Keep one coherent snapshot for the render hook (percentage in the low 7 bits).
-const HATS_ONLY: u8 = 128;
-const DISABLED: u8 = 127;
-static SETTINGS: AtomicU8 = AtomicU8::new(DISABLED);
+const PERCENT_MASK: u16 = 0x7f;
+const DISABLED: u16 = u16::MAX;
+static SETTINGS: AtomicU16 = AtomicU16::new(DISABLED);
+
+struct Slot {
+    setting: &'static str,
+    label: &'static str,
+    layer: &'static str,
+    default_visible: bool,
+}
+
+const SLOTS: [Slot; 4] = [
+    Slot {
+        setting: "helmets",
+        label: "invis_armor.helmets",
+        layer: "helmet",
+        default_visible: true,
+    },
+    Slot {
+        setting: "chestplates",
+        label: "invis_armor.chestplates",
+        layer: "chestplate",
+        default_visible: false,
+    },
+    Slot {
+        setting: "leggings",
+        label: "invis_armor.leggings",
+        layer: "leggings",
+        default_visible: false,
+    },
+    Slot {
+        setting: "boots",
+        label: "invis_armor.boots",
+        layer: "boots",
+        default_visible: false,
+    },
+];
+
+fn visibility_bit(index: usize) -> u16 {
+    1 << (7 + index)
+}
 
 #[derive(Default)]
 struct InvisibleArmor;
@@ -23,36 +62,48 @@ impl Hooks for InvisibleArmor {
             1.0,
             100.0,
         ));
-        let _ = registrar.register_setting(SettingSpec::toggle(
-            "hats_only",
-            "invis_armor.hats_only",
-            true,
-        ));
+        for slot in &SLOTS {
+            let _ = registrar.register_setting(SettingSpec::toggle(
+                slot.setting,
+                slot.label,
+                slot.default_visible,
+            ));
+        }
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
-        let settings = if host.on(ID) {
-            let opacity = host.setting_f64("opacity").unwrap_or(100.0).clamp(0.0, 100.0) as u8;
-            let hats = if host.setting_bool("hats_only").unwrap_or(true) {
-                HATS_ONLY
-            } else {
-                0
-            };
-            opacity | hats
-        } else {
-            DISABLED
-        };
+        if !host.on(ID) {
+            SETTINGS.store(DISABLED, Relaxed);
+            return;
+        }
+
+        // One atomic snapshot gives the render hook the opacity and all four slots.
+        let mut settings = host
+            .setting_f64("opacity")
+            .unwrap_or(100.0)
+            .clamp(0.0, 100.0) as u16;
+        for (index, slot) in SLOTS.iter().enumerate() {
+            if host
+                .setting_bool(slot.setting)
+                .unwrap_or(slot.default_visible)
+            {
+                settings |= visibility_bit(index);
+            }
+        }
         SETTINGS.store(settings, Relaxed);
     }
 }
 
-pub fn opacity(original: f32, slot: &str) -> f32 {
+pub fn opacity(original: f32, layer: &str) -> f32 {
     let settings = SETTINGS.load(Relaxed);
     if settings == DISABLED {
         return original;
     }
-    if settings & HATS_ONLY != 0 && slot != "helmet" {
+    let Some(index) = SLOTS.iter().position(|slot| slot.layer == layer) else {
+        return original;
+    };
+    if settings & visibility_bit(index) == 0 {
         return 0.0;
     }
-    f32::from(settings & !HATS_ONLY) / 100.0
+    f32::from(settings & PERCENT_MASK) / 100.0
 }

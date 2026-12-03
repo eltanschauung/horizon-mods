@@ -1,4 +1,7 @@
 {
-  "invis_armor.opacity": "Armor opacity",
-  "invis_armor.hats_only": "Hats only"
+  "invis_armor.opacity": "Opacity",
+  "invis_armor.helmets": "Hats/Helmets",
+  "invis_armor.chestplates": "Chestplates",
+  "invis_armor.leggings": "Leggings",
+  "invis_armor.boots": "Boots"
 }
