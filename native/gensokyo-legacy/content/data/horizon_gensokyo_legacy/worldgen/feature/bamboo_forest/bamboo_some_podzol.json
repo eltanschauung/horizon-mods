@@ -1,4 +1,5 @@
 {
   "type": "minecraft:bamboo",
-  "probability": 0.03
+  "probability": 0.03,
+  "height_multiplier": 2
 }

@@ -28,6 +28,7 @@ def add(out, write, minecraft_jar):
 
     namespace = f'{NS}:bamboo_forest'
     bamboo['probability'] = 0.03
+    bamboo['height_multiplier'] = 2
     bamboo_placement['feature'] = f'{namespace}/bamboo_some_podzol'
     grove_filter = {'type': f'{NS}:bamboo_grove', 'trees': False}
     # Both features use the same x/z partition after choosing each candidate.
