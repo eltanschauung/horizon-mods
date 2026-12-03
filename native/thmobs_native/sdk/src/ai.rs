@@ -79,8 +79,6 @@ pub fn invincible(id: u32) -> bool {
 pub static DECOYS: LazyLock<Mutex<std::collections::HashSet<u32>>> =
     LazyLock::new(Default::default);
 pub static OURS: LazyLock<Mutex<std::collections::HashSet<u32>>> = LazyLock::new(Default::default);
-pub static ATTACKING: LazyLock<Mutex<std::collections::HashSet<u32>>> =
-    LazyLock::new(Default::default);
 
 pub fn ours(id: u32) -> bool {
     OURS.lock().is_ok_and(|ours| ours.contains(&id))
@@ -90,7 +88,7 @@ static STATES: LazyLock<Mutex<HashMap<u32, (Danmaku, i32)>>> = LazyLock::new(Def
 static LAST_HURT: LazyLock<Mutex<HashMap<u32, u32>>> = LazyLock::new(Default::default);
 
 pub fn pending(id: u32) {
-    for set in [&*OURS, &*ATTACKING, &*DECOYS] {
+    for set in [&*OURS, &*DECOYS] {
         if let Ok(mut set) = set.lock() {
             set.remove(&id);
         }
@@ -444,13 +442,6 @@ pub fn tick_level(
             crate::apply_effect(host, entity, "minecraft:strength", 400, 1);
         }
         if !spec.npc {
-            if let Ok(mut attacking) = ATTACKING.lock() {
-                if frame.target.is_some() {
-                    attacking.insert(frame.id);
-                } else {
-                    attacking.remove(&frame.id);
-                }
-            }
             entity.set_no_gravity(host, frame.no_gravity);
             if frame.no_gravity {
                 entity.reset_fall_distance(host);
@@ -474,18 +465,28 @@ pub fn tick_level(
             mob.set_target(host, target);
         }
     }
-    redirect_hostiles(host, level, tracked, &hostiles);
+    lure_to_decoys(host, tracked, &hostiles);
 }
 
-/// Vanilla monsters and neutral species that can actively target players.
+/// A monster's vanilla targeting on either of the THMobs templates. The
+/// trader template is prey for the undead and raiders listed below. Zoglins
+/// and withers can also hunt allay-based fairies. Wardens and an evoker's
+/// vexes can acquire either template through anger or an owner's target.
+fn natural_enemy(kind: &str) -> bool {
+    matches!(kind,
+        "minecraft:zombie" | "minecraft:husk" | "minecraft:zombie_villager" | "minecraft:drowned"
+        | "minecraft:pillager" | "minecraft:vindicator" | "minecraft:evoker"
+        | "minecraft:illusioner" | "minecraft:ravager" | "minecraft:vex"
+        | "minecraft:zoglin" | "minecraft:wither" | "minecraft:warden"
+    )
+}
+
+/// The broad monster roster survives solely for the cursed decoy's lure.
 pub(crate) fn hostility(kind: &str) -> Option<Hostility> {
+    if natural_enemy(kind) {
+        return Some(Hostility::NaturalEnemy);
+    }
     let id = kind.strip_prefix("minecraft:")?;
-    if id == "creeper" {
-        return Some(Hostility::Creeper);
-    }
-    if matches!(id, "enderman" | "piglin" | "zombified_piglin" | "polar_bear" | "wolf" | "bee" | "llama" | "trader_llama" | "iron_golem" | "goat" | "panda" | "dolphin") {
-        return Some(Hostility::Conditional);
-    }
     matches!(
         id,
         "blaze"
@@ -493,113 +494,79 @@ pub(crate) fn hostility(kind: &str) -> Option<Hostility> {
             | "breeze"
             | "cave_spider"
             | "creaking"
-            | "drowned"
             | "elder_guardian"
             | "ender_dragon"
             | "endermite"
-            | "evoker"
             | "ghast"
             | "guardian"
             | "hoglin"
-            | "husk"
-            | "illusioner"
             | "magma_cube"
             | "parched"
             | "phantom"
             | "piglin_brute"
-            | "pillager"
-            | "ravager"
             | "shulker"
             | "silverfish"
             | "skeleton"
             | "slime"
             | "spider"
             | "stray"
-            | "vex"
-            | "vindicator"
-            | "warden"
             | "witch"
-            | "wither"
             | "wither_skeleton"
-            | "zoglin"
-            | "zombie"
-            | "zombie_villager"
             | "giant"
             | "camel_husk"
             | "zombie_nautilus"
-    ).then_some(Hostility::Monster)
+    ).then_some(Hostility::DecoyOnly)
 }
 
-fn redirect_hostiles(
+fn lure_to_decoys(
     host: &mut dyn ServerHost,
-    level: LevelRef,
     ours: &[(u32, &mobs::Mob)],
     hostiles: &[(u32, Hostility)],
 ) {
     use crate::spatial::{Grid, swept};
 
     let decoys = DECOYS.lock().unwrap_or_else(|err| err.into_inner());
-    let attacking = ATTACKING.lock().unwrap_or_else(|err| err.into_inner());
-    let active = ours.iter().any(|(id, _)| decoys.contains(id) || attacking.contains(id));
-    if hostiles.is_empty() {
+    if decoys.is_empty() || hostiles.is_empty() {
         return;
     }
-    let priority = {
-        ours.iter().filter_map(|&(id, _)| {
-            let decoy = decoys.contains(&id);
-            if !decoy && !attacking.contains(&id) {
-                return None;
-            }
-            let entity = host.entity(id)?;
-            let living = host.living(entity)?;
-            if living.health(host)? <= 0.0 {
-                return None;
-            }
-            let pos = entity.position(host)?;
-            Some((living, V3::from_array(pos), decoy))
-        }).collect::<Vec<_>>()
-    };
-    drop(attacking);
+    let priority: Vec<_> = ours.iter().filter_map(|&(id, _)| {
+        if !decoys.contains(&id) {
+            return None;
+        }
+        let entity = host.entity(id)?;
+        let living = host.living(entity)?;
+        if living.health(host)? <= 0.0 {
+            return None;
+        }
+        Some((living, V3::from_array(entity.position(host)?)))
+    }).collect();
     drop(decoys);
+    if priority.is_empty() {
+        return;
+    }
+
     let use_grid = priority.len() > 16;
     let mut grid = Grid::default();
     if use_grid {
-        for &(_, pos, decoy) in &priority {
+        for &(_, pos) in &priority {
             let at = pos.array();
-            grid.insert(swept(at, at, if decoy { 40.0 } else { 16.0 }));
+            grid.insert(swept(at, at, 40.0));
         }
     }
     let all: Vec<_> = (0..priority.len()).collect();
     let mut candidates = Vec::new();
-    for &(id, hostility) in hostiles {
-        if hostility == Hostility::Conditional || (!active && hostility != Hostility::Creeper) {
-            continue;
-        }
+    for &(id, _) in hostiles {
         let Some(entity) = host.entity(id) else { continue };
         let Some(mob) = host.mob(entity) else { continue };
-        if hostility == Hostility::Creeper {
-            if mob.target(host).is_some_and(|target| {
-                ours.binary_search_by_key(&target.entity().id(), |(id, _)| *id).is_ok()
-            }) {
-                mob.set_target(host, None);
-            }
-            continue;
-        }
         let Some(at) = entity.position(host) else { continue };
         let pos = V3::from_array(at);
         let nearby = if use_grid { grid.query([at, at], &mut candidates) } else { &all };
         let near = nearby.iter()
             .map(|&i| priority[i])
-            .filter_map(|(target, to, decoy)| {
-                let distance = (to - pos).length();
-                (distance <= if decoy { 40.0 } else { 16.0 })
-                    .then_some((target, distance, decoy, to))
-            })
-            .filter(|&(_, _, decoy, to)| {
-                decoy || level.line_of_sight(host, at, to.array()) == Some(true)
-            })
-            .min_by(|a, b| b.2.cmp(&a.2).then(a.1.total_cmp(&b.1)));
-        if let Some((target, _, _, _)) = near {
+            .map(|(target, to)| (target, (to - pos).length()))
+            .filter(|(_, distance)| *distance <= 40.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((target, _)) = near {
             mob.set_target(host, Some(target));
         }
     }
@@ -806,9 +773,13 @@ impl Danmaku {
 
         let resolve = |id| {
             let entity = host.entity(id)?;
-            if entity.kind(host)?.id(host) == "minecraft:player"
-                && !inputs.players.iter().any(|player| player.living.entity().id() == id)
-            {
+            let kind = entity.kind(host)?.id(host);
+            let eligible = if kind == "minecraft:player" {
+                inputs.players.iter().any(|player| player.living.entity().id() == id)
+            } else {
+                natural_enemy(&kind) && monsters::targeting_thmobs(host, entity)
+            };
+            if !eligible {
                 return None;
             }
             Foe::mob(host, level, mob.position, id, LEASH)
