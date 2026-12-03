@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Bake guarded Horizon placements from Biomes O' Plenty's Java Nether features.
 
-Reference: Glitchfiend/BiomesOPlenty 26.3, 1ca2a924, BOPNetherPlacements and
-BOPNetherFeatures. Uses the distributed Horizon pack for tree and bramble shapes.
+Reference: Glitchfiend/BiomesOPlenty 26.3, 1ca2a924. See BOPNetherPlacements,
+BOPNetherFeatures, BrambleFeature and BrambleBlock. Uses the distributed
+Horizon pack for tree and bramble shapes.
 Run with the source .hmod and the content-fixes/biomesoplenty directory.
 """
 import gzip
@@ -188,6 +189,84 @@ def rebase(blocks, center):
     return {tuple(p[i] - center[i] for i in range(3)): s for p, s in blocks.items()}
 
 
+def relative(pos, direction, sign=1):
+    return tuple(a + sign * b for a, b in zip(pos, direction))
+
+
+def rooted_bramble(template, blocks):
+    """Keep one rooted stem network and the leaves it actually supports."""
+    stems = {pos for pos, material in blocks.items()
+             if (material.get("id") or material.get("Name")) == NS+"bramble"}
+    roots = stems.intersection(
+        relative(cell["pos"], DIRECTIONS["up"])
+        for cell in template["horizon:environment"] if cell.get("ground")
+    )
+    # The captured feature contains several plants. Keep the largest network
+    # that can be transplanted onto a single Nether floor.
+    base_y = min(y for _, y, _ in roots)
+    remaining = {pos for pos in stems if pos[1] >= base_y}
+    best_root, best = None, set()
+    for root in sorted(p for p in roots if p[1] == base_y):
+        if root not in remaining:
+            continue
+        network = {root}
+        remaining.remove(root)
+        frontier = [root]
+        while frontier:
+            pos = frontier.pop()
+            for direction in DIRECTIONS.values():
+                neighbor = relative(pos, direction)
+                if neighbor in remaining:
+                    remaining.remove(neighbor)
+                    network.add(neighbor)
+                    frontier.append(neighbor)
+        if len(network) > len(best):
+            best_root, best = root, network
+
+    leaves = {}
+    for pos, material in blocks.items():
+        if pos[1] < base_y or (material.get("id") or material.get("Name")) != NS+"bramble_leaves":
+            continue
+        face = material.get("properties", material.get("Properties", {}))["facing"]
+        if relative(pos, DIRECTIONS[face], -1) in best:
+            leaves[pos] = face
+    result = {pos: state(NS+"bramble_leaves", facing=face) for pos, face in leaves.items()}
+    for pos in best:
+        connections = {}
+        for face, direction in DIRECTIONS.items():
+            neighbor = relative(pos, direction)
+            connected = (neighbor in best or leaves.get(neighbor) == face
+                         or (pos == best_root and face == "down"))
+            connections[face] = str(connected).lower()
+        result[pos] = state(NS+"bramble", **connections)
+    return rebase(result, best_root)
+
+
+def restore_brambles(source, out):
+    block = json.loads(source.read(f"data/biomesoplenty/horizon/block/bramble.json"))
+    # Upstream is a PipeBlock. The chorus template alone schedules stems
+    # for removal when their Nether neighbors update.
+    block["connects_to"] = "#"+NS+"bramble_connections"
+    write_json(out, "horizon/block", "bramble", block)
+    write_json(out, "tags/block", "bramble_connections", {
+        "values": [NS+"bramble_leaves", *NETHER_GROUND, "#minecraft:dirt", "minecraft:farmland"],
+    })
+    # The original pipe stem also stands up to flowing lava. The port's fluid
+    # tag could wash out a stem independently of its leaves.
+    fluid_tag = Path("data/minecraft/tags/block/washed_away_by_fluids.json")
+    fluids = json.loads(source.read(str(fluid_tag)))
+    fluids["values"] = [value for value in fluids["values"] if value != NS+"bramble"]
+    (out / fluid_tag).parent.mkdir(parents=True, exist_ok=True)
+    (out / fluid_tag).write_text(json.dumps(fluids, indent=2) + "\n")
+    brambles = []
+    for index in range(8):
+        template, captured = source_shape(source, "nether_bramble", index)
+        blocks = rooted_bramble(template, captured)
+        brambles.append(write_template(out, f"bramble_{index}", blocks, [(0, -1, 0)]))
+    write_json(out, "worldgen/feature", "nether_bramble", guarded_templates(brambles))
+    write_json(out, "worldgen/placed_feature", "nether_bramble", placed(NS+"nether_bramble", *surface(12)))
+
+
 def make(source, out):
     wf, wp = "worldgen/feature", "worldgen/placed_feature"
 
@@ -242,16 +321,7 @@ def make(source, out):
     write_json(out, wf, "trees_undergrowth", guarded_templates(trees, weights=weights))
     write_json(out, wp, "trees_undergrowth", placed(NS+"trees_undergrowth", *surface(8)))
 
-    brambles = []
-    for index in range(8):
-        d, blocks = source_shape(source, "nether_bramble", index)
-        x,y,z = next(c["pos"] for c in d["horizon:environment"] if c.get("ground"))
-        base = (x,y+1,z)
-        # Lower leaves from the captured path can extend into neighboring ledges.
-        blocks = {p:s for p,s in rebase(blocks,base).items() if p[1] >= 0}
-        brambles.append(write_template(out, f"bramble_{index}", blocks, [(0,-1,0)]))
-    write_json(out, wf, "nether_bramble", guarded_templates(brambles))
-    write_json(out, wp, "nether_bramble", placed(NS+"nether_bramble", *surface(12)))
+    restore_brambles(source, out)
 
     vines = []
     for face in ("north", "south", "west", "east"):

@@ -1,0 +1,20 @@
+{
+  "template": "minecraft:chorus_plant",
+  "properties": {
+    "hardness": 0.4,
+    "explosion_resistance": 0.4,
+    "light": 0,
+    "requires_tool": false,
+    "friction": 0.6,
+    "map_color": 35
+  },
+  "default_state": {
+    "down": "false",
+    "east": "false",
+    "north": "false",
+    "south": "false",
+    "up": "false",
+    "west": "false"
+  },
+  "connects_to": "#biomesoplenty:bramble_connections"
+}
