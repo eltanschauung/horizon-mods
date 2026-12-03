@@ -491,16 +491,18 @@ pub fn interact(host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flo
     Flow::Cancel
 }
 
+pub(crate) fn ritual_recipes() -> &'static Value {
+    static RITUALS: OnceLock<Value> = OnceLock::new();
+    RITUALS.get_or_init(|| serde_json::from_str(include_str!("../assets/arcadiandream/embedded/rituals.json")).unwrap())
+}
+
 fn craft_ritual(
     host: &mut dyn ServerHost,
     level: LevelRef,
     pos: [i32; 3],
     player: mod_api::PlayerRef,
 ) {
-    static RITUALS: OnceLock<Value> = OnceLock::new();
-    let recipes =
-        RITUALS.get_or_init(|| serde_json::from_str(include_str!("../assets/arcadiandream/embedded/rituals.json")).unwrap());
-    let Some(recipes) = recipes.as_object() else {
+    let Some(recipes) = ritual_recipes().as_object() else {
         return;
     };
     let mut pedestals = Vec::new();

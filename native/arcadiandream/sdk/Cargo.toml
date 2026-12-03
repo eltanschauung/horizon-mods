@@ -1,6 +1,6 @@
 [package]
 name = "mod-arcadiandream"
-version = "0.1.0+sdk.7"
+version = "0.1.0+sdk.8"
 edition = "2024"
 publish = false
 

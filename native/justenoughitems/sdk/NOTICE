@@ -1,0 +1,26 @@
+Just Enough Items for Horizon
+A port of Just Enough Items (JEI) to Horizon (Minecraft: Java Edition 26.3
+rewritten in Rust) as a native mod on Horizon's mod API.
+
+Just Enough Items
+Copyright (c) 2014-2015 mezz
+https://github.com/mezz/JustEnoughItems (branch 26.3)
+Licensed under the MIT License (LICENSE).
+
+The GUI textures in assets/justenoughitems/textures/gui/sprites/jei/ are JEI's
+own (Common/src/main/resources/assets/jei/textures/gui/sprites and
+jei-icon.png, MIT), copied by tools/sprites.mjs.
+
+The config screen (src/config.rs) follows MezzConfig GUI, the config screen
+JEI 26.3 opens, by mezz, https://github.com/mezz/MezzConfigGui (branch 26.3,
+MIT); its textures are in assets/justenoughitems/textures/gui/sprites/mezz_config/
+(Common/src/main/resources/assets/mezz_config/textures/mezz_config/atlas/gui),
+copied by tools/sprites.mjs.
+
+This port rewrites JEI's ingredient list, bookmarks, search grammar, recipes
+screen and config screen in Rust for Horizon's mod API, from the game's own
+item and recipe tables. Changes from the original: other mods hand JEI their
+recipe categories as JSON (src/api.rs) instead of a Java plugin API; settings
+also live on Horizon's mod settings page; the identifier (&) search prefix is
+on; colour (^) and creative tab (%) search and the item-hiding edit mode are
+not ported. It is not affiliated with mezz, Mojang or Microsoft.

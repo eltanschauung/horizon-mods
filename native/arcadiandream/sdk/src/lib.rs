@@ -11,6 +11,7 @@ mod machines;
 mod models;
 mod relics;
 mod render;
+mod ritual_jei;
 mod table_tuning;
 mod trades;
 mod weapons;
@@ -53,6 +54,16 @@ impl Hooks for ArcadianDream {
                 flowing_water,
             },
         );
+    }
+
+    fn client_setup(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientSetupEvent) {
+        ritual_jei::publish(host);
+    }
+
+    fn client_resources_reloaded(
+        &self, host: &mut dyn ClientHost, _: &mut mod_api::ClientResourcesReloadedEvent,
+    ) {
+        ritual_jei::publish(host);
     }
 
     fn setting_changed(
