@@ -2,7 +2,7 @@ use std::{collections::HashSet, sync::{LazyLock, Mutex}};
 
 use mod_api::{EntityRef, LevelRef, ServerHost, SoundSource};
 
-use crate::{mobs::Mob, vec::Rng};
+use crate::mobs::Mob;
 
 #[derive(Clone, Copy)]
 struct Sound(&'static str, f32, f32);
@@ -72,9 +72,6 @@ pub(crate) fn death(host: &mut dyn ServerHost, id: u32, spec: &Mob) {
     }
 }
 
-pub(crate) fn phantom_attack(host: &mut dyn ServerHost, level: LevelRef, id: u32, age: i64, at: [f64; 3]) {
-    let seed = (age as u64).wrapping_mul(0x2545_F491_4F6C_DD1D) ^ u64::from(id);
-    if Rng::new(seed).int(2) == 0 {
-        Sound("minecraft:entity.vex.charge", 1.0, 0.95).play(host, level, at);
-    }
+pub(crate) fn phantom_attack(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3]) {
+    Sound("minecraft:entity.vex.charge", 1.0, 0.95).play(host, level, at);
 }

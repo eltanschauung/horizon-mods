@@ -5,6 +5,7 @@
 mod aggro;
 pub(crate) mod flight;
 mod monsters;
+mod phantom;
 
 use aggro::{Aggro, LEASH};
 use flight::{Flight, Flock, flock_kind};
@@ -719,6 +720,7 @@ pub struct Danmaku {
     /// Toward the next tick its attack advances on (`PACE`).
     pace: f32,
     flight: Flight,
+    phantom: phantom::Combat,
 }
 
 /// The combat target and the positions to look and fire at.
@@ -727,6 +729,7 @@ struct Foe {
     at: V3,
     eye: f64,
     middle: f64,
+    velocity: V3,
 }
 
 impl Foe {
@@ -743,6 +746,7 @@ impl Foe {
             at,
             eye: at.y + entity.eye_height(host).unwrap_or(1.62),
             middle: (bounds[0][1] + bounds[1][1]) / 2.0,
+            velocity: V3::from_array(entity.velocity(host).unwrap_or_default()),
         })
     }
 
@@ -787,6 +791,7 @@ impl Danmaku {
             rng,
             pace: 0.0,
             flight: Flight::default(),
+            phantom: phantom::Combat::default(),
         }
     }
 
@@ -993,6 +998,14 @@ impl Danmaku {
 
         let foe = self.choose_foe(m, host, world, targets);
         m.target = foe.as_ref().map(|(target, _)| target.id);
+        if self.spec.id == "phantom" {
+            if let Some((foe, visible)) = foe {
+                self.phantom.tick(host, world, m, &foe, visible, &mut self.rng);
+            } else {
+                self.phantom.clear();
+            }
+            return;
+        }
         if self.ai.flying_height > 0 && !self.stop {
             let mut height = 0;
             while height < 8 && air(host, world, x, y - height, z) {
@@ -1070,13 +1083,10 @@ impl Danmaku {
                 {
                     q.push((m.id, card));
                 }
-                if self.spec.id == "phantom" && !fired.is_empty() {
-                    crate::voices::phantom_attack(host, world, m.id, m.age as i64, m.position.array());
-                }
                 if !fired.is_empty()
                     && let Ok(mut q) = FIRED.lock()
                 {
-                    let mut first = sound && self.spec.id != "phantom";
+                    let mut first = sound;
                     for s in fired {
                         q.push((m.id, s, std::mem::take(&mut first)));
                     }

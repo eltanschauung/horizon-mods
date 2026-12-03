@@ -601,7 +601,7 @@ impl Server {
                 .ok()
                 .is_some_and(|index| mobs[index].1.has_fast_projectiles())
             {
-                scale_speed(&mut s, 2.0);
+                scale_speed(&mut s, shot::FAST_SPECIES_SPEED);
             }
             self.add(dimension, s, owner, &mut batch);
         }
@@ -952,7 +952,7 @@ impl Server {
                     let (from, length, size, owner_id, damage) = (
                         s.pos,
                         f64::from(s.laser),
-                        f64::from(s.size),
+                        s.hitbox_half_extent(),
                         live.owner,
                         s.damage_for(false, difficulty) * scale,
                     );
@@ -996,13 +996,13 @@ impl Server {
                     } else {
                         v3(0.0, 1.0, 0.0)
                     };
-                    let (prev, size) = (s.prev, f64::from(s.size));
+                    let (prev, half) = (s.prev, s.hitbox_half_extent());
                     let reach = reach.max(1e-6);
                     let end = prev + dir * reach;
-                    let touched = index.query(spatial::swept(prev.array(), end.array(), size * 0.5), &mut candidates)
+                    let touched = index.query(spatial::swept(prev.array(), end.array(), half), &mut candidates)
                         .iter().map(|&i| bodies[i]).find(|(id, b)| {
                             *id != live.owner
-                                && ray_box(prev, dir, reach, grow(*b, size * 0.5)).is_some()
+                                && ray_box(prev, dir, reach, grow(*b, half)).is_some()
                         });
                     if let Some((id, _)) = touched {
                         if let Some(uuid) = player_ids.get(&id) {
@@ -1029,32 +1029,20 @@ impl Server {
                     let wall = level.and_then(|level| collider(host, level, s.prev, s.pos));
                     let reach = wall.map_or(reach, |at| (at - s.prev).length()).max(1e-6);
                     let end = s.prev + dir * reach;
-                    for &candidate in index.query(
-                        spatial::swept(s.prev.array(), end.array(), f64::from(s.size) * 0.5),
-                        &mut candidates,
-                    ) {
-                        let (id, b) = bodies[candidate];
-                        if id == live.owner {
-                            continue;
-                        }
-                        if ray_box(
-                            s.prev,
-                            dir,
-                            reach.max(1e-6),
-                            grow(b, f64::from(s.size) * 0.5),
-                        )
-                        .is_some()
-                        {
-                            player_hits::hurt(
-                                host,
-                                id,
-                                s.damage_for(false, difficulty) * scale,
-                                live.owner,
-                                player_ids.contains_key(&id),
-                            );
-                            hit = true;
-                            break;
-                        }
+                    let half = s.hitbox_half_extent();
+                    let nearest = index
+                        .query(spatial::swept(s.prev.array(), end.array(), half), &mut candidates)
+                        .iter()
+                        .map(|&candidate| bodies[candidate])
+                        .filter(|(id, _)| *id != live.owner)
+                        .filter_map(|(id, bounds)| {
+                            Some((id, ray_box(s.prev, dir, reach, grow(bounds, half))?))
+                        })
+                        .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+                    if let Some((id, _)) = nearest {
+                        player_hits::hurt(host, id, s.damage_for(false, difficulty) * scale,
+                            live.owner, player_ids.contains_key(&id));
+                        hit = true;
                     }
                     hit |= wall.is_some();
 
@@ -2359,16 +2347,7 @@ fn draw_fancy(
             quad(host, draw, WHITE, at, rect(0.55), full, white);
         }
         _ => {
-            let (l, w) = match s.form {
-                form::RICE => (1.0, 0.45),
-                form::SCALE => (0.75, 0.55),
-                form::CRYSTAL => (1.2, 0.38),
-                form::KUNAI => (1.3, 0.32),
-                form::ARROW => (1.5, 0.22),
-                form::KNIFE => (1.5, 0.28),
-                form::OVAL => (0.9, 0.6),
-                _ => return false,
-            };
+            let Some((l, w)) = shot::fancy_kite(s.form) else { return false };
             quad(
                 host,
                 draw,
@@ -2472,11 +2451,7 @@ fn draw_shot(
             [255, 255, 255, 255],
         ));
     } else {
-        let (outer, inner) = if matches!(s.form, form::LIGHT | form::BIG_LIGHT) {
-            (2.0, 1.0)
-        } else {
-            (1.4, 0.7)
-        };
+        let (outer, inner) = s.glow_scale();
         let size = f64::from(s.size);
         quads.push((
             LIGHT,
@@ -2547,14 +2522,27 @@ fn draw_glows(
     view: &mod_api::WorldRenderView,
     right: V3,
     up: V3,
+    forward: V3,
 ) {
+    struct Glow {
+        depth: f64,
+        id: u32,
+        sprite: &'static str,
+        uv: [f32; 4],
+        center: V3,
+        half: f64,
+        rgba: [u8; 4],
+        hurt: bool,
+    }
     let partial = f64::from(view.partial_tick);
     let Some(level) = host.level(host.dimension()) else {
         return;
     };
     let radius = 128.0;
+    let camera = V3::from_array(view.camera);
     let min = view.camera.map(|value| value - radius);
     let max = view.camera.map(|value| value + radius);
+    let mut glows = Vec::new();
     for e in level.entities_in(host, min, max).unwrap_or_default() {
         let Some(kind) = e.kind(host).map(|kind| kind.id(host)) else {
             continue;
@@ -2565,68 +2553,41 @@ fn draw_glows(
         let Look::Glow(sprite, size) = spec.look else {
             continue;
         };
-        if host
-            .living(e)
-            .and_then(|mob| mob.health(host))
-            .is_some_and(|health| health <= 0.0)
+        if host.living(e).and_then(|mob| mob.health(host)).is_some_and(|health| health <= 0.0)
             || e.is_invisible(host) == Some(true)
         {
             continue;
         }
-        let Some(position) = e.position(host) else {
-            continue;
-        };
+        let Some(position) = e.position(host) else { continue };
         let at = V3::from_array(position) + v3(0.0, 0.5, 0.0);
-        let tint = phantom_tint(e.id());
-        let mut quads: Vec<(String, [f32; 4], V3, f64, [u8; 4])> = Vec::new();
+        let hurt = HURT_GLOWS.with_borrow(|flashes| flashes.contains(&e.id()));
+        let mut add = |sprite, uv, center, half, rgba| {
+            glows.push(Glow { depth: dot(center - camera, forward), id: e.id(), sprite,
+                uv, center, half, rgba, hurt });
+        };
+        let size = f64::from(size);
         if sprite == "light" {
+            let [r, g, b] = phantom_tint(e.id());
             let t = (view.game_time as f64 + partial) % 20.0;
             let lift = v3(0.0, 0.1 + t * 0.06, 0.0);
-            let shrink = (20.0 - t) / 20.0;
-            for (k, scale) in [
-                (0.0, 1.0),
-                (1.0, 0.9 * shrink),
-                (2.0, 0.8 * shrink * 0.9 * shrink),
-            ] {
-                let centre = at + lift * k;
-                quads.push((
-                    LIGHT.to_owned(),
-                    [0.0, 0.0, 8.0, 16.0],
-                    centre,
-                    f64::from(size) * scale * 1.4,
-                    [tint[0], tint[1], tint[2], 200],
-                ));
-                quads.push((
-                    LIGHT.to_owned(),
-                    [0.0, 0.0, 8.0, 16.0],
-                    centre,
-                    f64::from(size) * scale * 0.7,
-                    [255, 255, 255, 255],
-                ));
+            let fade = (20.0 - t) / 20.0;
+            for (k, scale) in [(0.0, 1.0), (1.0, 0.9 * fade), (2.0, 0.72 * fade * fade)] {
+                let center = at + lift * k;
+                add(LIGHT, [0.0, 0.0, 8.0, 16.0], center, size * scale * 1.4, [r, g, b, 200]);
+                add(LIGHT, [0.0, 0.0, 8.0, 16.0], center, size * scale * 0.7, [255; 4]);
             }
         } else {
-            quads.push((
-                format!("thmobs:entity/{sprite}"),
-                [0.0, 0.0, 16.0, 16.0],
-                at,
-                f64::from(size),
-                [255, 255, 255, 255],
-            ));
+            add("thmobs:entity/familiar", [0.0, 0.0, 16.0, 16.0], at, size, [255; 4]);
         }
-        let hurt = HURT_GLOWS.with_borrow(|flashes| flashes.contains(&e.id()));
-        for (name, uv, centre, half, rgba) in quads {
-            let (r, u) = (right * half, up * half);
-            let pipeline = if hurt { hurt_glow_pipeline(&name) } else { pipeline_name(&name) };
-            pipeline_quad(
-                host,
-                draw,
-                pipeline,
-                centre,
-                [-r + u, -r - u, r - u, r + u],
-                uv,
-                rgba,
-            );
-        }
+    }
+    // The overlays test terrain depth, but do not write it. Submit far sprites first even
+    // when a hurt flash changes pipelines, keeping each glow's inner layer above its tint.
+    glows.sort_by(|a, b| b.depth.total_cmp(&a.depth).then(a.id.cmp(&b.id)));
+    for glow in glows {
+        let (r, u) = (right * glow.half, up * glow.half);
+        let pipeline = if glow.hurt { hurt_glow_pipeline(glow.sprite) } else { pipeline_name(glow.sprite) };
+        pipeline_quad(host, draw, pipeline, glow.center, [-r + u, -r - u, r - u, r + u],
+            glow.uv, glow.rgba);
     }
 }
 
@@ -3252,7 +3213,7 @@ impl Hooks for Mod {
                 forward,
             );
         }
-        draw_glows(host, event.draw, event.view, right, up);
+        draw_glows(host, event.draw, event.view, right, up, forward);
     }
 
     /// Ours are drawn with their own models and textures, posed as the original posed them; the

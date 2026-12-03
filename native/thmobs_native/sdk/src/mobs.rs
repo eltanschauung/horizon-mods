@@ -196,7 +196,7 @@ pub const MOBS: &[Mob] = &[
     Mob {
         id: "phantom", name: "Phantom", look: Look::Glow("light", 0.7),
         // A full-draw unenchanted arrow can roll 11 damage at close range.
-        health: 12.0, ai: ai(0.18, 10.0, 16.0, 3), attack: attack::fixed_fairy_volley, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 12.0, ai: ai(0.28, 10.0, 16.0, 3), attack: attack::none, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: spawn(20, 1, 3, EVERYWHERE, Light::Dark), burns: true, npc: false, egg: (0xD8F0FF, 0x7FA7FF),
     },
     Mob {

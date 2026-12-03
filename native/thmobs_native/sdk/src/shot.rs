@@ -4,6 +4,9 @@
 
 use crate::vec::{V3, rotate, v3};
 
+pub const DANMAKU_SPEED: f64 = 1.5;
+pub const FAST_SPECIES_SPEED: f64 = 2.0;
+
 /// `THShotLib.SIZE`: each form's diameter, in blocks.
 pub const SIZE: [f32; 32] = [
     0.3, 0.15, 0.5, 0.3, 0.3, 0.3, 0.15, 0.3, 0.25, 0.5, 0.15, 0.15, 0.5, 0.15, 0.15, 0.6, 0.5, 1.0, 0.15, 0.0,
@@ -48,6 +51,19 @@ pub mod form {
     pub const WIND: u8 = 29;
     pub const BIG: u8 = 30;
     pub const KISHITU: u8 = 31;
+}
+
+pub fn fancy_kite(form: u8) -> Option<(f64, f64)> {
+    Some(match form {
+        form::RICE => (1.0, 0.45),
+        form::SCALE => (0.75, 0.55),
+        form::CRYSTAL => (1.2, 0.38),
+        form::KUNAI => (1.3, 0.32),
+        form::ARROW => (1.5, 0.22),
+        form::KNIFE => (1.5, 0.28),
+        form::OVAL => (0.9, 0.6),
+        _ => return None,
+    })
 }
 
 /// Colours 0 to 7, then the two that pick: `RANDOM` one of the eight, `RAINBOW` one of the first seven.
@@ -246,6 +262,39 @@ impl Shot {
         self.motion.length()
     }
 
+    /// Side of the axis-aligned collision cube from its centre. The square sprite can turn
+    /// with the camera, so use its circumradius to enclose its corners in every view.
+    pub fn hitbox_half_extent(&self) -> f64 {
+        let size = f64::from(self.size);
+        if self.is_laser() {
+            return size.max(0.06);
+        }
+        if self.special == special::FANTASY_ORB {
+            return size * 0.65 * std::f64::consts::SQRT_2;
+        }
+        if self.fancy {
+            let scale = match self.form {
+                form::STAR | form::SMALL_STAR => Some(0.75),
+                form::BUTTERFLY => Some(0.7),
+                form::AMULET => Some(0.8_f64.hypot(0.45)),
+                form => fancy_kite(form).map(|(length, width)| length.max(width)),
+            };
+            if let Some(scale) = scale {
+                return size * scale;
+            }
+        }
+        let scale = if crate::strip(self.form).is_some() {
+            1.0
+        } else {
+            self.glow_scale().0
+        };
+        size * scale * std::f64::consts::SQRT_2
+    }
+
+    pub fn glow_scale(&self) -> (f64, f64) {
+        if matches!(self.form, form::LIGHT | form::BIG_LIGHT) { (2.0, 1.0) } else { (1.4, 0.7) }
+    }
+
     /// Whether it can hit anything yet: not while it is still appearing.
     pub fn solid(&self) -> bool {
         self.count >= 1
@@ -286,13 +335,13 @@ impl Shot {
         if self.rot_end < self.last_time {
             self.rot_speed = 0.0;
         }
-        self.pos = self.pos + self.motion;
+        self.pos = self.pos + self.motion * DANMAKU_SPEED;
         self.last_time = self.ticks;
         // A fired laser (`createLaserA`) grows twice its speed a tick; a held one (`EntityTHSetLaser`),
         // born whole, grows back six blocks a tick after a wall cut it short.
         if self.is_laser() {
             let speed = self.speed() as f32;
-            let grow = if speed > 1e-6 { speed * 2.0 } else { 6.0 };
+            let grow = if speed > 1e-6 { speed * 2.0 } else { 6.0 } * DANMAKU_SPEED as f32;
             self.laser = (self.laser + grow).min(self.laser_max);
         }
         true
@@ -497,10 +546,11 @@ impl Shot {
         if by_player {
             return self.damage;
         }
+        let damage = self.damage + 2.0;
         match difficulty {
-            "easy" => self.damage * 0.7,
-            "hard" => self.damage * 1.5,
-            _ => self.damage,
+            "easy" => damage * 0.7,
+            "hard" => damage * 1.5,
+            _ => damage,
         }
     }
 
@@ -694,6 +744,19 @@ mod tests {
     }
 
     #[test]
+    fn sprite_extents_and_mob_damage_include_the_rebalance() {
+        let mut bullet = plain(0.5, 0.5, 0.0, shot(form::SMALL, 0, 0, 80, 0));
+        assert!(bullet.hitbox_half_extent() >= f64::from(bullet.size));
+        assert!((bullet.damage_for(false, "normal") - (bullet.damage + 2.0)).abs() < 1e-6);
+        assert_eq!(bullet.damage_for(true, "hard"), bullet.damage);
+        bullet.form = form::LIGHT;
+        assert!(bullet.hitbox_half_extent() >= 2.0 * f64::from(bullet.size));
+        bullet.form = form::KNIFE;
+        bullet.fancy = true;
+        assert_eq!(bullet.hitbox_half_extent(), 1.5 * f64::from(bullet.size));
+    }
+
+    #[test]
     fn a_shot_waits_out_its_delay_then_flies() {
         let mut s = plain(0.5, 0.5, 0.0, shot(form::SMALL, 0, 3, 80, 0));
         for _ in 0..3 {
@@ -702,7 +765,7 @@ mod tests {
             assert!(!s.solid());
         }
         assert!(s.step());
-        assert!((s.pos.z - 0.5).abs() < 1e-9);
+        assert!((s.pos.z - 0.75).abs() < 1e-9);
     }
 
     #[test]
@@ -770,7 +833,7 @@ mod tests {
         let mut s = plain(0.5, 0.5, 0.0, shot(form::SMALL, 0, 0, 80, 0));
         s.laser_max = 4.0;
         s.step();
-        assert!((s.laser - 1.0).abs() < 1e-6);
+        assert!((s.laser - 1.5).abs() < 1e-6);
         for _ in 0..10 {
             s.step();
         }
