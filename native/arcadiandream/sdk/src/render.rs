@@ -218,7 +218,7 @@ pub fn draw_fairy(
     };
     let animations = &MODELS[format!("animations/entity/{animname}.animation.json")]["animations"];
     let mob = host.entity(m.id);
-    let flower = mob.filter(|_| matches!(m.kind, "arcadiandream:fairy" | "thmobs:woodland_fairy"))
+    let flower = mob.filter(|_| m.kind == "arcadiandream:fairy")
         .and_then(|entity| crate::flower_gift::held(host, entity));
     let moving = mob
         .and_then(|mob| mob.velocity(host))

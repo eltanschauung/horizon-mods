@@ -39,6 +39,7 @@ struct Return {
     expires: i64,
     range: f64,
     delay: i64,
+    predecessor: Option<u32>,
     phase: Phase,
 }
 
@@ -61,11 +62,15 @@ fn alive(host: &dyn ServerHost, id: u32) -> bool {
 }
 
 impl Returns {
+    pub(crate) fn is_returning(&self, id: u32) -> bool {
+        self.returning.contains_key(&id)
+    }
+
     pub(crate) fn watching(&self) -> bool {
         self.day.is_some()
     }
 
-    pub(crate) fn tick(&mut self, host: &dyn ServerHost, level: LevelRef, mobs: &[(u32, &Mob)]) {
+    pub(crate) fn tick(&mut self, host: &mut dyn ServerHost, level: LevelRef, mobs: &[(u32, &Mob)]) {
         if level.dimension_id() != "minecraft:overworld" {
             return;
         }
@@ -135,17 +140,26 @@ impl Returns {
 
             let search = self.searches.pop_front().expect("active flower search");
             for id in search.members {
-                let mut rng = Rng::new((now as u64).rotate_left(32) ^ u64::from(id));
-                self.returning.insert(
-                    id,
-                    Return {
-                        flower,
-                        expires: now + RETURN_LIMIT,
-                        range: 2.0 + 2.0 * f64::from(rng.float()),
-                        delay: 8 + i64::from(rng.int(13)),
-                        phase: Phase::Approach,
-                    },
-                );
+                let mut predecessor = None;
+                // Companions use slot order and enter the same flower before their owner.
+                for member in crate::familiars::companions(host, level, id)
+                    .into_iter()
+                    .chain([id])
+                {
+                    let mut rng = Rng::new((now as u64).rotate_left(32) ^ u64::from(member));
+                    self.returning.insert(
+                        member,
+                        Return {
+                            flower,
+                            expires: now + RETURN_LIMIT,
+                            range: 2.0 + 2.0 * f64::from(rng.float()),
+                            delay: 8 + i64::from(rng.int(13)),
+                            predecessor,
+                            phase: Phase::Approach,
+                        },
+                    );
+                    predecessor = Some(member);
+                }
             }
         }
     }
@@ -185,8 +199,10 @@ impl Returns {
         id: u32,
         at: V3,
     ) -> Option<Motion> {
+        let waiting = self.returning.get(&id)?.predecessor
+            .is_some_and(|previous| self.is_returning(previous));
         let state = self.returning.get_mut(&id)?;
-        let motion = state.advance(host, level, at);
+        let motion = state.advance(host, level, at, waiting);
         if !matches!(motion, Some(Motion::Fly { .. })) {
             self.returning.remove(&id);
         }
@@ -195,7 +211,7 @@ impl Returns {
 }
 
 impl Return {
-    fn advance(&mut self, host: &mut dyn ServerHost, level: LevelRef, at: V3) -> Option<Motion> {
+    fn advance(&mut self, host: &mut dyn ServerHost, level: LevelRef, at: V3, waiting: bool) -> Option<Motion> {
         if !level
             .block(host, self.flower)
             .is_some_and(|block| flower_kind(host, block))
@@ -228,7 +244,7 @@ impl Return {
                 .unwrap_or(V3::ZERO);
                 fly(movement)
             }
-            Phase::Wait(until) if now < until => fly(V3::ZERO),
+            Phase::Wait(until) if waiting || now < until => fly(V3::ZERO),
             Phase::Wait(_) => {
                 let Some(path) = hop(at, flower, host, level) else {
                     self.phase = Phase::Approach;

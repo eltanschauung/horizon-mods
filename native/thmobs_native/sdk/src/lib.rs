@@ -22,9 +22,11 @@ mod model;
 mod models_gen;
 mod pattern;
 mod player_hits;
+pub use player_hits::confirm_knockback;
 mod shot;
 mod spatial;
 mod vec;
+mod voices;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
@@ -101,7 +103,6 @@ struct Server {
     /// The boss bars shown: by player and boss, the dimension, the fill (in thousandths) and the name.
     bars: HashMap<(u128, u32), (String, i32, String)>,
     next_id: u32,
-    player_hits: player_hits::Streaks,
     flower_spawns: HashMap<String, flower_spawn::FlowerSpawns>,
     rng: Rng,
     /// Spawner ticks before the next named character (a boss, or one of the people) may spawn.
@@ -216,6 +217,7 @@ fn next_life(spec: &mobs::Mob, phase: i32, killed: bool) -> Option<&mobs::Phase>
 
 /// Everything kept about mob `id`: it is gone, or its id is someone else's now.
 fn forget(id: u32) {
+    voices::forget(id);
     if let Ok(mut b) = ai::BOSSES.lock() {
         b.remove(&id);
     }
@@ -243,7 +245,6 @@ static SERVER: LazyLock<Mutex<Server>> = LazyLock::new(|| {
         halved: HashSet::new(),
         bars: HashMap::new(),
         next_id: 1,
-        player_hits: Default::default(),
         flower_spawns: HashMap::new(),
         rng: Rng::new(seed),
         named_wait: NAMED_EVERY / 2,
@@ -286,6 +287,13 @@ fn middle(b: [[f64; 3]; 2]) -> V3 {
         (b[0][1] + b[1][1]) / 2.0,
         (b[0][2] + b[1][2]) / 2.0,
     )
+}
+
+fn collider(host: &dyn Host, level: LevelRef, from: V3, to: V3) -> Option<V3> {
+    level
+        .clip(host, from.array(), to.array(), ClipBlock::Collider, ClipFluid::None)
+        .filter(|impact| !impact.miss)
+        .map(|impact| V3::from_array(impact.location))
 }
 
 fn passable(block: &str) -> bool {
@@ -538,10 +546,6 @@ impl Server {
     fn tick(&mut self, host: &mut dyn ServerHost, dimension: &str, mobs: &[(u32, &mobs::Mob)]) -> Batch {
         let mut batch = Batch::default();
         let level = host.level(dimension);
-        let hit_tick = level.and_then(|level| level.game_time(host));
-        if let Some(tick) = hit_tick {
-            self.player_hits.expire(tick);
-        }
         let here = |id| mobs.binary_search_by_key(&id, |(id, _)| *id).is_ok();
         let queued = ai::FIRED.lock().is_ok_and(|q| q.iter().any(|(id, _, _)| here(*id)))
             || ai::CASTS.lock().is_ok_and(|q| q.iter().any(|(id, _)| here(*id)));
@@ -953,27 +957,18 @@ impl Server {
                         s.damage_for(false, difficulty) * scale,
                     );
                     let moving = s.speed() > 1e-6;
-                    if let Some(l) = level {
-                        let mut d = 0.25;
-                        while d < length {
-                            let p = from + dir * d;
-                            if block_id(
-                                host,
-                                l,
-                                [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32],
-                            )
-                            .is_some_and(|b| !passable(&b))
-                            {
-                                if d <= 0.3 && moving {
-                                    hit = true;
-                                } else {
-                                    live.shot.laser = d as f32;
-                                    resend = true;
-                                }
-                                break;
-                            }
-                            d += 0.5;
+                    if let Some(wall) = level.and_then(|level| collider(host, level, from, from + dir * length)) {
+                        let distance = (wall - from).length();
+                        if distance <= 0.3 && moving {
+                            hit = true;
+                        } else {
+                            live.shot.laser = distance as f32;
+                            resend = true;
                         }
+                    }
+                    if hit {
+                        batch.gone.push(live.shot.id);
+                        continue;
                     }
                     let length = f64::from(live.shot.laser);
                     let end = from + dir * length.max(1e-6);
@@ -983,12 +978,12 @@ impl Server {
                             continue;
                         }
                         if ray_box(from, dir, length.max(1e-6), grow(b, size)).is_some() {
-                            self.player_hits.hurt(
+                            player_hits::hurt(
                                 host,
                                 id,
                                 damage,
                                 owner_id,
-                                player_ids.get(&id).copied().zip(hit_tick),
+                                player_ids.contains_key(&id),
                             );
                         }
                     }
@@ -1031,17 +1026,8 @@ impl Server {
                     } else {
                         v3(0.0, 1.0, 0.0)
                     };
-                    let mut reach = reach.max(1e-6);
-                    // A faster shot can cross an entire block in one tick.
-                    let wall = level
-                        .filter(|_| reach > 1.0)
-                        .and_then(|l| {
-                            l.clip(host, s.prev.array(), s.pos.array(), ClipBlock::Collider, ClipFluid::None)
-                        })
-                        .filter(|impact| !impact.miss);
-                    if let Some(wall) = wall {
-                        reach = (V3::from_array(wall.location) - s.prev).length();
-                    }
+                    let wall = level.and_then(|level| collider(host, level, s.prev, s.pos));
+                    let reach = wall.map_or(reach, |at| (at - s.prev).length()).max(1e-6);
                     let end = s.prev + dir * reach;
                     for &candidate in index.query(
                         spatial::swept(s.prev.array(), end.array(), f64::from(s.size) * 0.5),
@@ -1059,26 +1045,19 @@ impl Server {
                         )
                         .is_some()
                         {
-                            self.player_hits.hurt(
+                            player_hits::hurt(
                                 host,
                                 id,
                                 s.damage_for(false, difficulty) * scale,
                                 live.owner,
-                                player_ids.get(&id).copied().zip(hit_tick),
+                                player_ids.contains_key(&id),
                             );
                             hit = true;
                             break;
                         }
                     }
                     hit |= wall.is_some();
-                    if !hit && let Some(l) = level {
-                        let at = [
-                            s.pos.x.floor() as i32,
-                            s.pos.y.floor() as i32,
-                            s.pos.z.floor() as i32,
-                        ];
-                        hit = block_id(host, l, at).is_some_and(|b| !passable(&b));
-                    }
+
                 }
                 if hit {
                     batch.gone.push(live.shot.id);
@@ -1981,28 +1960,6 @@ fn explode(host: &mut dyn ServerHost, id: u32, last: bool) {
     );
 }
 
-/// A trade for a wandering trader's `Offers`: `count` of `buy` for one `sell`.
-fn offer(buy: &str, count: i32, sell: &str) -> Tag {
-    let stack = |id: &str, count: i32| -> Tag {
-        Tag::Compound(
-            [
-                ("id".into(), Tag::String(id.into())),
-                ("count".into(), Tag::Int(count)),
-            ]
-            .into(),
-        )
-    };
-    Tag::Compound(
-        [
-            ("buy".into(), stack(buy, count)),
-            ("sell".into(), stack(sell, 1)),
-            ("maxUses".into(), Tag::Int(9999)),
-            ("rewardExp".into(), Tag::Byte(0)),
-        ]
-        .into(),
-    )
-}
-
 fn summon(
     host: &mut dyn ServerHost,
     dimension: &str,
@@ -2022,29 +1979,7 @@ fn summon_in_pack(
     // A classic boss comes with all its cards' health; any other boss, with one life, with the
     // health of its strongest phase.
     let health = mob.max_health();
-    let mut nbt: Compound = [
-        ("Silent".into(), Tag::Byte(1)),
-        ("Health".into(), Tag::Float(health.to_bits())),
-    ]
-    .into();
-    if mob.id == "rinnosuke" {
-        // The one trade of his made of vanilla things; the rest are Touhou Items Mod's items, to come.
-        let offers: Compound = [(
-            "Recipes".into(),
-            Tag::List(vec![offer(
-                "minecraft:gold_ingot",
-                1,
-                "minecraft:ender_pearl",
-            )]),
-        )]
-        .into();
-        nbt = [
-            ("Silent".into(), Tag::Byte(1)),
-            ("Health".into(), Tag::Float(mob.health.to_bits())),
-            ("Offers".into(), Tag::Compound(offers)),
-        ]
-        .into();
-    }
+    let mut nbt: Compound = [("Health".into(), Tag::Float(health.to_bits()))].into();
     if let Some(pack) = pack {
         let tag = format!("{}{pack}", ai::PACK_TAG);
         nbt.insert("Tags".into(), Tag::List(vec![Tag::String(tag.as_str().into())]));
@@ -2194,7 +2129,19 @@ fn quad(
     uv: [f32; 4],
     rgba: [u8; 4],
 ) {
-    let Ok(pipeline) = host.render_assets().render_pipeline(&pipeline_name(sprite)) else {
+    pipeline_quad(host, draw, pipeline_name(sprite), at, corners, uv, rgba);
+}
+
+fn pipeline_quad(
+    host: &dyn ClientHost,
+    draw: &mut dyn WorldDrawContext,
+    name: mod_api::Identifier,
+    at: V3,
+    corners: [V3; 4],
+    uv: [f32; 4],
+    rgba: [u8; 4],
+) {
+    let Ok(pipeline) = host.render_assets().render_pipeline(&name) else {
         return;
     };
     let [u0, v0, u1, v1] = uv.map(|component| component / 16.0);
@@ -2553,6 +2500,45 @@ fn draw_shot(
     }
 }
 
+thread_local! {
+    static HURT_MODEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static HURT_GLOWS: std::cell::RefCell<HashSet<u32>> = Default::default();
+}
+
+pub fn with_hurt_model(hurt: bool, draw: impl FnOnce()) {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            HURT_MODEL.set(self.0);
+        }
+    }
+    let _restore = Restore(HURT_MODEL.replace(hurt));
+    draw();
+}
+
+pub fn model_hurt() -> bool {
+    HURT_MODEL.get()
+}
+
+pub fn extract_hurt_glows<'a>(mobs: impl Iterator<Item = (&'a str, u32)>) {
+    HURT_GLOWS.with_borrow_mut(|hurt| {
+        hurt.clear();
+        hurt.extend(mobs.filter_map(|(kind, id)| {
+            mobs::by_kind(kind)
+                .filter(|spec| matches!(spec.look, Look::Glow(..)))
+                .map(|_| id)
+        }));
+    });
+}
+
+fn hurt_glow_pipeline(sprite: &str) -> mod_api::Identifier {
+    mod_api::Identifier::parse(&format!(
+        "thmobs_native:hurt_{}",
+        sprite.rsplit('/').next().unwrap()
+    ))
+    .unwrap()
+}
+
 /// The phantoms and familiars: a phantom a column of glows rising and shrinking (`RenderTHPhantom`),
 /// a familiar its picture, each turned to the camera.
 fn draw_glows(
@@ -2627,12 +2613,14 @@ fn draw_glows(
                 [255, 255, 255, 255],
             ));
         }
+        let hurt = HURT_GLOWS.with_borrow(|flashes| flashes.contains(&e.id()));
         for (name, uv, centre, half, rgba) in quads {
             let (r, u) = (right * half, up * half);
-            quad(
+            let pipeline = if hurt { hurt_glow_pipeline(&name) } else { pipeline_name(&name) };
+            pipeline_quad(
                 host,
                 draw,
-                &name,
+                pipeline,
                 centre,
                 [-r + u, -r - u, r - u, r + u],
                 uv,
@@ -2757,10 +2745,12 @@ const UMBRELLA: &str = "yukari_gap:yukari_umbrella";
 
 /// The fairies and crows, which drop what Arcadian Dream's fairies do (and sound as they do:
 /// `fairy_voice.rs`).
-const FAIRIES: [&str; 9] = [
+const FAIRIES: [&str; 11] = [
     "thmobs:fairy",
     "thmobs:sunflower_fairy",
     "thmobs:ice_fairy",
+    "thmobs:woodland_fairy",
+    "thmobs:frost_fairy",
     "thmobs:nether_fairy",
     "thmobs:moon_fairy",
     "thmobs:moon_sunflower_fairy",
@@ -2793,13 +2783,16 @@ fn drop_points(host: &mut dyn ServerHost, id: u32, kind: &str) {
         Mutex::new(Rng::new(seed))
     });
     let roll = |n: u32| LOOT_RANDOM.lock().map_or(0, |mut rng| rng.int(n));
-    // Every mob, boss or not, drops what the fairies drop: Arcadian Dream's fairy loot table, 1 to 4
-    // power and point items; a bomb and an extend 2.5% each, a star 15%, the Fairy
-    // Playground disc 1%. No boss has drops of its own (only Yukari's umbrella, below).
-    let mut drops = vec![
-        ("arcadiandream:power_item", 1 + roll(4)),
-        ("arcadiandream:point_item", 1 + roll(4)),
-    ];
+    // Half the old average Power stack. Keep the independent 2.5% Bomb and Extend rolls.
+    let mut drops = vec![("arcadiandream:point_item", 1 + roll(4))];
+    let power = match roll(8) {
+        0 => 0,
+        1..=4 => 1,
+        _ => 2,
+    };
+    if power > 0 {
+        drops.push(("arcadiandream:power_item", power));
+    }
     for rare_item in ["arcadiandream:bomb_item", "arcadiandream:extend_item"] {
         if roll(40) == 0 {
             drops.push((rare_item, 1));
@@ -2838,6 +2831,10 @@ fn drop_points(host: &mut dyn ServerHost, id: u32, kind: &str) {
         drops.push((UMBRELLA, 1));
     }
     for (id, count) in drops {
+        let Some(key) = mod_api::Identifier::parse(id).ok() else { continue };
+        if host.item_key(&key).is_none() {
+            continue;
+        }
         let item: Compound = [
             ("id".into(), Tag::String(id.into())),
             ("count".into(), Tag::Int(count as i32)),
@@ -2871,10 +2868,6 @@ impl Hooks for Mod {
             let item = r.item_key(&egg);
             r.item_part(item, Egg);
         }
-        for id in COPIED_FAIRIES {
-            let item = r.item_key(&format!("thmobs:{id}_spawn_egg"));
-            r.item_part(item, Egg);
-        }
     }
 
     fn register_render_pipelines(
@@ -2894,6 +2887,17 @@ impl Hooks for Mod {
                 .textured(mod_api::PipelineTexture::Sprite(texture)),
             );
         }
+        for sprite in [LIGHT, "thmobs:entity/familiar"] {
+            event.pipelines.push(
+                mod_api::RenderPipeline::new(
+                    hurt_glow_pipeline(sprite),
+                    mod_api::Identifier::parse("thmobs_native:hurt_glow").unwrap(),
+                    mod_api::PipelineBlend::Translucent,
+                    mod_api::WorldDepth::Tested,
+                )
+                .textured(mod_api::PipelineTexture::Sprite(mod_api::Identifier::parse(sprite).unwrap())),
+            );
+        }
     }
 
     fn register_layer_definitions(
@@ -2905,6 +2909,7 @@ impl Hooks for Mod {
     }
 
     fn server_stopped(&self, _: &mut dyn ServerHost, _: &mut mod_api::ServerStoppedEvent) {
+        player_hits::clear();
         if let Ok(mut levels) = POPULATIONS.lock() {
             for id in levels.values().flat_map(|level| level.mobs.keys()) {
                 ai::pending(*id);
@@ -2919,14 +2924,13 @@ impl Hooks for Mod {
             server.classic.clear();
             server.halved.clear();
             server.bars.clear();
-            server.player_hits = Default::default();
             server.flower_spawns.clear();
         }
     }
 
     fn entity_join_level(
         &self,
-        _host: &mut dyn ServerHost,
+        host: &mut dyn ServerHost,
         event: &mut mod_api::EntityJoinLevelEvent<'_>,
     ) -> Flow {
         let mob = mobs::by_kind(event.kind);
@@ -2942,6 +2946,9 @@ impl Hooks for Mod {
             }
         }
         if is_ours(event.kind) {
+            if let Some(entity) = host.entity(event.entity) {
+                entity.set_silent(host, true);
+            }
             forget(event.entity);
             ai::pending(event.entity);
         }
@@ -2985,6 +2992,7 @@ impl Hooks for Mod {
         }
         let Some(next) = next else {
             // Gone for good: it scatters Point items, a boss many more than a fairy.
+            voices::death(host, event.entity, spec);
             drop_points(host, event.entity, kind);
             forget(event.entity);
             return Flow::Continue;
@@ -3014,13 +3022,6 @@ impl Hooks for Mod {
         _: &mut dyn mod_api::LevelRandomHost,
         event: &mut LivingIncomingDamageEvent<'_>,
     ) -> Flow {
-        if player_hits::is_projectile_hit(event.entity, event.source.causing, event.source.damage_type) {
-            // Vanilla blocks equal or weaker hits while the counter is above 10.
-            let ticks = event.container.post_attack_invulnerability_ticks();
-            if ticks > 10 {
-                event.container.set_post_attack_invulnerability_ticks(10 + (ticks - 10) / 2);
-            }
-        }
         if !is_ours(mobs::bare(event.kind)) {
             return Flow::Continue;
         }
@@ -3032,11 +3033,25 @@ impl Hooks for Mod {
         if ai::invincible(event.entity as u32) {
             return Flow::Cancel;
         }
-        ai::hurt_by(event.entity as u32, event.source.causing);
         if let Ok(mut h) = HITS.lock() {
             h.insert(event.entity as u32, now());
         }
         Flow::Continue
+    }
+
+    fn living_damage_post(
+        &self,
+        _: &mut dyn mod_api::LevelRandomHost,
+        event: &mut mod_api::LivingDamagePostEvent<'_>,
+    ) {
+        if let Some(spec) = mobs::by_kind(event.kind) {
+            ai::hurt_by(event.entity as u32, event.source.causing);
+            if event.container.health_damage() > 0.0
+                || event.container.reduction(mod_api::Reduction::Absorption) > 0.0
+            {
+                voices::hit(event.entity as u32, spec);
+            }
+        }
     }
 
     fn living_knockback(
@@ -3044,15 +3059,10 @@ impl Hooks for Mod {
         _: &mut dyn mod_api::LevelRandomHost,
         event: &mut LivingKnockbackEvent<'_>,
     ) -> Flow {
-        if player_hits::is_projectile_hit(event.entity, event.source.causing, event.source.damage_type) {
-            Flow::Cancel
-        } else {
-            Flow::Continue
-        }
+        player_hits::knockback(event)
     }
 
-    /// A right click: Rinnosuke trades; Miko sets the danmaku level, from easy to lunatic and round
-    /// again; the others do nothing.
+    /// Miko cycles the danmaku difficulty. The flower-gift hook handles eligible fairies.
     fn entity_interact(
         &self,
         host: HostSide<'_>,
@@ -3065,7 +3075,7 @@ impl Hooks for Mod {
         if !is_ours(kind) {
             return None;
         }
-        if matches!(kind, "thmobs:rinnosuke" | "thmobs:fairy" | "thmobs:woodland_fairy") {
+        if matches!(kind, "thmobs:fairy" | "thmobs:woodland_fairy") {
             return None;
         }
         if kind == "thmobs:miko"
@@ -3149,7 +3159,7 @@ impl Hooks for Mod {
         flowers.prune(host, event.level);
         flowers.returns.tick(host, event.level, &mobs);
         ai::tick_level(host, event.level, &mobs, &mut flowers);
-        familiars::tick(host, event.level, &mobs);
+        familiars::tick(host, event.level, &mobs, &flowers.returns);
         TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // A refill that finds no living mob in any dimension within a few ticks is dropped: its
         // mob is gone, and the id may come to another.
@@ -3287,7 +3297,7 @@ impl Hooks for Mod {
                 draw.scale([size, -size, -size]);
                 draw.translate([0.0, -1.501, 0.0]);
                 draw.model_part(root, &format!("thmobs:entity/{texture}"), 0xFFFF_FFFF);
-                if spec.id == "fairy"
+                if matches!(spec.id, "fairy" | "woodland_fairy")
                     && let Some(flower) = host.entity(event.entity.id)
                         .and_then(|entity| flower_spawn::held(host, entity))
                     && let Some(arm) = model::part_mut(root, "rightArm")
@@ -3368,9 +3378,6 @@ fn send_shots(host: &mut dyn ServerHost, player: PlayerRef, message: &[u8]) {
     let _ = host.player_send_packet(player, mod_api::ClientboundPlayPacket::new(packet, body));
 }
 
-// These use Arcadian Dream's fairy AI, animation and danmaku.
-const COPIED_FAIRIES: [&str; 2] = ["woodland_fairy", "frost_fairy"];
-
 struct Egg;
 
 impl ItemPart for Egg {
@@ -3391,17 +3398,8 @@ impl ItemPart for Egg {
             f64::from(event.pos[1] + event.face[1]),
             f64::from(event.pos[2] + event.face[2]) + 0.5,
         ];
-        let spawned = if COPIED_FAIRIES.contains(&id) {
-            host.summon(
-                level.dimension_id(),
-                &format!("thmobs:{id}"),
-                at,
-                [("NoAI".into(), Tag::Byte(1)), ("NoGravity".into(), Tag::Byte(1))].into(),
-            ).is_some()
-        } else {
-            let mob = mobs::MOBS.iter().find(|spec| spec.id == id)?;
-            summon(host, level.dimension_id(), mob, at).is_some()
-        };
+        let mob = mobs::MOBS.iter().find(|spec| spec.id == id)?;
+        let spawned = summon(host, level.dimension_id(), mob, at).is_some();
         if !spawned {
             return Some(InteractionResult::Consume);
         }

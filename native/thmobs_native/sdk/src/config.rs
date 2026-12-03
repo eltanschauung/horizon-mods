@@ -208,6 +208,18 @@ mod tests {
     }
 
     #[test]
+    fn existing_spawn_configs_enable_woodland_and_frost_fairies_by_default() {
+        let old = Config::parse("rate = 1.25\ncap = 6\nfairy = on 30 1 6\nice_fairy = on 20 1 3\n");
+        let updated = Config::parse("woodland_fairy = off\nfrost_fairy = on 8 1 2\n");
+        let woodland = MOBS.iter().find(|m| m.id == "woodland_fairy").unwrap();
+        let frost = MOBS.iter().find(|m| m.id == "frost_fairy").unwrap();
+        assert_eq!(old.rule(woodland).map(|r| (r.weight, r.min, r.max)), Some((15, 1, 6)));
+        assert_eq!(old.rule(frost).map(|r| (r.weight, r.min, r.max)), Some((10, 1, 3)));
+        assert_eq!(updated.rule(woodland), None);
+        assert_eq!(updated.rule(frost).map(|r| r.weight), Some(8));
+    }
+
+    #[test]
     fn eggs_only_mobs_have_no_line() {
         let text = Config::default().text();
         assert!(!text.contains("\nyukari ="));
