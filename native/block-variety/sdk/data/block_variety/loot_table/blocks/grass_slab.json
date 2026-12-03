@@ -1,0 +1,57 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:alternatives",
+          "children": [
+            {
+              "type": "minecraft:item",
+              "name": "block_variety:grass_slab",
+              "modifier": [
+                {
+                  "type": "minecraft:set_count",
+                  "count": 2,
+                  "condition": {
+                    "type": "minecraft:match_block",
+                    "blocks": "block_variety:grass_slab",
+                    "state": {
+                      "type": "double"
+                    }
+                  }
+                },
+                {
+                  "type": "minecraft:explosion_decay"
+                }
+              ],
+              "condition": "minecraft:tool/can_silk_touch"
+            },
+            {
+              "type": "minecraft:item",
+              "name": "block_variety:dirt_slab",
+              "modifier": [
+                {
+                  "type": "minecraft:set_count",
+                  "count": 2,
+                  "condition": {
+                    "type": "minecraft:match_block",
+                    "blocks": "block_variety:grass_slab",
+                    "state": {
+                      "type": "double"
+                    }
+                  }
+                },
+                {
+                  "type": "minecraft:explosion_decay"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "random_sequence": "block_variety:blocks/grass_slab"
+}

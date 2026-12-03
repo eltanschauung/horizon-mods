@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "minecraft:magenta_stained_glass"
+  },
+  "result": {
+    "id": "block_variety:magenta_stained_glass_slab",
+    "count": 6
+  }
+}

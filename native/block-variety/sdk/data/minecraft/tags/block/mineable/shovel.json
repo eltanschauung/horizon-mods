@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "block_variety:dirt_slab",
+    "block_variety:grass_slab"
+  ]
+}

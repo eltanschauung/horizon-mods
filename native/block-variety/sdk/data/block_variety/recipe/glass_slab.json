@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "minecraft:glass"
+  },
+  "result": {
+    "id": "block_variety:glass_slab",
+    "count": 6
+  }
+}

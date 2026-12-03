@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "minecraft:white_stained_glass"
+  },
+  "result": {
+    "id": "block_variety:white_stained_glass_slab",
+    "count": 6
+  }
+}

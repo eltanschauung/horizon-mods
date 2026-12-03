@@ -1,0 +1,11 @@
+{
+  "template": "minecraft:stone_slab",
+  "item": true,
+  "properties": {
+    "hardness": 0.3,
+    "explosion_resistance": 0.3,
+    "requires_tool": false,
+    "sounds": "minecraft:light_gray_stained_glass",
+    "occludes": false
+  }
+}

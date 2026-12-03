@@ -21,6 +21,7 @@ mod furniture_ids;
 mod groups;
 mod names;
 mod scaffolds;
+mod slabs;
 mod trash;
 
 use chisel_ui::{MOD_ID, UI, Ui};
@@ -228,7 +229,14 @@ fn blink() -> bool {
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn register_block_tint_sources(
+        &self, _: &RegistrationContext, event: &mut RegisterBlockTintSourcesEvent<'_>,
+    ) {
+        event.sources.register(vec![VanillaTint::Grass.into()], vec![slabs::GRASS.into()]);
+    }
+
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
+        slabs::register(r);
         let frame = r.block_entity_type("frame").blocks(groups::FRAMES).build();
         let trash = r
             .block_entity_type("item_trash_can")
