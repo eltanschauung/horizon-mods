@@ -133,6 +133,7 @@ struct MobFrame {
     head_pitch: f32,
     no_gravity: bool,
     removed: bool,
+    relocate: bool,
     persistent: bool,
     target: Option<u32>,
     buff: bool,
@@ -328,6 +329,7 @@ pub fn tick_level(
             head_pitch: pitch,
             no_gravity: spec.ai.flying_height > 0,
             removed: false,
+            relocate: false,
             persistent: mob.persistence_required(host).unwrap_or(false),
             target: None,
             buff: false,
@@ -454,7 +456,7 @@ pub fn tick_level(
                 entity.reset_fall_distance(host);
             }
             entity.set_velocity(host, frame.velocity.array());
-            if spec.id == "yin_yang_orb" {
+            if spec.id == "yin_yang_orb" || frame.relocate {
                 entity.teleport_to(
                     host,
                     frame.position.array(),
@@ -765,7 +767,28 @@ impl Danmaku {
         if kind.is_some() && !self.stop {
             self.flight.spread(mob, neighbor, &mut self.rng);
         }
-        mob.velocity = flight::safe_velocity(host, level, mob.entity, mob.position, mob.velocity);
+        let wanted = mob.velocity;
+        mob.velocity = flight::safe_velocity(host, level, mob.entity, mob.position, wanted);
+        if self.spec.id != "hell_raven" || self.stop {
+            return;
+        }
+        if mob.velocity.length() < 0.01 && mob.age % 10 == 0
+            && let Some(at) = flight::raven_escape(host, level, mob.entity, mob.position)
+        {
+            mob.position = at;
+            mob.relocate = true;
+            self.move_timer = 0;
+            return;
+        }
+        if wanted.x.hypot(wanted.z) > 0.04 && mob.velocity.x.hypot(mob.velocity.z) < 0.025 {
+            if let Some(heading) = flight::raven_detour(host, level, mob.entity, mob.position, wanted) {
+                if mob.target.is_some() {
+                    self.glide(heading, 0.28, 12);
+                }
+                self.flight.rethink_soon();
+                mob.velocity = heading * 0.18;
+            }
+        }
     }
 
     fn choose_foe(
@@ -1004,7 +1027,7 @@ impl Danmaku {
             return;
         }
         if self.move_timer <= 0 && !sees {
-            let dir = vec_from_angle(self.rng.float() + 360.0, self.rng.float() * 360.0, 1.0);
+            let dir = vec_from_angle(self.rng.float() * 360.0, self.rng.float() * 50.0 - 25.0, 1.0);
             self.glide(dir, self.ai.speed, 30);
         }
         if self.move_timer <= 0 && self.ai.attack_distance > 0.0 {

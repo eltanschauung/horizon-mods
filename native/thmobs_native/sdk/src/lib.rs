@@ -1484,6 +1484,9 @@ impl Server {
                     ours.push((flowers.queue(site, this, at, pack.clone(), &mut self.rng), true));
                     continue;
                 }
+                if this.id == "hell_raven" && !ai::flight::raven_spawn_clear(host, level, at) {
+                    continue;
+                }
                 if summon_in_pack(host, dimension, this, at, pack.as_deref()).is_some() {
                     ours.push((at, is_fairy));
                     if is_named {

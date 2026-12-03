@@ -128,6 +128,10 @@ impl Flight {
         }
     }
 
+    pub(super) fn rethink_soon(&mut self) {
+        self.rethink = 0;
+    }
+
     pub(super) fn combat(&mut self) {
         self.home = None;
         self.rethink = 0;
@@ -237,6 +241,47 @@ fn clear_path(host: &dyn Host, level: LevelRef, entity: EntityRef, from: V3, to:
         }
     });
     level.has_collisions(host, bounds) == Some(false)
+}
+
+// Matches the Hell Raven's registered 0.6 by 1.95 body.
+pub(crate) fn raven_spawn_clear(host: &dyn Host, level: LevelRef, [x, y, z]: [f64; 3]) -> bool {
+    level.has_collisions(host, [x - 0.299, y + 0.001, z - 0.299,
+        x + 0.299, y + 1.949, z + 0.299]) == Some(false)
+}
+
+pub(super) fn raven_escape(host: &dyn Host, level: LevelRef, entity: EntityRef, at: V3) -> Option<V3> {
+    let [min, max] = entity.bounding_box(host)?;
+    let blocked = |offset: V3| {
+        let [dx, dy, dz] = offset.array();
+        level.has_collisions(host, [min[0] + dx + 0.001, min[1] + dy + 0.001,
+            min[2] + dz + 0.001, max[0] + dx - 0.001, max[1] + dy - 0.001,
+            max[2] + dz - 0.001])
+    };
+    // A sweep cannot start inside a block. Only relocate a genuinely embedded raven.
+    if blocked(V3::ZERO) != Some(true) {
+        return None;
+    }
+    for distance in [0.25, 0.5, 0.75, 1.0] {
+        for axis in [v3(0.0, 1.0, 0.0), v3(1.0, 0.0, 0.0), v3(-1.0, 0.0, 0.0),
+            v3(0.0, 0.0, 1.0), v3(0.0, 0.0, -1.0), v3(0.0, -1.0, 0.0)]
+        {
+            let offset = axis * distance;
+            if blocked(offset) == Some(false) {
+                return Some(at + offset);
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn raven_detour(
+    host: &dyn Host, level: LevelRef, entity: EntityRef, at: V3, wanted: V3,
+) -> Option<V3> {
+    let forward = v3(wanted.x, 0.0, wanted.z).normalize();
+    let side = v3(-forward.z, 0.0, forward.x);
+    [side, -side, -forward, v3(0.0, 1.0, 0.0), v3(0.0, -1.0, 0.0)]
+        .into_iter()
+        .find(|&heading| clear_path(host, level, entity, at, at + heading * 0.9))
 }
 
 /// Brake before hitting a floor or wall. Try sliding along a free axis.
