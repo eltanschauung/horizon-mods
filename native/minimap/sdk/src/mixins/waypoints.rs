@@ -130,11 +130,18 @@ fn new_point(game: &Game<'_>, s: &mut State) {
         s.form[3] = format!("{:.0}", p.z);
     }
 }
-pub(super) fn open_key(game: &mut Game<'_>) {
-    if !game.on(minimap::runtime::ID)
-        || game.screen != Screen::Playing
-        || !game.consume_click(minimap::runtime::ID, "waypoints_key")
-    {
+pub(super) fn handle_keys(game: &mut Game<'_>) {
+    use minimap::runtime::{self, ID, SHOW_WAYPOINTS, TOGGLE_WAYPOINTS_KEY};
+
+    if !game.on(ID) || game.screen != Screen::Playing {
+        return;
+    }
+    if game.consume_click(ID, TOGGLE_WAYPOINTS_KEY) {
+        let settings = runtime::settings(|key| game.setting(ID, key));
+        game.set_setting(ID, SHOW_WAYPOINTS, if settings.show_waypoints { "false" } else { "true" });
+        runtime::clear_settings();
+    }
+    if !game.consume_click(ID, "waypoints_key") {
         return;
     }
     STATE.with_borrow_mut(|s| {
@@ -597,6 +604,11 @@ pub(super) fn markers(game: &Game<'_>, settings: minimap::runtime::Settings) {
 }
 
 fn for_each_waypoint(game: &Game<'_>, mut visit: impl FnMut([f64; 3], &str, char, u32)) {
+    use minimap::runtime::{self, ID};
+
+    if !runtime::settings(|key| game.setting(ID, key)).show_waypoints {
+        return;
+    }
     STATE.with_borrow_mut(|s| {
         load(game, s);
         for w in s

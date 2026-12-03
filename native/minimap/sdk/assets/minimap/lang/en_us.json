@@ -1,5 +1,6 @@
 {
   "minimap.waypoints": "Waypoints",
+  "minimap.toggle_waypoints": "Toggle Waypoints",
   "minimap.corner": "Corner",
   "minimap.top_left": "Top left",
   "minimap.top_right": "Top right",

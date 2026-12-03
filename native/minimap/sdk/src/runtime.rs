@@ -1,4 +1,6 @@
 pub const ID: &str = "minimap";
+pub const TOGGLE_WAYPOINTS_KEY: &str = "toggle_waypoints_key";
+pub const SHOW_WAYPOINTS: &str = "show_waypoints";
 pub const NAME: &str = "Minimap";
 pub const VERSION: &str = "2.1.0";
 pub const DESCRIPTION: &str = "A map of the terrain around you in a corner, in map colours, square or round, north up or turning with you. Horizon's own.";
@@ -23,6 +25,7 @@ pub struct Settings {
     pub zoom: usize,
     pub rotate: bool,
     pub show_coordinates: bool,
+    pub show_waypoints: bool,
     pub outline: usize,
     pub player_head: bool,
 }
@@ -53,6 +56,7 @@ impl Settings {
             zoom: find("zoom", &zooms, 1),
             rotate: get("rotate").as_deref() == Some("true"),
             show_coordinates: get("show_coordinates").as_deref().unwrap_or("true") == "true",
+            show_waypoints: get(SHOW_WAYPOINTS).as_deref() != Some("false"),
             player_head: get("player_head").as_deref() == Some("true"),
             outline: find(
                 "outline",
@@ -95,8 +99,16 @@ mod tests {
         let settings = Settings::read(|_| None);
         assert_eq!((settings.corner, settings.size, settings.zoom), (1, 0, 1));
         assert!(!settings.round && !settings.rotate && !settings.player_head);
-        assert!(settings.show_coordinates);
+        assert!(settings.show_coordinates && settings.show_waypoints);
         assert_eq!(settings.outline, 1);
+    }
+
+    #[test]
+    fn waypoint_visibility_restores_from_saved_settings() {
+        for (value, expected) in [("false", false), ("true", true)] {
+            let settings = Settings::read(|key| (key == SHOW_WAYPOINTS).then(|| value.to_owned()));
+            assert_eq!(settings.show_waypoints, expected);
+        }
     }
 
     #[test]

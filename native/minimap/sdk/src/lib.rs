@@ -12,6 +12,10 @@ impl Hooks for Mod {
         registrar.register_key_mapping(
             KeyRegistration::new("waypoints_key", "key.keyboard.u").label("minimap.waypoints"),
         );
+        registrar.register_key_mapping(
+            KeyRegistration::new(runtime::TOGGLE_WAYPOINTS_KEY, "key.keyboard.o")
+                .label("minimap.toggle_waypoints"),
+        );
         for (key, label, choices, default) in [
             (
                 "corner_choice",
