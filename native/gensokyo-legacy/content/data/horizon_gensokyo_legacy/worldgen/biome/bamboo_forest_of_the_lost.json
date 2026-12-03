@@ -121,9 +121,7 @@
       },
       "modifier": "overlay"
     },
-    "minecraft:visual/sky_color": 8168447,
-    "minecraft:visual/fog_color": 8230048,
-    "minecraft:visual/water_fog_color": 329011
+    "minecraft:visual/sky_color": "#77a8ff"
   },
   "carvers": [
     "minecraft:cave",
@@ -132,9 +130,7 @@
   ],
   "downfall": 0.9,
   "effects": {
-    "water_color": 4157290,
-    "foliage_color": 6258506,
-    "grass_color": 7311186
+    "water_color": "#3f76e4"
   },
   "features": [
     [],

@@ -11,6 +11,10 @@
       "type": "minecraft:in_square"
     },
     {
+      "type": "horizon_gensokyo_legacy:bamboo_grove",
+      "trees": false
+    },
+    {
       "type": "minecraft:heightmap",
       "heightmap": "WORLD_SURFACE_WG"
     },
@@ -22,11 +26,8 @@
       "predicate": {
         "type": "minecraft:not",
         "predicate": {
-          "type": "minecraft:matching_blocks",
-          "blocks": [
-            "minecraft:bamboo",
-            "minecraft:bamboo_sapling"
-          ],
+          "type": "minecraft:matching_block_tag",
+          "tag": "horizon_gensokyo_legacy:bamboo_stalks_and_shoots",
           "offset": [
             0,
             -1,

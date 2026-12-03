@@ -21,6 +21,10 @@
       "type": "minecraft:in_square"
     },
     {
+      "type": "horizon_gensokyo_legacy:bamboo_grove",
+      "trees": true
+    },
+    {
       "type": "minecraft:surface_water_depth_filter",
       "max_water_depth": 0
     },

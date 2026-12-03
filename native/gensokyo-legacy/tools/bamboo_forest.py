@@ -8,7 +8,6 @@ from import_jar import NS
 def add(out, write, minecraft_jar):
     worldgen = out / f'data/{NS}/worldgen'
     path = worldgen / 'biome/bamboo_forest_of_the_lost.json'
-    original = json.loads(path.read_text())
 
     with ZipFile(minecraft_jar) as jar:
         def vanilla(kind, name):
@@ -21,11 +20,6 @@ def add(out, write, minecraft_jar):
         vegetation = vanilla('feature', 'bamboo_vegetation')
         vegetation_placement = vanilla('placed_feature', 'bamboo_vegetation')
 
-    forest['effects'].update({key: original['effects'][key]
-                              for key in ('foliage_color', 'grass_color', 'water_color')})
-    for color in ('sky_color', 'fog_color', 'water_fog_color'):
-        key = f'minecraft:visual/{color}'
-        forest['attributes'][key] = original['attributes'][key]
     spawns = forest['attributes']['minecraft:gameplay/natural_mob_spawns']['argument']
     spawns['spawns_by_category']['creature'] = [
         spawn for spawn in spawns['spawns_by_category']['creature']
@@ -35,14 +29,18 @@ def add(out, write, minecraft_jar):
     namespace = f'{NS}:bamboo_forest'
     bamboo['probability'] = 0.03
     bamboo_placement['feature'] = f'{namespace}/bamboo_some_podzol'
+    grove_filter = {'type': f'{NS}:bamboo_grove', 'trees': False}
+    # Both features use the same x/z partition after choosing each candidate.
+    bamboo_placement['placement'].insert(2, grove_filter)
+    vegetation_placement['placement'].insert(2, dict(grove_filter, trees=True))
     # Heightmap placement can land on a stalk placed earlier in the same pass.
     bamboo_placement['placement'].append({
         'type': 'minecraft:block_predicate_filter',
         'predicate': {
             'type': 'minecraft:not',
             'predicate': {
-                'type': 'minecraft:matching_blocks',
-                'blocks': ['minecraft:bamboo', 'minecraft:bamboo_sapling'],
+                'type': 'minecraft:matching_block_tag',
+                'tag': f'{NS}:bamboo_stalks_and_shoots',
                 'offset': [0, -1, 0],
             },
         },
@@ -65,6 +63,11 @@ def add(out, write, minecraft_jar):
     forest['features'] = [[replacements.get(feature, feature) for feature in row]
                           for row in forest['features']]
 
+    write(out / f'data/{NS}/tags/block/bamboo_stalks_and_shoots.json', {
+        'values': ['minecraft:bamboo', 'minecraft:bamboo_sapling',
+                   {'id': 'lunatic:bushy_bamboo', 'required': False},
+                   {'id': 'lunatic:bushy_bamboo_shoot', 'required': False}],
+    })
     write(worldgen / 'feature/bamboo_forest/bamboo_some_podzol.json', bamboo)
     write(worldgen / 'feature/bamboo_forest/bamboo_vegetation.json', vegetation)
     write(worldgen / 'placed_feature/bamboo_forest/bamboo.json', bamboo_placement)

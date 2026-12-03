@@ -16,6 +16,7 @@ impl Modifier {
             "horizon_gensokyo_legacy:jittered_grid"
             | "horizon_gensokyo_legacy:grid_exclusion"
             | "horizon_gensokyo_legacy:noise_band"
+            | "horizon_gensokyo_legacy:bamboo_grove"
             | "horizon_gensokyo_legacy:canopy"
             | "horizon_gensokyo_legacy:avoid_structures" => Ok(Self(v)),
             _ => Err(DecodeError::Field("unknown Gensokyo placement")),
@@ -73,6 +74,14 @@ impl Modifier {
                     }
                 }
                 !near
+            }
+            "horizon_gensokyo_legacy:bamboo_grove" => {
+                let seed = mix(c.world_seed()? as u64);
+                let x = f64::from(p[0]) / 44.0 + f64::from(seed as u16);
+                let z = f64::from(p[2]) / 44.0 + f64::from((seed >> 32) as u16);
+                // The upper fifth of the shared noise field is reserved for trees.
+                let trees = crate::worldgen::biome_temperature::biome_info_noise(x, z) >= 0.43;
+                trees == v["trees"].as_bool().unwrap_or(false)
             }
             "horizon_gensokyo_legacy:noise_band" => {
                 use horizon_core::noise::Noise;

@@ -1,0 +1,14 @@
+{
+  "values": [
+    "minecraft:bamboo",
+    "minecraft:bamboo_sapling",
+    {
+      "id": "lunatic:bushy_bamboo",
+      "required": false
+    },
+    {
+      "id": "lunatic:bushy_bamboo_shoot",
+      "required": false
+    }
+  ]
+}
