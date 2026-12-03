@@ -13,7 +13,6 @@ pub struct Modifier(Value);
 impl Modifier {
     pub fn decode(v: Value) -> Result<Self, DecodeError> {
         match v["type"].as_str().unwrap_or("") {
-            "horizon_gensokyo_legacy:bamboo_clearing" => Ok(Self(v)),
             "horizon_gensokyo_legacy:jittered_grid"
             | "horizon_gensokyo_legacy:grid_exclusion"
             | "horizon_gensokyo_legacy:noise_band"
@@ -37,9 +36,6 @@ impl Modifier {
                 let top = c.height(HeightmapType::WorldSurface, p[0], p[2])?;
                 let floor = c.height(HeightmapType::MotionBlockingNoLeaves, p[0], p[2])?;
                 (top - floor >= int(v, "min_gap")) == v["under"].as_bool().unwrap()
-            }
-            "horizon_gensokyo_legacy:bamboo_clearing" => {
-                crate::worldgen::native_terrain::bamboo_grove::clearing(c.world_seed()?, p[0], p[2])
             }
             "horizon_gensokyo_legacy:jittered_grid" => {
                 let layer = &v["value"];

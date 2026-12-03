@@ -1,4 +1,4 @@
-//! Bamboo Forest of the Lost terrain and canopy. All fields use world coordinates
+//! Bamboo Forest of the Lost terrain. All fields use world coordinates
 //! so that each chunk can paint its own columns in any generation order.
 use super::{GeneratorData, GeneratorError, ProtoChunk};
 use crate::{heightmap::HeightmapType, registry::BlockStateId};
@@ -37,10 +37,6 @@ fn noise(seed: i64, salt: u64, cell: i32, x: i32, z: i32) -> f64 {
     )
 }
 
-pub(crate) fn clearing(seed: i64, x: i32, z: i32) -> bool {
-    noise(seed, 0x434c454152, 152, x, z) + 0.13 * noise(seed, 0x45444745, 37, x, z) > 0.83
-}
-
 fn landscape(seed: i64, x: i32, z: i32) -> (f64, f64) {
     let hills = smooth(0.54, 0.89, noise(seed, 0x48494c4c, 368, x, z));
     let dry = 67.0
@@ -67,22 +63,12 @@ struct Blocks {
     water: BlockStateId,
     sand: BlockStateId,
     gravel: BlockStateId,
-    bamboo: BlockStateId,
-    leaves: [BlockStateId; 6],
 }
 
 impl Blocks {
     fn new(data: &GeneratorData) -> Option<Self> {
         let r = data.registry();
         let state = |name: &str| r.default_state(name);
-        let leaf = state("lunatic:bamboo_leaves").or_else(|| state("minecraft:jungle_leaves"))?;
-        let leaves = std::array::from_fn(|i| {
-            let mut properties = r.state(leaf).unwrap().clone();
-            properties
-                .properties
-                .insert("distance".into(), (i + 1).to_string().into());
-            r.id(&properties).unwrap_or(leaf)
-        });
         Some(Self {
             air: state("minecraft:air")?,
             stone: state("minecraft:stone")?,
@@ -91,8 +77,6 @@ impl Blocks {
             water: state("minecraft:water")?,
             sand: state("minecraft:sand")?,
             gravel: state("minecraft:gravel")?,
-            bamboo: state("minecraft:bamboo_block")?,
-            leaves,
         })
     }
 }
@@ -145,66 +129,6 @@ fn write(
         .set_block_worldgen(x, y, z, state)
         .map(|_| ())
         .map_err(|e| GeneratorError::Resource(e.to_string()))
-}
-
-fn paint_canopy(
-    chunk: &mut ProtoChunk,
-    blocks: &Blocks,
-    seed: i64,
-    x: i32,
-    z: i32,
-    floor: i32,
-    edge: f64,
-) -> Result<(), GeneratorError> {
-    const GRID: i32 = 8;
-    let [cx, cz] = [x, z].map(|n| n.div_euclid(GRID));
-    let rise = 13.0 + 7.0 * noise(seed, 0x43414e4f5059, 76, x, z);
-    let mut crown = None;
-    let mut stem = false;
-    for dz in -1..=1 {
-        for dx in -1..=1 {
-            let [gx, gz] = [cx + dx, cz + dz];
-            let pick = hash(seed, 0x47524f5645, gx, gz);
-            let ax = gx * GRID + 2 + (pick % 5) as i32;
-            let az = gz * GRID + 2 + ((pick >> 8) % 5) as i32;
-            if clearing(seed, ax, az) {
-                continue;
-            }
-            let [lx, lz] = [x - ax, z - az];
-            let radius_x = 5.3 + ((pick >> 16) % 19) as f64 / 10.0;
-            let radius_z = 5.3 + ((pick >> 24) % 19) as f64 / 10.0;
-            let profile = (f64::from(lx) / radius_x).powi(2) + (f64::from(lz) / radius_z).powi(2);
-            stem |= (lx == 0 && lz == 0) || (lx == -1 && lz == 1 && pick & 8 == 0);
-            if profile <= 1.0 {
-                let bulge = 2.6 * (1.0 - profile);
-                if crown.is_none_or(|(best, _, _)| bulge > best) {
-                    crown = Some((bulge, profile, lx.abs() + lz.abs()));
-                }
-            }
-        }
-    }
-    let Some((bulge, profile, distance)) = crown else {
-        return Ok(());
-    };
-    let roof = floor + (lerp(9.0, rise, edge) + bulge).round() as i32;
-    if roof >= chunk.terrain.min_y() + chunk.terrain.height() {
-        return Ok(());
-    }
-    if stem {
-        for y in floor + 1..=roof {
-            if chunk.block(x, y, z) == blocks.air {
-                write(chunk, x, y, z, blocks.bamboo)?;
-            }
-        }
-    }
-    let depth = 1 + (3.0 * (1.0 - profile)).round() as i32;
-    for y in roof - depth..=roof {
-        if chunk.block(x, y, z) == blocks.air {
-            let distance = (distance + roof - y).clamp(1, 6) as usize;
-            write(chunk, x, y, z, blocks.leaves[distance - 1])?;
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn decorate(
@@ -294,8 +218,6 @@ pub(crate) fn decorate(
             for y in floor + 1..=WATER {
                 write(chunk, x, y, z, blocks.water)?;
             }
-        } else if !clearing(seed, x, z) {
-            paint_canopy(chunk, &blocks, seed, x, z, floor, edge)?;
         }
     }
     Ok(())

@@ -7,23 +7,35 @@ from import_jar import NS
 def add(out, write):
     worldgen = out / f'data/{NS}/worldgen'
 
-    def placed(name, feature, count, *, clearing=False, heightmap='MOTION_BLOCKING_NO_LEAVES'):
+    def placed(name, feature, count, *, predicates=()):
         placement = [
             {'type': 'minecraft:count', 'count': count},
             {'type': 'minecraft:in_square'},
-            {'type': 'minecraft:heightmap', 'heightmap': heightmap},
+            {'type': 'minecraft:heightmap', 'heightmap': 'MOTION_BLOCKING_NO_LEAVES'},
             {'type': 'minecraft:surface_water_depth_filter', 'max_water_depth': 0},
             {'type': 'minecraft:biome'},
         ]
-        if clearing:
-            placement.append({'type': f'{NS}:bamboo_clearing'})
+        placement.extend(predicates)
         write(worldgen / f'placed_feature/bamboo_forest/{name}.json',
               {'feature': feature, 'placement': placement})
         return f'{NS}:bamboo_forest/{name}'
 
-    bushes = placed('bushes', 'minecraft:jungle_bush', 10, clearing=True)
-    jungle = placed('jungle_trees', 'minecraft:jungle_tree_no_vine', 4, clearing=True)
-    bamboo = placed('understory_bamboo', 'minecraft:bamboo_no_podzol', 22)
+    bushes = placed('bushes', 'minecraft:jungle_bush', 10)
+    jungle = placed('jungle_trees', 'minecraft:jungle_tree_no_vine', 4)
+    # The vanilla survival rule accepts bamboo beneath a stalk. Require
+    # ground here so repeated heightmap hits cannot extend an existing stalk.
+    below = [0, -1, 0]
+    bamboo_ground = {'type': 'minecraft:block_predicate_filter', 'predicate': {
+        'type': 'minecraft:any_of',
+        'predicates': [
+            {'type': 'minecraft:matching_block_tag', 'tag': 'minecraft:sand', 'offset': below},
+            {'type': 'minecraft:matching_block_tag', 'tag': 'minecraft:substrate_overworld', 'offset': below},
+            {'type': 'minecraft:matching_blocks',
+             'blocks': ['minecraft:gravel', 'minecraft:suspicious_gravel'], 'offset': below},
+        ],
+    }}
+    bamboo = placed('understory_bamboo', 'minecraft:bamboo_no_podzol', 22,
+                    predicates=[bamboo_ground])
     path = worldgen / 'biome/bamboo_forest_of_the_lost.json'
     forest = json.loads(path.read_text())
     # Match Jungle's vegetation color and its vanilla cave and ravine carvers.
