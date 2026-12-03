@@ -784,8 +784,7 @@ impl Server {
                 .unwrap_or_default()
                 .into_iter()
                 .filter_map(|e| {
-                    host.living(e)?;
-                    if is_ours(&e.kind(host)?.id(host)) {
+                    if host.living(e)?.health(host)? <= 0.0 || is_ours(&e.kind(host)?.id(host)) {
                         return None;
                     }
                     let b = bounds(host, e)?;
@@ -1310,7 +1309,7 @@ impl Server {
             }) else {
                 continue;
             };
-            let (Some(rule), Some(chosen)) = (mob.spawn, cfg.rule(mob)) else {
+            let Some(rule) = mob.spawn else {
                 continue;
             };
             let is_fairy = flower_spawn::is_fairy(mob);
@@ -1351,13 +1350,15 @@ impl Server {
             let Some(biome) = level.biome_at(host, [x, y, z]) else {
                 continue;
             };
-            let biome = biome
-                .strip_prefix("minecraft:")
-                .unwrap_or(&biome)
-                .to_owned();
-            if !rule.biomes.contains(&biome.as_str()) {
+            if !rule.biomes.contains(&biome.strip_prefix("minecraft:").unwrap_or(&biome)) {
                 continue;
             }
+            let mob = if matches!(mob.id, "fairy" | "woodland_fairy") {
+                choose_fairy_variant(host, level, &cfg, &biome, &mut self.rng).unwrap_or(mob)
+            } else {
+                mob
+            };
+            let Some(chosen) = cfg.rule(mob) else { continue };
             let block_light = level
                 .brightness(host, LightLayer::Block, [x, y, z])
                 .unwrap_or_default();
@@ -1409,8 +1410,7 @@ impl Server {
             let mut flower_site = None;
             let pack = (count > 1 && flower_spawn::is_fairy(mob))
                 .then(|| format!("{:016x}", self.rng.next()));
-            let avoid_torches = matches!(rule.light, mobs::Light::Fairy)
-                || matches!(mob.id, "phantom" | "crow_tengu" | "old_crow_tengu");
+            let avoid_torches = is_fairy || matches!(mob.id, "phantom" | "crow_tengu" | "old_crow_tengu");
             for _ in 0..count {
                 let mut offset = || {
                     self.rng.int((2 * SPAWN_GROUP_SPREAD + 1) as u32) as i32 - SPAWN_GROUP_SPREAD
@@ -1460,6 +1460,28 @@ impl Server {
             }
         }
     }
+}
+
+fn choose_fairy_variant(
+    host: &dyn ServerHost,
+    level: LevelRef,
+    cfg: &Config,
+    biome: &str,
+    rng: &mut Rng,
+) -> Option<&'static mobs::Mob> {
+    let fairy = mobs::by_kind("fairy")?;
+    let woodland = mobs::by_kind("woodland_fairy")?;
+    let weight = |mob| cfg.rule(mob).map_or(0, |rule| rule.weight);
+    let has = |tag| host.level_biome_in_tag(level, biome, tag) == Some(true);
+    let forest = has("minecraft:is_forest") || has("c:is_forest");
+    let plains = has("minecraft:is_plains") || has("c:is_plains")
+        || matches!(biome, "minecraft:plains" | "minecraft:sunflower_plains" | "minecraft:snowy_plains");
+    // Leave the combined spawn budget alone. Bias the redraw towards the biome's fairy
+    // without overriding either species' configured enable switch or relative weight.
+    let preferred = |n: u32, preferred| if preferred { n.saturating_mul(3) } else { n };
+    let normal = preferred(weight(fairy), plains && !forest);
+    let woods = preferred(weight(woodland), forest && !plains);
+    Some(if rng.int(normal.saturating_add(woods)) < normal { fairy } else { woodland })
 }
 
 /// The shots a special fires from where its shot is, this tick: `target` is the nearest player's

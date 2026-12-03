@@ -55,11 +55,11 @@ pub(crate) fn forget(id: u32) {
     take_hit(id);
 }
 
-pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef, entity: EntityRef, spec: &Mob, at: [f64; 3], age: i64, idle: bool) {
+pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef, entity: EntityRef, spec: &Mob, at: [f64; 3], age: i64) {
     let Some(voice) = voice(spec) else { return };
     if take_hit(entity.id()) {
         voice.hurt.play(host, level, at);
-    } else if idle && (age + i64::from(entity.id()) * 47) % (75 + i64::from(entity.id() % 71)) == 0 {
+    } else if (age + i64::from(entity.id()) * 47) % (75 + i64::from(entity.id() % 71)) == 0 {
         voice.idle.play(host, level, at);
     }
 }

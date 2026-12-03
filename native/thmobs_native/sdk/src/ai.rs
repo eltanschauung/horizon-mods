@@ -510,7 +510,7 @@ pub fn tick_level(
             }
         }
         crate::voices::tick(
-            host, level, entity, spec, frame.position.array(), frame.age as i64, frame.target.is_none(),
+            host, level, entity, spec, frame.position.array(), frame.age as i64,
         );
         if frame.removed {
             entity.discard(host);
