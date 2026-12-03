@@ -1,0 +1,24 @@
+id = "mvs_placement"
+name = "MVS Placement"
+version = "0.1.0"
+description = "Limit the elevation of small Moog's Voyager Structures and deduplicate its well sets."
+authors = ["eltanschauung"]
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.mixin]]
+id = "structure-registry"
+target = "horizon_world::worldgen::native_terrain::registry_effective"
+kind = "HEAD"
+helper = "src/mixins/structure_registry.rs"
+bindings = [
+  { name = "overrides", ty = "&WorldgenOverrides", value = "_overrides" },
+  { name = "bundle", ty = "&str", value = "_bundle" },
+  { name = "base", ty = "&mut BTreeMap<String, String>", value = "_base" },
+]
