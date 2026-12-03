@@ -1465,14 +1465,14 @@ impl Server {
 fn choose_fairy_variant(
     host: &dyn ServerHost,
     level: LevelRef,
-    cfg: &Config,
+    cfg: &config::Config,
     biome: &str,
     rng: &mut Rng,
 ) -> Option<&'static mobs::Mob> {
     let fairy = mobs::by_kind("fairy")?;
     let woodland = mobs::by_kind("woodland_fairy")?;
     let weight = |mob| cfg.rule(mob).map_or(0, |rule| rule.weight);
-    let has = |tag| host.level_biome_in_tag(level, biome, tag) == Some(true);
+    let has = |tag| level.biome_in_tag(host, biome, tag) == Some(true);
     let forest = has("minecraft:is_forest") || has("c:is_forest");
     let plains = has("minecraft:is_plains") || has("c:is_plains")
         || matches!(biome, "minecraft:plains" | "minecraft:sunflower_plains" | "minecraft:snowy_plains");
