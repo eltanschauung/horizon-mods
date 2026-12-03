@@ -1,0 +1,47 @@
+{
+  "type": "minecraft:template",
+  "templates": [
+    {
+      "weight": 4,
+      "data": {
+        "id": "biomesoplenty:nether_restored/rose_quartz_up_0",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/rose_quartz_up_1",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 2,
+      "data": {
+        "id": "biomesoplenty:nether_restored/rose_quartz_up_2",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/rose_quartz_up_3",
+        "rotations": [
+          "none"
+        ]
+      }
+    }
+  ],
+  "offset": [
+    0,
+    -10,
+    0
+  ],
+  "require_environment": true
+}

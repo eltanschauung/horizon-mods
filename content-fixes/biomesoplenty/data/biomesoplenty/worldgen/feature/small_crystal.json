@@ -1,0 +1,227 @@
+{
+  "type": "minecraft:template",
+  "templates": [
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/small_rose_quartz_bud_up",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/medium_rose_quartz_bud_up",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/large_rose_quartz_bud_up",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/rose_quartz_cluster_up",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/small_rose_quartz_bud_down",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/medium_rose_quartz_bud_down",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/large_rose_quartz_bud_down",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/rose_quartz_cluster_down",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/small_rose_quartz_bud_north",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/medium_rose_quartz_bud_north",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/large_rose_quartz_bud_north",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/rose_quartz_cluster_north",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/small_rose_quartz_bud_south",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/medium_rose_quartz_bud_south",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/large_rose_quartz_bud_south",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/rose_quartz_cluster_south",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/small_rose_quartz_bud_west",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/medium_rose_quartz_bud_west",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/large_rose_quartz_bud_west",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/rose_quartz_cluster_west",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/small_rose_quartz_bud_east",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/medium_rose_quartz_bud_east",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/large_rose_quartz_bud_east",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/rose_quartz_cluster_east",
+        "rotations": [
+          "none"
+        ]
+      }
+    }
+  ],
+  "offset": [
+    0,
+    0,
+    0
+  ],
+  "require_environment": true
+}

@@ -1,0 +1,119 @@
+{
+  "type": "minecraft:template",
+  "templates": [
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_north_5",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_north_9",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_north_14",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_south_5",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_south_9",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_south_14",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_west_5",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_west_9",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_west_14",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_east_5",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_east_9",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/vine_east_14",
+        "rotations": [
+          "none"
+        ]
+      }
+    }
+  ],
+  "offset": [
+    0,
+    -13,
+    0
+  ],
+  "require_environment": true
+}

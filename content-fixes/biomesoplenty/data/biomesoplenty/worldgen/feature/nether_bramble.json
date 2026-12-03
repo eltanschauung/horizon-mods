@@ -1,0 +1,83 @@
+{
+  "type": "minecraft:template",
+  "templates": [
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/bramble_0",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/bramble_1",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/bramble_2",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/bramble_3",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/bramble_4",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/bramble_5",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/bramble_6",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 1,
+      "data": {
+        "id": "biomesoplenty:nether_restored/bramble_7",
+        "rotations": [
+          "none"
+        ]
+      }
+    }
+  ],
+  "offset": [
+    0,
+    0,
+    0
+  ],
+  "require_environment": true
+}

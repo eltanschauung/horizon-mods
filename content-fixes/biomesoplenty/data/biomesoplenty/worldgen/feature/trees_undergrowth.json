@@ -1,0 +1,155 @@
+{
+  "type": "minecraft:template",
+  "templates": [
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/hellbark_tree_0",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/hellbark_tree_1",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/hellbark_tree_2",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/hellbark_tree_3",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/hellbark_tree_4",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/hellbark_tree_5",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/hellbark_tree_6",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 3,
+      "data": {
+        "id": "biomesoplenty:nether_restored/hellbark_tree_7",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 2,
+      "data": {
+        "id": "biomesoplenty:nether_restored/big_hellbark_tree_0",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 2,
+      "data": {
+        "id": "biomesoplenty:nether_restored/big_hellbark_tree_1",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 2,
+      "data": {
+        "id": "biomesoplenty:nether_restored/big_hellbark_tree_2",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 2,
+      "data": {
+        "id": "biomesoplenty:nether_restored/big_hellbark_tree_3",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 2,
+      "data": {
+        "id": "biomesoplenty:nether_restored/big_hellbark_tree_4",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 2,
+      "data": {
+        "id": "biomesoplenty:nether_restored/big_hellbark_tree_5",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 2,
+      "data": {
+        "id": "biomesoplenty:nether_restored/big_hellbark_tree_6",
+        "rotations": [
+          "none"
+        ]
+      }
+    },
+    {
+      "weight": 2,
+      "data": {
+        "id": "biomesoplenty:nether_restored/big_hellbark_tree_7",
+        "rotations": [
+          "none"
+        ]
+      }
+    }
+  ],
+  "offset": [
+    0,
+    0,
+    0
+  ],
+  "require_environment": true
+}
