@@ -1,0 +1,34 @@
+id = "kappa_tech"
+kind = "native-mod"
+name = "Kappa Tech Beta"
+summary = "Touhou power and storage: fairy-powered Kappa machines, a Mekanism-like cell and infuser, Pipez-like pipes, Iron Chests and a Refined Storage-like terminal."
+description = """
+Kappa machines that make power (FE) out of fairies and flowers, for the Touhou mods. **Beta:** everything works, but expect changes.
+
+- **Fairy Jars:** catch [Touhou Mobs](https://playhorizon.dev/mods/thmobs_native)' fairies, up to 8 of one kind a jar. The Kappa Extractor milks them into Fairy Milk and presses the rare Gensokyo Bloom into Bloom Nectar.
+- **Kappa Boiler:** boils Fairy Milk into steam and a little power, and Bloom Nectar into a lot of power. It is heated free by burning furnaces on Kappa Gas Pipes, by lava or fire charges, or by its own power. A Fairy Jar on top is milked straight into it.
+- **Moisture Turbine:** turns steam into power, and each side in water gives a little more.
+- **Kappa Cell:** holds 6,400,000 FE, like Mekanism's Advanced Energy Cube.
+- **Doll Charger:** spends power to look after [Alice Dolls Restringed](https://playhorizon.dev/mods/alice_dolls_native)' dolls nearby.
+- **Metallurgic Infuser:** works like Mekanism's. Kappa Alloy (iron and gold) infused with diamond becomes Upgraded Kappa Alloy.
+- **Kappa pipes**, after Pipez: energy, item and gas pipes. The Kappa Wrench tells them what to pull from.
+- **Iron Chests:** iron (54 slots), gold (81), diamond, obsidian and netherite (108). A chest upgrade (8 of the tier's material around an Upgraded Kappa Alloy) turns a chest into the next tier in place, with its items kept: wood, iron, gold, diamond, obsidian, netherite.
+- **Kappa Terminal and Network Cable:** every container the cables reach shows as one store you can search, sort, take from and put away into. Its crafting grid crafts from the store, and JEI's "+" fills the grid from it.
+
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. The code is MIT. The Iron Chests textures are GPL-3.0 (progwml6 and contributors). The Doll Charger is Mekanism's Chargepad (MIT, model by CyanideX). The Touhou Items star and Touhou Mobs fairies are used with their creators' permission. Touhou Project by ZUN: a non-commercial fan work. No Minecraft code or assets are included."""
+authors = ["mxpbxb", "progwml6 and contributors (Iron Chests textures, GPL-3.0)", "CyanideX (Mekanism Chargepad model, MIT)"]
+owners = ["mxpbxb"]
+owner_ids = [73505523]
+license = "MIT AND GPL-3.0-only"
+source = "https://github.com/mxpbxb/kappa-tech"
+icon = "icons/kappa_tech.png"
+categories = ["technology", "storage"]
+tags = ["touhou", "energy", "pipes", "storage", "chests"]
+
+[[versions]]
+version = "0.3.9"
+published = "2026-12-04"
+game = "26.3"
+file = "kappa_tech-0.3.9.hmod"
+sha256 = "2672ed093155170247e8fa737643f8d30e70c1a82aea0fd73794d1fa8ccbd9ce"
+changelog = "First release (beta)."

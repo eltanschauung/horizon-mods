@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "kappa_tech:block/kappa_extractor"
+    }
+  }
+}

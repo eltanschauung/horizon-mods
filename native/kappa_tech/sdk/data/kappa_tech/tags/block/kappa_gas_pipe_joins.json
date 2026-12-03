@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "kappa_tech:kappa_boiler",
+    "kappa_tech:moisture_turbine",
+    "minecraft:furnace",
+    "minecraft:blast_furnace",
+    "minecraft:smoker"
+  ]
+}

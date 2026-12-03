@@ -1,0 +1,742 @@
+//! Kappa Tech for Horizon: Kappa machines that make power (FE) out of fairies and flowers, for
+//! the Touhou mods. MIT licensed.
+//!
+//! Catch Touhou Mobs' fairies in a Fairy Jar (right-click one with the jar): a jar holds up to
+//! eight fairies of one kind, and no other mob. Set a jar down and its fairies float in it. The
+//! Kappa Extractor milks a jar (Fairy Milk by the fairies' rarity and number, and the jar back
+//! with them in it) and presses the rare Gensokyo Bloom, which Alice's Yuuka and Wakasagi dolls
+//! sometimes find at their work, into Bloom Nectar. The Kappa Boiler heats both into power, with
+//! heat from lava buckets and fire charges or, with neither, from its own power. Its power goes
+//! into the Kappa Cells and Doll Chargers beside it (and other mods' energy blocks), and a Doll
+//! Charger looks after the Alice dolls near it: Alice Dolls heals them and their love grows.
+//!
+//! The Kappa Cell holds 6,400,000 FE, as Mekanism's Advanced Energy Cube, and shows it on its
+//! screen (`cell.rs`). Kappa energy and item pipes, after Pipez, carry power and items between
+//! blocks: the Kappa Wrench tells them what to pull from (`pipes.rs`).
+//!
+//! Right-click a machine with what it takes to put it in, and with an empty hand to see how it is.
+//! The machines of a world are kept in `<world>/kappa_tech/machines.tsv`; the chargers looking
+//! after dolls now in `<world>/kappa_tech/chargers.tsv`, which Alice Dolls reads.
+
+mod cell;
+mod chests;
+mod terminal;
+mod infuser;
+pub mod fairies;
+mod jars;
+pub mod machines;
+mod pipes;
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+use mod_api::{
+    BreakBlockEvent, ClientHost, EntityInteractEvent, Flow, Hand, Host, HostSide, HostTransaction,
+    InteractionResult, ItemPart, ItemPlace, ItemResource, ItemStack, LevelRef, Registrar, RegistrationContext,
+    RightClickBlockEvent, ServerHost, ServerTickEvent, ServerTickPhase, SoundSource, Text, TooltipEvent,
+};
+
+use machines::*;
+
+#[derive(Default)]
+struct Mod;
+
+/// Alice's dolls: their own mob since Alice Dolls 0.43 (chickens before), tagged with their owner.
+const DOLL_KINDS: [&str; 2] = ["alice_dolls:doll", "minecraft:chicken"];
+const DOLL_OWNER_TAG: &str = "alice_dolls.owner.";
+
+pub fn tooltip_for(item: &str) -> Option<&'static str> {
+    Some(match item {
+        FAIRY_JAR => "Right-click a fairy of Touhou Mobs to catch it: up to 8 of one kind",
+        JAR_OF_FAIRY => "Fairies, ready for the Kappa Extractor",
+        BLOOM => "A rare flower Yuuka and Wakasagi dolls find at their work",
+        FAIRY_MILK => "Boil it in a Kappa Boiler: 150 FE and 1,000 mB of steam",
+        NECTAR => "Boil it in a Kappa Boiler: 6,000 FE, no steam. Pays even heated with power",
+        EXTRACTOR => "Milks fairies in jars and presses Gensokyo Blooms. Needs no power",
+        BOILER => "Boils Fairy Milk and Bloom Nectar into steam and a little power. Heat: burning furnaces on gas pipes, lava, fire charges, or FE. A Fairy Jar on top milks into it",
+        CELL => "Holds 6,400,000 FE, as an Advanced Energy Cube",
+        infuser::INFUSER => "Infuses items, as Mekanism's: Kappa Alloy and diamonds make Upgraded Kappa Alloy. 20 FE a tick",
+        infuser::KAPPA_ALLOY => "Crafted from iron and gold. Infuse it with diamond for Upgraded Kappa Alloy",
+        infuser::UPGRADED_ALLOY => "Kappa Alloy infused with diamond. Crafts the Nitori Doll",
+        CHARGER => "Spends power to look after the Alice dolls within 8 blocks: they heal and their love grows",
+        ENERGY_PIPE => "Carries up to 6,400 FE a tick from what the Kappa Wrench tells it to pull from",
+        ITEM_PIPE => "Carries items from what the Kappa Wrench tells it to pull from, 8 each half second",
+        GAS_PIPE => "Joins burning furnaces, blast furnaces and smokers to Kappa Boilers, which they heat for nothing, and boilers to Moisture Turbines",
+        TURBINE => "Turns a Kappa Boiler's steam into power (beside it or on gas pipes). Each side in water gives a little power too",
+        WRENCH => "Right-click a block beside a pipe: the pipes pull from it, or stop. On a pipe: what it joins",
+        terminal::TERMINAL => "Shows every container its Network Cables reach (and those beside it) as one store: search, sort, take and put away, and craft from it. JEI's + fills the grid from it",
+        terminal::CABLE => "Joins chests and other containers to a Kappa Terminal",
+        "kappa_tech:iron_chest" => "54 slots. Upgrade it in place with an Iron to Gold Chest Upgrade",
+        "kappa_tech:gold_chest" => "81 slots. Upgrade it in place with a Gold to Diamond Chest Upgrade",
+        "kappa_tech:diamond_chest" => "108 slots. Upgrade it in place with a Diamond to Obsidian Chest Upgrade",
+        "kappa_tech:obsidian_chest" => "108 slots, and stands up to explosions. Upgrade it in place with an Obsidian to Netherite Chest Upgrade",
+        "kappa_tech:netherite_chest" => "108 slots, and stands up to explosions",
+        "kappa_tech:wood_to_iron_chest_upgrade" => "Use it on a wooden chest: it becomes an Iron Chest, its items kept",
+        "kappa_tech:iron_to_gold_chest_upgrade" => "Use it on an Iron Chest: it becomes a Gold Chest, its items kept",
+        "kappa_tech:gold_to_diamond_chest_upgrade" => "Use it on a Gold Chest: it becomes a Diamond Chest, its items kept",
+        "kappa_tech:diamond_to_obsidian_chest_upgrade" => "Use it on a Diamond Chest: it becomes an Obsidian Chest, its items kept",
+        "kappa_tech:netherite_chest_upgrade" => "Use it on an Obsidian Chest: it becomes a Netherite Chest, its items kept",
+        _ => return None,
+    })
+}
+
+const TOOLTIP_ITEMS: &[&str] = &[
+    FAIRY_JAR,
+    JAR_OF_FAIRY,
+    BLOOM,
+    FAIRY_MILK,
+    NECTAR,
+    EXTRACTOR,
+    BOILER,
+    TURBINE,
+    CELL,
+    CHARGER,
+    ENERGY_PIPE,
+    ITEM_PIPE,
+    GAS_PIPE,
+    WRENCH,
+    infuser::INFUSER,
+    infuser::KAPPA_ALLOY,
+    infuser::UPGRADED_ALLOY,
+    terminal::TERMINAL,
+    terminal::CABLE,
+    "kappa_tech:iron_chest",
+    "kappa_tech:gold_chest",
+    "kappa_tech:diamond_chest",
+    "kappa_tech:obsidian_chest",
+    "kappa_tech:netherite_chest",
+    "kappa_tech:wood_to_iron_chest_upgrade",
+    "kappa_tech:iron_to_gold_chest_upgrade",
+    "kappa_tech:gold_to_diamond_chest_upgrade",
+    "kappa_tech:diamond_to_obsidian_chest_upgrade",
+    "kappa_tech:netherite_chest_upgrade",
+];
+
+// ---- The store ----
+
+/// The open world's machines: its file, them, and whether they changed since saved.
+static STORE: LazyLock<Mutex<Option<(PathBuf, Store, bool)>>> = LazyLock::new(Default::default);
+/// What the chargers file last said, so it is written only when it changes.
+static CHARGERS: LazyLock<Mutex<String>> = LazyLock::new(Default::default);
+/// Server ticks counted since the game started.
+static TICKS: AtomicU64 = AtomicU64::new(0);
+
+fn folder(host: &dyn ServerHost) -> Option<PathBuf> {
+    Some(host.world_dir()?.join(NS))
+}
+
+pub(crate) fn write(path: &PathBuf, text: &str) {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(path, text);
+}
+
+/// Runs `f` on the open world's machines, loading them first when another world's are loaded.
+/// Saved at once when `f` says so.
+pub(crate) fn with_store<R>(host: &dyn ServerHost, f: impl FnOnce(&mut Store) -> (R, bool)) -> Option<R> {
+    let path = folder(host)?.join("machines.tsv");
+    let mut guard = STORE.lock().ok()?;
+    if guard.as_ref().is_none_or(|(p, _, _)| *p != path) {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        *guard = Some((path.clone(), Store::decode(&text), false));
+    }
+    let (_, store, dirty) = guard.as_mut()?;
+    let (result, now) = f(store);
+    if now {
+        write(&path, &store.encode());
+        *dirty = false;
+    }
+    Some(result)
+}
+
+static LAST_CLICK: LazyLock<Mutex<HashMap<u128, Instant>>> = LazyLock::new(Default::default);
+const CLICK_GAP: Duration = Duration::from_millis(250);
+
+/// Both hands' clicks arrive: only the first of a quick pair counts.
+pub(crate) fn fresh_click(player: u128) -> bool {
+    let Ok(mut clicks) = LAST_CLICK.lock() else { return true };
+    let now = Instant::now();
+    let fresh = clicks.get(&player).is_none_or(|at| now.duration_since(*at) >= CLICK_GAP);
+    clicks.insert(player, now);
+    fresh
+}
+
+fn middle(pos: [i32; 3]) -> [f64; 3] {
+    pos.map(|v| f64::from(v) + 0.5)
+}
+
+fn stack_of(host: &dyn Host, item: &str) -> Option<ItemStack> {
+    let key = host.item_key(&mod_api::Identifier::parse(item).ok()?)?;
+    ItemStack::new(key, 1)
+}
+
+/// Whether the chunk holding `pos` is loaded (the host finds only loaded chunks).
+pub(crate) fn is_loaded_at(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> bool {
+    host.chunk(level, [pos[0] >> 4, pos[2] >> 4]).is_some()
+}
+
+pub(crate) fn block_at(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option<String> {
+    Some(level.block(host, pos)?.id(host))
+}
+
+/// `count` of `item` (an item id, or a jar code: see [`fairies::jar_code`]) sent down the item
+/// pipes beside the block at `pos`, and what they don't take dropped on top of it.
+fn drop_on(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], item: &str, count: u32) {
+    let at = middle(pos);
+    let dimension = level.dimension_id().to_owned();
+    let mut stacks = Vec::new();
+    if fairies::parse_jar(item).is_some() {
+        stacks.extend((0..count).filter_map(|_| jars::stack_of_code(host, item)));
+    } else if let Some(mut stack) = stack_of(host, item)
+        && stack.set_count(count.max(1)).is_ok()
+    {
+        stacks.push(stack);
+    }
+    for stack in stacks {
+        if let Some(rest) = pipes::deliver(host, level, &dimension, pos, stack) {
+            let _ = level.spawn_item(host, at[0], at[1] + 0.6, at[2], rest, 10);
+        }
+    }
+}
+
+/// `stack` dropped on top of the block at `pos`.
+pub(crate) fn drop_stack(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], stack: ItemStack) {
+    let at = middle(pos);
+    let _ = level.spawn_item(host, at[0], at[1] + 0.6, at[2], stack, 10);
+}
+
+fn sound(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], sound: &str, volume: f32, pitch: f32) {
+    level.play_sound(host, sound, middle(pos), SoundSource::Blocks, volume, pitch);
+}
+
+/// Takes one `item` from the acting player's main hand: whether it was there to take. Creative
+/// players keep theirs.
+fn take_from_hand(host: &mut dyn ServerHost, player: u128, hand: Hand) -> bool {
+    let place = ItemPlace::PlayerHand { player, hand };
+    let Some(stack) = place.stack(host) else { return false };
+    if host.player(player).and_then(|p| p.has_infinite_materials(host)) == Some(true) {
+        return true;
+    }
+    let resource = ItemResource::of(&stack);
+    host.transaction(|host, tx| Ok::<_, ()>(place.extract(host, tx, &resource, 1) == 1)).unwrap_or(false)
+}
+
+/// Hands one `item` to `player`, into the first room; dropped at their feet when there is none.
+fn give(host: &mut dyn ServerHost, player: u128, item: &str) {
+    let Some(stack) = stack_of(host, item) else { return };
+    let resource = ItemResource::of(&stack);
+    let given = host
+        .transaction(|host, tx| {
+            for existing in [true, false] {
+                for slot in 0..36 {
+                    let place = ItemPlace::PlayerSlot { player, slot };
+                    let fits = match place.stack(host) {
+                        Some(now) => existing && resource.matches(&now),
+                        None => !existing,
+                    };
+                    if fits && place.insert(host, tx, &resource, 1) == 1 {
+                        return Ok::<_, ()>(true);
+                    }
+                }
+            }
+            Ok(false)
+        })
+        .unwrap_or(false);
+    if given {
+        return;
+    }
+    let Some(p) = host.player(player) else { return };
+    let (Some(level), Some(at)) = (p.level(host), p.entity().position(host)) else { return };
+    let _ = level.spawn_item(host, at[0], at[1] + 0.5, at[2], stack, 0);
+}
+
+fn action_bar(host: &mut dyn ServerHost, player: u128, line: impl Into<String>) {
+    if let Some(p) = host.player(player) {
+        let _ = p.action_bar(host, Text::literal(line.into()));
+    }
+}
+
+/// The Alice dolls near the charger at `pos`.
+fn dolls_near(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> u32 {
+    let mut n = 0;
+    for e in level.all_entities(host).unwrap_or_default() {
+        let Some(at) = e.position(host) else { continue };
+        if !near_charger(pos, at) {
+            continue;
+        }
+        let Some(kind) = e.kind(host).map(|k| k.id(host)) else { continue };
+        if !DOLL_KINDS.contains(&kind.as_str()) {
+            continue;
+        }
+        if e.tags(host).is_some_and(|t| t.iter().any(|t| t.starts_with(DOLL_OWNER_TAG))) {
+            n += 1;
+        }
+    }
+    n
+}
+
+// ---- A second of the machines ----
+
+const SIDES: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+
+/// Once a second: machines touching known ones are taken in (so a battery placed by a boiler
+/// needs no click), every machine in a loaded chunk works, power flows between the ones that
+/// touch, and the chargers look after the dolls near them. A machine whose block is gone is
+/// forgotten, and what was waiting in it dropped. Saved every five seconds.
+fn second(host: &mut dyn ServerHost) {
+    let Some(dir) = folder(host) else { return };
+    let path = dir.join("machines.tsv");
+    let Ok(mut guard) = STORE.lock() else { return };
+    if guard.as_ref().is_none_or(|(p, _, _)| *p != path) {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        *guard = Some((path.clone(), Store::decode(&text), false));
+    }
+    let Some((_, store, dirty)) = guard.as_mut() else { return };
+    if store.machines.is_empty() {
+        drop(guard);
+        write_chargers(&dir, String::new());
+        return;
+    }
+    let mut levels: HashMap<String, LevelRef> = HashMap::new();
+    let mut level_of = |host: &dyn ServerHost, dim: &str| -> Option<LevelRef> {
+        if let Some(l) = levels.get(dim) {
+            return Some(*l);
+        }
+        let l = host.level(dim)?;
+        levels.insert(dim.to_owned(), l);
+        Some(l)
+    };
+    // New neighbours.
+    let known: HashSet<(String, [i32; 3])> = store.machines.iter().map(|m| (m.dimension.clone(), m.pos)).collect();
+    let mut found = Vec::new();
+    for (dim, pos) in &known {
+        let Some(level) = level_of(host, dim) else { continue };
+        for d in SIDES {
+            let q = [pos[0] + d[0], pos[1] + d[1], pos[2] + d[2]];
+            if known.contains(&(dim.clone(), q)) || !is_loaded_at(host, level, q) {
+                continue;
+            }
+            if let Some(kind) = block_at(host, level, q).as_deref().and_then(Kind::of_block) {
+                found.push((kind, dim.clone(), q));
+            }
+        }
+    }
+    for (kind, dim, q) in found {
+        if store.find(&dim, q).is_none() {
+            store.at(kind, &dim, q);
+            *dirty = true;
+        }
+    }
+    // Which are loaded, and which are gone.
+    let mut loaded = Vec::new();
+    let mut gone = Vec::new();
+    for (i, m) in store.machines.iter().enumerate() {
+        let Some(level) = level_of(host, &m.dimension) else { continue };
+        if !is_loaded_at(host, level, m.pos) {
+            continue;
+        }
+        if block_at(host, level, m.pos).as_deref() == Some(m.kind.block()) {
+            loaded.push(i);
+        } else {
+            gone.push(i);
+        }
+    }
+    // The boilers' heat from furnaces on gas pipes, and the milk of a Fairy Jar on top of one.
+    let now = TICKS.load(Ordering::Relaxed) / 20;
+    for &i in &loaded {
+        if store.machines[i].kind != Kind::Boiler {
+            continue;
+        }
+        let (dim, pos) = (store.machines[i].dimension.clone(), store.machines[i].pos);
+        let Some(level) = level_of(host, &dim) else { continue };
+        store.machines[i].warmth = pipes::furnace_warmth(host, level, pos);
+        let above = [pos[0], pos[1] + 1, pos[2]];
+        if block_at(host, level, above).as_deref() != Some(jars::JAR_BLOCK) {
+            continue;
+        }
+        let Some((fairy, count)) = host.block_entity(level, above).and_then(|e| e.data(host)).as_ref().and_then(jars::fairies_in)
+        else {
+            continue;
+        };
+        let (milk, secs) = fairies::milking(fairy, count);
+        if now % u64::from(secs.max(1)) == 0 {
+            let m = &mut store.machines[i];
+            for _ in 0..milk {
+                if !m.insert(FAIRY_MILK) {
+                    break;
+                }
+            }
+            *dirty = true;
+        }
+    }
+    // The turbines: the water beside them, and steam from the boilers beside them or on their gas
+    // pipes.
+    for &i in &loaded {
+        if store.machines[i].kind != Kind::Turbine {
+            continue;
+        }
+        let (dim, pos) = (store.machines[i].dimension.clone(), store.machines[i].pos);
+        let Some(level) = level_of(host, &dim) else { continue };
+        store.machines[i].water = pipes::water_beside(host, level, pos);
+        for q in pipes::steam_sources(host, level, pos) {
+            let Some(j) = store.find(&dim, q) else { continue };
+            let n = store.machines[j].steam.min(store.machines[i].steam_room());
+            if n > 0 {
+                store.machines[j].steam -= n;
+                store.machines[i].steam += n;
+                *dirty = true;
+            }
+        }
+    }
+    // Work.
+    let mut drops: Vec<(String, [i32; 3], String)> = Vec::new();
+    for &i in &loaded {
+        let m = &mut store.machines[i];
+        let was = (m.power, m.heat, m.made, m.steam, m.queue.len(), m.working.clone());
+        for item in m.second() {
+            drops.push((m.dimension.clone(), m.pos, item));
+        }
+        if was != (m.power, m.heat, m.made, m.steam, m.queue.len(), m.working.clone()) {
+            *dirty = true;
+        }
+    }
+    // The boilers and chargers, whose power goes out to and comes in from the blocks beside them
+    // once the store is let go.
+    let powered: Vec<(Kind, String, [i32; 3])> = loaded
+        .iter()
+        .map(|&i| &store.machines[i])
+        .filter(|m| matches!(m.kind, Kind::Boiler | Kind::Charger | Kind::Turbine))
+        .map(|m| (m.kind, m.dimension.clone(), m.pos))
+        .collect();
+    if !powered.is_empty() {
+        *dirty = true;
+    }
+    // The chargers.
+    for &i in &loaded {
+        if store.machines[i].kind != Kind::Charger {
+            continue;
+        }
+        let (dim, pos) = (store.machines[i].dimension.clone(), store.machines[i].pos);
+        let dolls = level_of(host, &dim).map_or(0, |level| dolls_near(host, level, pos));
+        charge(&mut store.machines[i], dolls);
+    }
+    // The gone ones: what waited in them is dropped where they stood (from the back, so the
+    // indices hold).
+    for &i in gone.iter().rev() {
+        let m = store.machines.remove(i);
+        let mut items = m.queue;
+        if m.kind == Kind::Extractor
+            && let Some((item, _)) = m.working
+        {
+            items.push(item);
+        }
+        for item in items {
+            drops.push((m.dimension.clone(), m.pos, item));
+        }
+        *dirty = true;
+    }
+    let chargers = store.chargers();
+    if *dirty && TICKS.load(Ordering::Relaxed) % 100 < 20 {
+        write(&path, &store.encode());
+        *dirty = false;
+    }
+    drop(guard);
+    write_chargers(&dir, chargers);
+    for (kind, dim, pos) in powered {
+        let Some(level) = level_of(host, &dim) else { continue };
+        if matches!(kind, Kind::Boiler | Kind::Turbine) {
+            pipes::boiler_out(host, level, &dim, pos);
+        }
+        if matches!(kind, Kind::Boiler | Kind::Charger) {
+            pipes::machine_in(host, level, &dim, pos);
+        }
+    }
+    // The same items from the same machine drop as one stack (a jar's milk).
+    let mut grouped: Vec<((String, [i32; 3], String), u32)> = Vec::new();
+    for d in drops {
+        match grouped.iter_mut().find(|(g, _)| *g == d) {
+            Some((_, n)) => *n += 1,
+            None => grouped.push((d, 1)),
+        }
+    }
+    for ((dim, pos, item), count) in grouped {
+        let Some(level) = level_of(host, &dim) else { continue };
+        drop_on(host, level, pos, &item, count);
+        match item.as_str() {
+            FAIRY_MILK => sound(host, level, pos, "minecraft:entity.cow.milk", 0.8, 1.4),
+            NECTAR => sound(host, level, pos, "minecraft:block.honey_block.slide", 0.8, 1.2),
+            _ => {}
+        }
+    }
+}
+
+fn write_chargers(dir: &std::path::Path, chargers: String) {
+    if let Ok(mut last) = CHARGERS.lock()
+        && *last != chargers
+    {
+        write(&dir.join("chargers.tsv"), &chargers);
+        *last = chargers;
+    }
+}
+
+/// A right-click on a machine: what the hand holds goes in, or, with an empty hand, how it is.
+fn click_machine(host: &mut dyn ServerHost, event: &mut RightClickBlockEvent<'_>) -> Flow {
+    let click = event.click;
+    let Some(player) = host.player(click.player) else { return Flow::Continue };
+    let Some(level) = player.level(host) else { return Flow::Continue };
+    let Some(kind) = block_at(host, level, click.pos).as_deref().and_then(Kind::of_block) else { return Flow::Continue };
+    // A jar of fairies goes in as its jar code, so its fairies come back out with it.
+    let held = click.stack.map(|s| match jars::jar_fairies(host, s) {
+        Some((fairy, count)) => fairies::jar_code(fairy, count),
+        None => s.item().id(host),
+    });
+    let sneaking = player.is_secondary_use_active(host) == Some(true);
+    if sneaking && held.is_some() {
+        // Sneaking with something in hand places it against the machine, as with any block.
+        return Flow::Continue;
+    }
+    *event.cancellation_result = InteractionResult::SuccessServer;
+    if !fresh_click(click.player) {
+        return Flow::Cancel;
+    }
+    let (dimension, pos, uuid) = (level.dimension_id().to_owned(), click.pos, click.player);
+    let Some(item) = held else {
+        if let Some(status) = with_store(host, |s| {
+            let i = s.at(kind, &dimension, pos);
+            (s.machines[i].status(), false)
+        }) {
+            action_bar(host, uuid, status);
+        }
+        return Flow::Cancel;
+    };
+    let accepts = with_store(host, |s| {
+        let i = s.at(kind, &dimension, pos);
+        (s.machines[i].accepts(&item), false)
+    });
+    if accepts != Some(true) {
+        if matches!(kind, Kind::Extractor | Kind::Boiler) {
+            let why = match kind {
+                Kind::Extractor if extract(&item).is_some() => "The Kappa Extractor is full",
+                Kind::Extractor => "The Kappa Extractor takes Jars of Fairies and Gensokyo Blooms",
+                _ if boil(&item).is_some() => "The Kappa Boiler is full",
+                _ if heat_of(&item).is_some() => "The Kappa Boiler is as hot as it gets",
+                _ => "The Kappa Boiler takes Fairy Milk, Bloom Nectar, lava buckets and fire charges",
+            };
+            action_bar(host, uuid, why);
+            return Flow::Cancel;
+        }
+        // Chargers and turbines take nothing: the click shows what they are doing.
+        if let Some(status) = with_store(host, |s| {
+            let i = s.at(kind, &dimension, pos);
+            (s.machines[i].status(), false)
+        }) {
+            action_bar(host, uuid, status);
+        }
+        return Flow::Cancel;
+    }
+    if !take_from_hand(host, uuid, click.hand) {
+        return Flow::Cancel;
+    }
+    with_store(host, |s| {
+        let i = s.at(kind, &dimension, pos);
+        s.machines[i].insert(&item);
+        ((), true)
+    });
+    if item == LAVA_BUCKET {
+        give(host, uuid, "minecraft:bucket");
+    }
+    let s = if heat_of(&item).is_some() { "minecraft:item.firecharge.use" } else { "minecraft:block.piston.extend" };
+    sound(host, level, pos, s, 0.6, 1.3);
+    Flow::Cancel
+}
+
+/// The tooltips of this mod's items and machines.
+struct Tooltips;
+
+impl ItemPart for Tooltips {
+    fn item_subscribed(&self) -> &'static [Option<mod_api::HookId>] {
+        &[Some(mod_api::HookId::Tooltip)]
+    }
+    fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {
+        let id = event.stack.item().id(host);
+        if id == JAR_OF_FAIRY
+            && let Some((fairy, count)) = jars::jar_fairies(host, event.stack)
+        {
+            for line in fairies::jar_lines(fairy, count) {
+                event.lines.push((Text::literal(line), u32::MAX));
+            }
+            return;
+        }
+        if let Some(energy) = cell::stack_energy(host, event.stack) {
+            for line in cell::item_lines(energy) {
+                event.lines.push((Text::literal(line), u32::MAX));
+            }
+            return;
+        }
+        if let Some(line) = tooltip_for(&id) {
+            event.lines.push((Text::literal(format!("§7{line}")), u32::MAX));
+        }
+    }
+}
+
+/// The Kappa Terminal's payloads: its items to the client, its clicks to the server.
+struct TerminalPacket(&'static str);
+
+impl mod_api::IPayloadHandler for TerminalPacket {
+    fn handle(&self, bytes: mod_api::PayloadBytes, context: &mut dyn mod_api::IPayloadContext) -> Result<(), mod_api::PayloadHandleError> {
+        if self.0 == terminal::ACT_PAYLOAD {
+            if let Ok(player) = context.player() {
+                terminal::receive_act(player.uuid(), &bytes.0);
+            }
+        } else if context.client_host().is_ok() {
+            terminal::receive_items(&bytes.0);
+        }
+        Ok(())
+    }
+}
+
+#[mod_api::horizon_mod]
+impl mod_api::Hooks for Mod {
+    fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
+        for id in TOOLTIP_ITEMS {
+            let key = r.item_key(id);
+            r.item_part(key, Tooltips);
+        }
+        let jar = r.block_entity_type("fairy_jar_block").blocks(&[jars::JAR_BLOCK]).build();
+        let _ = r.block_entity_part(&jar, jars::JarPart);
+        // The Kappa Cell: the game's energy buffer, and a menu that shows it.
+        let cell_type = r.block_entity_type("kappa_cell").blocks(&[CELL]).build();
+        let _ = r.block_entity_part(&cell_type, cell::CellPart);
+        let cell_block = r.block_key(CELL);
+        r.block_energy(&cell_block, cell::buffer());
+        r.block_container(&cell_block, cell::container());
+        // The Metallurgic Infuser: power and slots of the game's own, and a screen.
+        let infuser_type = r.block_entity_type("metallurgic_infuser").blocks(&[infuser::INFUSER]).build();
+        let _ = r.block_entity_part(&infuser_type, infuser::InfuserPart);
+        let infuser_block = r.block_key(infuser::INFUSER);
+        r.block_energy(&infuser_block, infuser::buffer());
+        r.block_container(&infuser_block, infuser::container());
+        // Iron Chests' chests: the game's own slots, and a screen of their rows.
+        for tier in chests::TIERS {
+            let name = tier.block().trim_start_matches("kappa_tech:");
+            let chest_type = r.block_entity_type(name).blocks(&[tier.block()]).build();
+            let _ = r.block_entity_part(&chest_type, chests::ChestPart);
+            let block = r.block_key(tier.block());
+            r.block_container(&block, chests::container(tier));
+        }
+        // The Kappa Terminal: a crafting grid of the game's own, and the network's items drawn over
+        // its screen, sent both ways by payload.
+        let terminal_type = r.block_entity_type("kappa_terminal").blocks(&[terminal::TERMINAL]).build();
+        let _ = r.block_entity_part(&terminal_type, terminal::TerminalPart);
+        let terminal_block = r.block_key(terminal::TERMINAL);
+        r.block_container(&terminal_block, terminal::container());
+        let mut handlers = r.payload_handlers();
+        let payloads = handlers.registrar("1");
+        payloads.optional().play_to_client(
+            mod_api::PayloadId(terminal::ITEMS_PAYLOAD.into()),
+            Some(std::sync::Arc::new(TerminalPacket(terminal::ITEMS_PAYLOAD))),
+        );
+        payloads.optional().play_to_server(
+            mod_api::PayloadId(terminal::ACT_PAYLOAD.into()),
+            std::sync::Arc::new(TerminalPacket(terminal::ACT_PAYLOAD)),
+        );
+    }
+
+    fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
+        let HostSide::Server(host) = host else { return Flow::Continue };
+        let handled = pipes::wrench_click(host, event.click).is_some()
+            || cell::click_block(host, event.click).is_some()
+            || infuser::click_block(host, event.click).is_some()
+            || chests::click_block(host, event.click).is_some()
+            || terminal::click_block(host, event.click).is_some()
+            || jars::click_block(host, event.click).is_some();
+        if handled {
+            *event.cancellation_result = InteractionResult::SuccessServer;
+            return Flow::Cancel;
+        }
+        click_machine(host, event)
+    }
+
+    fn entity_interact(&self, host: HostSide<'_>, event: &mut EntityInteractEvent<'_>) -> Option<InteractionResult> {
+        let HostSide::Server(host) = host else { return None };
+        jars::catch(host, event)
+    }
+
+    fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
+        let block = host.block_state_string(event.state).map(|s| s.split('[').next().unwrap_or_default().to_owned());
+        match block.as_deref() {
+            Some(jars::JAR_BLOCK) => jars::broken(host, event.pos),
+            Some(CELL) => cell::broken(host, event.pos),
+            _ => {}
+        }
+        Flow::Continue
+    }
+
+    fn recipe_sources(&self, host: &mut dyn ServerHost, event: &mut mod_api::RecipeSourcesEvent<'_>) {
+        terminal::recipe_sources(host, event);
+    }
+
+    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderPostEvent<'_>) {
+        if terminal::ours(event.screen) {
+            terminal::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+        }
+    }
+
+    fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+        let shift = event.modifiers & 1 != 0;
+        if terminal::ours(event.screen) && terminal::pressed(host, event.screen.rect, event.screen.mouse, event.button, shift) {
+            return Flow::Cancel;
+        }
+        Flow::Continue
+    }
+
+    fn screen_mouse_scrolled_pre(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>) -> Flow {
+        if terminal::ours(event.screen) && terminal::scrolled(event.screen.rect, event.screen.mouse, event.scroll[1]) {
+            return Flow::Cancel;
+        }
+        Flow::Continue
+    }
+
+    fn screen_char_typed_pre(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenCharTypedPreEvent<'_>) -> Flow {
+        if terminal::ours(event.screen) && terminal::typed(event.c) { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn screen_key_pressed_pre(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenKeyPressedPreEvent<'_>) -> Flow {
+        if terminal::ours(event.screen) && terminal::key(event.key) { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientTickPostEvent) {
+        terminal::client_tick(host);
+    }
+
+    fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
+        if !matches!(event.phase, ServerTickPhase::ServerTickEnd { world_running: true }) {
+            return;
+        }
+        let tick = TICKS.fetch_add(1, Ordering::Relaxed);
+        pipes::energy_tick(host);
+        terminal::tick(host, tick);
+        if tick % pipes::ITEM_EVERY == 0 {
+            pipes::item_tick(host);
+        }
+        if tick % 20 == 0 {
+            second(host);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_item_and_machine_has_a_tooltip() {
+        for item in TOOLTIP_ITEMS {
+            assert!(tooltip_for(item).is_some(), "{item}");
+        }
+    }
+}
