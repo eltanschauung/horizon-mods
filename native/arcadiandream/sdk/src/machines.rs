@@ -13,7 +13,7 @@ use mod_api::{
     CriterionContext, CriterionTest, CriterionTestError, Direction, Flow, GameMode, Hand, HookId,
     Host, HostBlockStates, HostSide, HostTransaction, Identifier, Ingredient, InteractionResult,
     ItemDisplayContext,
-    ItemPlace, ItemResource, ItemStack, LevelRef, MenuContainer, MenuPart, MenuSlotRulesEvent,
+    ItemPlace, ItemResource, ItemStack, LevelRef, LightLayer, MenuContainer, MenuPart, MenuSlotRulesEvent,
     ModContainer, Registrar, RegistrationContext, RightClickBlockEvent, Screen, ScreenEvent,
     ServerHost, Tag,
 };
@@ -191,6 +191,10 @@ impl BlockEntityPart for Machine {
                 if event.entity.nbt.get(&DISPLAY.into()) != Some(&displayed) {
                     event.entity.nbt.insert(DISPLAY.into(), displayed);
                     *event.reply = BlockEntityTickReply::Changed;
+                    // Saving the display tag does not send it to clients tracking this chunk.
+                    if let Some(level) = host.level(host.dimension()) {
+                        level.send_block_updated(host, event.pos);
+                    }
                 }
             }
         }
@@ -216,23 +220,32 @@ impl BlockEntityPart for Machine {
         if self.0 != PILLAR && self.0 != SHRINE {
             return;
         }
-        let display = event
-            .entity
-            .nbt
-            .get(&DISPLAY.into())
-            .and_then(|data| match data {
-                Tag::Compound(tag) => ItemStack::from_nbt(host, tag),
-                _ => None,
-            })
-            .or_else(|| event.entity.items.first().cloned().flatten());
+        let display = match event.entity.nbt.get(&DISPLAY.into()) {
+            Some(Tag::Compound(tag)) => ItemStack::from_nbt(host, tag),
+            // An explicitly empty display from the server clears the render.
+            Some(_) => None,
+            None => event.entity.items.first().cloned().flatten(),
+        };
         if let Some(display) = display {
             let draw = &mut *event.draw;
             let time = draw.game_time() as f32 + draw.partial();
+            let original_light = draw.light();
+            let [x, y, z] = event.pos;
+            if let Some(level) = host.level(host.dimension())
+                && let (Some(sky), Some(block)) = (
+                    level.brightness(host, LightLayer::Sky, [x, y + 1, z]),
+                    level.brightness(host, LightLayer::Block, [x, y + 1, z]),
+                )
+            {
+                // The item is above the opaque pedestal.
+                draw.set_light(((sky as u32) << 4) | ((block as u32) << 12));
+            }
             draw.push();
             draw.translate([0.5, 1.1 + (time * 0.1).sin() * 0.04, 0.5]);
             draw.rotate_about([0.0, 1.0, 0.0], time * 2.0, [0.0; 3]);
             let _ = draw.item(&display, ItemDisplayContext::Ground, None, 0);
             draw.pop();
+            draw.set_light(original_light);
         }
     }
 
