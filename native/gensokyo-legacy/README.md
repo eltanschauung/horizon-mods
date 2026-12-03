@@ -6,7 +6,8 @@ The mod ID and content namespace are `horizon_gensokyo_legacy`.
 
 Build input: the jar pinned in `inventory.json`. Import it with
 `python tools/import_jar.py /home/xxlib/Desktop/horizon-lunatic/gensokyolegacy-1.0.7.1-1.20.1.jar`, then run
-`python tools/assemble.py`. The SDK project in `sdk/` contains the feature
+`python tools/assemble.py` with Minecraft 26.3 installed. Use `--minecraft-jar`
+if the client JAR is outside the default Minecraft directory. The SDK project in `sdk/` contains the feature
 and placement algorithms. `python tools/build.py` bundles them with the
 maintained content snapshot as a single `target/horizon-mod/horizon_gensokyo_legacy.hmod`.
 The packaging tool uses the Horizon SDK revision pinned in `sdk/horizon-mod.toml`.

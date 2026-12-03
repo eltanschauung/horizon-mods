@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Assemble the dependency-checked Horizon biome content. Native features retain their IDs."""
-import json, shutil
+import argparse, json, shutil
 from pathlib import Path
 from import_jar import ROOT, NS, BIOMES, MUSHROOM_GROWTH
 OUT=ROOT/'content'
@@ -33,6 +33,13 @@ def convert_mushroom_loot(value):
     return result
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--minecraft-jar', type=Path,
+                        default=Path.home()/'.minecraft/versions/26.3/26.3.jar',
+                        help='Installed Minecraft 26.3 client JAR used for vanilla worldgen')
+    minecraft_jar = parser.parse_args().minecraft_jar
+    if not minecraft_jar.is_file():
+        parser.error(f'Minecraft 26.3 JAR missing: {minecraft_jar}')
     inv=json.loads((ROOT/'inventory.json').read_text())
     if OUT.exists():shutil.rmtree(OUT)
     OUT.mkdir();shutil.copy2(ROOT/'horizon-mod.toml',OUT/'horizon-mod.toml')
@@ -154,7 +161,7 @@ def main():
     from normalize import apply
     apply(OUT,write)
     from bamboo_forest import add as add_bamboo_forest
-    add_bamboo_forest(OUT, write)
+    add_bamboo_forest(OUT, write, minecraft_jar)
     from namespace import rebase
     rebase(OUT)
     licenses=OUT/'assets/horizon_gensokyo_legacy/licenses';licenses.mkdir(parents=True,exist_ok=True)

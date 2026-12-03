@@ -56,7 +56,7 @@ def add(out,write):
         'weight': 4, 'weight_divisor': 4, 'selector': 'weirdness', 'biomes': bamboo,
         'region_order': 6, 'region_zooms': 3, 'vanilla_weight': 10,
         'region_min_quarts': 192, 'region_scale': 2.0, 'climate_guard': True,
-        'configuration': {'file': f'{NS}/generation.toml', 'key': 'overworld.region_weight'},
+        'configuration': {'file': 'horizon_gensokyo_legacy/generation.toml', 'key': 'overworld.region_weight'},
     })
     # Reuse the source's biome-specific rules, retaining their enclosing floor/water guards.
     source=json.loads((out.parent/'source_surface.json').read_text())

@@ -1,57 +1,79 @@
-"""Biomes and vanilla feature placements for the procedural bamboo forest."""
+"""Build Bamboo Forest of the Lost from the current vanilla Bamboo Jungle."""
 import json
+from zipfile import ZipFile
 
 from import_jar import NS
 
 
-def add(out, write):
+def add(out, write, minecraft_jar):
     worldgen = out / f'data/{NS}/worldgen'
-
-    def placed(name, feature, count, *, predicates=()):
-        placement = [
-            {'type': 'minecraft:count', 'count': count},
-            {'type': 'minecraft:in_square'},
-            {'type': 'minecraft:heightmap', 'heightmap': 'MOTION_BLOCKING_NO_LEAVES'},
-            {'type': 'minecraft:surface_water_depth_filter', 'max_water_depth': 0},
-            {'type': 'minecraft:biome'},
-        ]
-        placement.extend(predicates)
-        write(worldgen / f'placed_feature/bamboo_forest/{name}.json',
-              {'feature': feature, 'placement': placement})
-        return f'{NS}:bamboo_forest/{name}'
-
-    bushes = placed('bushes', 'minecraft:jungle_bush', 10)
-    jungle = placed('jungle_trees', 'minecraft:jungle_tree_no_vine', 4)
-    # The vanilla survival rule accepts bamboo beneath a stalk. Require
-    # ground here so repeated heightmap hits cannot extend an existing stalk.
-    below = [0, -1, 0]
-    bamboo_ground = {'type': 'minecraft:block_predicate_filter', 'predicate': {
-        'type': 'minecraft:any_of',
-        'predicates': [
-            {'type': 'minecraft:matching_block_tag', 'tag': 'minecraft:sand', 'offset': below},
-            {'type': 'minecraft:matching_block_tag', 'tag': 'minecraft:substrate_overworld', 'offset': below},
-            {'type': 'minecraft:matching_blocks',
-             'blocks': ['minecraft:gravel', 'minecraft:suspicious_gravel'], 'offset': below},
-        ],
-    }}
-    bamboo = placed('understory_bamboo', 'minecraft:bamboo_no_podzol', 22,
-                    predicates=[bamboo_ground])
     path = worldgen / 'biome/bamboo_forest_of_the_lost.json'
-    forest = json.loads(path.read_text())
-    # Match Jungle's vegetation color and its vanilla cave and ravine carvers.
-    forest.update(temperature=.95, downfall=.90,
-                  carvers=['minecraft:cave', 'minecraft:cave_extra_underground', 'minecraft:canyon'])
-    forest['effects'] = {
-        'water_color': '#3f76e4',
-        'mood_sound': forest['effects']['mood_sound'],
+    original = json.loads(path.read_text())
+
+    with ZipFile(minecraft_jar) as jar:
+        def vanilla(kind, name):
+            return json.loads(jar.read(f'data/minecraft/worldgen/{kind}/{name}.json'))
+
+        forest = vanilla('biome', 'bamboo_jungle')
+        jungle = vanilla('biome', 'jungle')
+        bamboo = vanilla('feature', 'bamboo_some_podzol')
+        bamboo_placement = vanilla('placed_feature', 'bamboo')
+        vegetation = vanilla('feature', 'bamboo_vegetation')
+        vegetation_placement = vanilla('placed_feature', 'bamboo_vegetation')
+
+    forest['effects'].update({key: original['effects'][key]
+                              for key in ('foliage_color', 'grass_color', 'water_color')})
+    for color in ('sky_color', 'fog_color', 'water_fog_color'):
+        key = f'minecraft:visual/{color}'
+        forest['attributes'][key] = original['attributes'][key]
+    spawns = forest['attributes']['minecraft:gameplay/natural_mob_spawns']['argument']
+    spawns['spawns_by_category']['creature'] = [
+        spawn for spawn in spawns['spawns_by_category']['creature']
+        if spawn['type'] != 'minecraft:panda'
+    ]
+
+    namespace = f'{NS}:bamboo_forest'
+    bamboo['probability'] = 0.03
+    bamboo_placement['feature'] = f'{namespace}/bamboo_some_podzol'
+    # Heightmap placement can land on a stalk placed earlier in the same pass.
+    bamboo_placement['placement'].append({
+        'type': 'minecraft:block_predicate_filter',
+        'predicate': {
+            'type': 'minecraft:not',
+            'predicate': {
+                'type': 'minecraft:matching_blocks',
+                'blocks': ['minecraft:bamboo', 'minecraft:bamboo_sapling'],
+                'offset': [0, -1, 0],
+            },
+        },
+    })
+    # Keep the first branch (large oak) and every vanilla attempt/chance.
+    for branch in vegetation['features']:
+        if branch['feature'] == 'minecraft:mega_jungle_tree_checked':
+            branch['feature'] = 'minecraft:jungle_bush'
+    # Jungle's standalone grass patch supplies all grass for this biome.
+    vegetation['default'] = {'feature': {'type': 'minecraft:no_op'}, 'placement': []}
+    vegetation_placement['feature'] = f'{namespace}/bamboo_vegetation'
+
+    grass = next(feature for row in jungle['features'] for feature in row
+                 if feature == 'minecraft:patch_grass_jungle')
+    replacements = {
+        'minecraft:bamboo': f'{namespace}/bamboo',
+        'minecraft:bamboo_vegetation': f'{namespace}/bamboo_vegetation',
+        'minecraft:patch_grass_jungle': grass,
     }
-    forest['attributes'].pop('minecraft:visual/water_fog_color', None)
-    forest['features'][6] = [
-        feature for feature in forest['features'][6]
-        if feature != f'{NS}:gensokyo_biome/bamboo_forest_mud'
-    ]
-    forest['features'][9] = [
-        'minecraft:glow_lichen', jungle, bushes, bamboo,
-        'minecraft:patch_grass_jungle', 'minecraft:patch_sugar_cane',
-    ]
+    forest['features'] = [[replacements.get(feature, feature) for feature in row]
+                          for row in forest['features']]
+
+    write(worldgen / 'feature/bamboo_forest/bamboo_some_podzol.json', bamboo)
+    write(worldgen / 'feature/bamboo_forest/bamboo_vegetation.json', vegetation)
+    write(worldgen / 'placed_feature/bamboo_forest/bamboo.json', bamboo_placement)
+    write(worldgen / 'placed_feature/bamboo_forest/bamboo_vegetation.json', vegetation_placement)
+    for unused in (
+        'configured_feature/gensokyo_biome/bamboo_forest_mud_disk.json',
+        'placed_feature/gensokyo_biome/bamboo_forest_mud.json',
+        'placed_feature/gensokyo_biome/bamboo_dense.json',
+        'placed_feature/gensokyo_biome/bamboo_sparse.json',
+    ):
+        (worldgen / unused).unlink()
     write(path, forest)

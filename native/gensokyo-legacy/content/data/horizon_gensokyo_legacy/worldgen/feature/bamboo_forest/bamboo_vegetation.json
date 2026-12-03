@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:random_selector",
+  "default": {
+    "feature": {
+      "type": "minecraft:no_op"
+    },
+    "placement": []
+  },
+  "features": [
+    {
+      "chance": 0.05,
+      "feature": "minecraft:fancy_oak_checked"
+    },
+    {
+      "chance": 0.15,
+      "feature": "minecraft:jungle_bush"
+    },
+    {
+      "chance": 0.7,
+      "feature": "minecraft:jungle_bush"
+    }
+  ]
+}
