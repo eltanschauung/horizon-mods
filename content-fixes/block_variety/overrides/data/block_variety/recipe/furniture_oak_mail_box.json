@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "#",
+    "/"
+  ],
+  "key": {
+    "#": "#minecraft:planks",
+    "/": "minecraft:stick"
+  },
+  "result": {
+    "id": "block_variety:oak_mail_box",
+    "count": 1
+  },
+  "category": "building"
+}

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " #",
+    "O "
+  ],
+  "key": {
+    "#": "minecraft:stick",
+    "O": "#minecraft:wooden_stairs"
+  },
+  "result": {
+    "id": "block_variety:oak_chair",
+    "count": 1
+  },
+  "category": "building"
+}
