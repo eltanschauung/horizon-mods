@@ -27,7 +27,10 @@ pub const FILES: &[(&str, &str)] = &[
     ("recipe/kappa_tech:metallurgic_infuser", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["IFI","RBR","IFI"],"key":{"I":"minecraft:iron_ingot","F":"minecraft:furnace","R":"minecraft:redstone","B":"minecraft:iron_block"},"result":{"id":"kappa_tech:metallurgic_infuser","count":1}}"##),
     ("recipe/kappa_tech:moisture_turbine", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["III","BRB","III"],"key":{"I":"minecraft:iron_ingot","B":"minecraft:bucket","R":"minecraft:redstone"},"result":{"id":"kappa_tech:moisture_turbine","count":1}}"##),
     ("recipe/kappa_tech:netherite_chest_upgrade", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["MMM","MUM","MMM"],"key":{"M":"minecraft:netherite_ingot","U":"kappa_tech:upgraded_kappa_alloy"},"result":{"id":"kappa_tech:netherite_chest_upgrade","count":1}}"##),
-    ("recipe/kappa_tech:nitori_doll", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["UWU","WHW","UWU"],"key":{"U":"kappa_tech:upgraded_kappa_alloy","W":"#minecraft:wool","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:nitori_doll"}}"##),
+    (
+        "recipe/kappa_tech:nitori_doll",
+        include_str!("../data/kappa_tech/recipe/nitori_doll.json"),
+    ),
     ("recipe/kappa_tech:ultimate_pipe_upgrade", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["NRN","RUR","NRN"],"key":{"N":"minecraft:netherite_ingot","R":"minecraft:redstone_block","U":"kappa_tech:advanced_pipe_upgrade"},"result":{"id":"kappa_tech:ultimate_pipe_upgrade","count":1}}"##),
     ("recipe/kappa_tech:wood_to_iron_chest_upgrade", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["MMM","MUM","MMM"],"key":{"M":"minecraft:iron_ingot","U":"kappa_tech:upgraded_kappa_alloy"},"result":{"id":"kappa_tech:wood_to_iron_chest_upgrade","count":1}}"##),
 ];
