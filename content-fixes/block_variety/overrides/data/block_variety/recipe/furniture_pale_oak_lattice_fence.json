@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "#/#",
+    "/ /",
+    "#/#"
+  ],
+  "key": {
+    "#": "minecraft:pale_oak_planks",
+    "/": "minecraft:stick"
+  },
+  "result": {
+    "id": "block_variety:pale_oak_lattice_fence",
+    "count": 1
+  },
+  "category": "building"
+}

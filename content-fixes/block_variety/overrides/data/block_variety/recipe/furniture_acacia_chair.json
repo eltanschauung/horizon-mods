@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " #",
+    "O "
+  ],
+  "key": {
+    "#": "minecraft:stick",
+    "O": "minecraft:acacia_stairs"
+  },
+  "result": {
+    "id": "block_variety:acacia_chair",
+    "count": 1
+  },
+  "category": "building"
+}

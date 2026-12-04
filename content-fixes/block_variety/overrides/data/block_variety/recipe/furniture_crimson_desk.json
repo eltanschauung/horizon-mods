@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "__"
+  ],
+  "key": {
+    "#": "minecraft:crimson_planks",
+    "_": "minecraft:crimson_slab"
+  },
+  "result": {
+    "id": "block_variety:crimson_desk",
+    "count": 1
+  },
+  "category": "building"
+}

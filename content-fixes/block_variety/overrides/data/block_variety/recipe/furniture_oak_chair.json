@@ -6,7 +6,7 @@
   ],
   "key": {
     "#": "minecraft:stick",
-    "O": "#minecraft:wooden_stairs"
+    "O": "minecraft:oak_stairs"
   },
   "result": {
     "id": "block_variety:oak_chair",

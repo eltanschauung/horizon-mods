@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "__"
+  ],
+  "key": {
+    "#": "minecraft:acacia_planks",
+    "_": "minecraft:acacia_slab"
+  },
+  "result": {
+    "id": "block_variety:acacia_desk",
+    "count": 1
+  },
+  "category": "building"
+}

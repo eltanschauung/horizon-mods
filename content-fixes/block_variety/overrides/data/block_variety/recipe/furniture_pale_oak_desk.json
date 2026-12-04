@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "__"
+  ],
+  "key": {
+    "#": "minecraft:pale_oak_planks",
+    "_": "minecraft:pale_oak_slab"
+  },
+  "result": {
+    "id": "block_variety:pale_oak_desk",
+    "count": 1
+  },
+  "category": "building"
+}

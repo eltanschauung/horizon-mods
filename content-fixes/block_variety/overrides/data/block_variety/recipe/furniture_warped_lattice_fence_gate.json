@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "O#O",
+    "###"
+  ],
+  "key": {
+    "O": "minecraft:warped_planks",
+    "#": "minecraft:stick"
+  },
+  "result": {
+    "id": "block_variety:warped_lattice_fence_gate",
+    "count": 1
+  },
+  "category": "building"
+}

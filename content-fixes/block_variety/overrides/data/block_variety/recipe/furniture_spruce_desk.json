@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "__"
+  ],
+  "key": {
+    "#": "minecraft:spruce_planks",
+    "_": "minecraft:spruce_slab"
+  },
+  "result": {
+    "id": "block_variety:spruce_desk",
+    "count": 1
+  },
+  "category": "building"
+}

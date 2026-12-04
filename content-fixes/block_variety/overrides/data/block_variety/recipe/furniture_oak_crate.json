@@ -7,7 +7,7 @@
   ],
   "key": {
     "#": "minecraft:stick",
-    "O": "#minecraft:planks"
+    "O": "minecraft:oak_planks"
   },
   "result": {
     "id": "block_variety:oak_crate",

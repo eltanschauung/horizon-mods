@@ -5,8 +5,8 @@
     "__"
   ],
   "key": {
-    "#": "#minecraft:planks",
-    "_": "#minecraft:wooden_slabs"
+    "#": "minecraft:oak_planks",
+    "_": "minecraft:oak_slab"
   },
   "result": {
     "id": "block_variety:oak_desk",

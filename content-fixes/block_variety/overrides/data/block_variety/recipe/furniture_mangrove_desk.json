@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "__"
+  ],
+  "key": {
+    "#": "minecraft:mangrove_planks",
+    "_": "minecraft:mangrove_slab"
+  },
+  "result": {
+    "id": "block_variety:mangrove_desk",
+    "count": 1
+  },
+  "category": "building"
+}

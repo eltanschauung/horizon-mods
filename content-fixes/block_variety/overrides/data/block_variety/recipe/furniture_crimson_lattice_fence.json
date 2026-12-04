@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "#/#",
+    "/ /",
+    "#/#"
+  ],
+  "key": {
+    "#": "minecraft:crimson_planks",
+    "/": "minecraft:stick"
+  },
+  "result": {
+    "id": "block_variety:crimson_lattice_fence",
+    "count": 1
+  },
+  "category": "building"
+}

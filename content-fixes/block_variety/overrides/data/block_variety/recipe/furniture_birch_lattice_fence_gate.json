@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "O#O",
+    "###"
+  ],
+  "key": {
+    "O": "minecraft:birch_planks",
+    "#": "minecraft:stick"
+  },
+  "result": {
+    "id": "block_variety:birch_lattice_fence_gate",
+    "count": 1
+  },
+  "category": "building"
+}

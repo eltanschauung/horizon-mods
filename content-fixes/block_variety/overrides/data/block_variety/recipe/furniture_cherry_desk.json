@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "__"
+  ],
+  "key": {
+    "#": "minecraft:cherry_planks",
+    "_": "minecraft:cherry_slab"
+  },
+  "result": {
+    "id": "block_variety:cherry_desk",
+    "count": 1
+  },
+  "category": "building"
+}

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "__"
+  ],
+  "key": {
+    "#": "minecraft:warped_planks",
+    "_": "minecraft:warped_slab"
+  },
+  "result": {
+    "id": "block_variety:warped_desk",
+    "count": 1
+  },
+  "category": "building"
+}

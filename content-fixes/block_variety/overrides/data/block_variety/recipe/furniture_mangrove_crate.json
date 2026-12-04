@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " # ",
+    "#O#",
+    " # "
+  ],
+  "key": {
+    "#": "minecraft:stick",
+    "O": "minecraft:mangrove_planks"
+  },
+  "result": {
+    "id": "block_variety:mangrove_crate",
+    "count": 1
+  },
+  "category": "building"
+}

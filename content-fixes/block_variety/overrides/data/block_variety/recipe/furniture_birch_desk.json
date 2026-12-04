@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "__"
+  ],
+  "key": {
+    "#": "minecraft:birch_planks",
+    "_": "minecraft:birch_slab"
+  },
+  "result": {
+    "id": "block_variety:birch_desk",
+    "count": 1
+  },
+  "category": "building"
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "###",
+    "/ /",
+    "# #"
+  ],
+  "key": {
+    "#": "minecraft:dark_oak_planks",
+    "/": "minecraft:stick"
+  },
+  "result": {
+    "id": "block_variety:dark_oak_table",
+    "count": 1
+  },
+  "category": "building"
+}
