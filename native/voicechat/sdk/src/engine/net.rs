@@ -369,7 +369,12 @@ fn mic_loop(socket: &UdpSocket, link: &Link, shared: &Shared, mic: &MicQueue, st
             peak = peak.max(v.abs());
             *o = (v * 32767.0) as i16;
         }
-        let db = if peak > 0.0 { (20.0 * peak.log10()).max(-127.0) } else { -127.0 };
+        let db = if peak > 0.0 {
+            // The f64 entry point keeps the native mod compatible with older Linux runtimes.
+            (20.0 * f64::from(peak).log10() as f32).max(-127.0)
+        } else {
+            -127.0
+        };
         shared.mic_level.store(db.to_bits(), Ordering::Relaxed);
 
         let can = connected.load(Ordering::Relaxed) && !c.muted && !c.disabled;
