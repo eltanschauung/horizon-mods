@@ -7,7 +7,6 @@ license = "All Rights Reserved"
 api = "0.2"
 side = "both"
 capabilities = ["registries"]
-namespaces = ["block_variety"]
 
 [native]
 game = "26.3"
