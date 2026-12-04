@@ -148,6 +148,7 @@ struct PlayerView {
     position: V3,
     eye: f64,
     sneaking: bool,
+    attackable: bool,
 }
 
 fn configure(host: &mut dyn ServerHost, mob: MobRef, spec: &mobs::Mob) {
@@ -227,7 +228,7 @@ fn pack_alerts(
         let Some(at) = entity.position(host).map(V3::from_array) else { continue };
         let alive = host.living(entity).and_then(|living| living.health(host)).is_some_and(|hp| hp > 0.0);
         let eye = [at.x, at.y + entity.eye_height(host).unwrap_or(1.62), at.z];
-        for player in players {
+        for player in players.iter().filter(|player| player.attackable) {
             let target = player.living.entity().id();
             let by_hit = hurt.get(&id) == Some(&target);
             let distance = (at - player.position).length();
@@ -261,8 +262,11 @@ pub fn tick_level(
         .online_players(host)
         .unwrap_or_default()
         .into_iter()
-        .filter(|player| player.game_mode(host) != Some(mod_api::GameMode::Spectator))
         .filter_map(|player| {
+            let mode = player.game_mode(host)?;
+            if mode == mod_api::GameMode::Spectator {
+                return None;
+            }
             let entity = player.entity();
             let living = host.living(entity)?;
             if living.health(host)? <= 0.0 {
@@ -274,6 +278,7 @@ pub fn tick_level(
                 position,
                 eye: position.y + entity.eye_height(host)?,
                 sneaking: player.is_secondary_use_active(host) == Some(true),
+                attackable: crate::player_attackable(mode),
             })
         })
         .collect();
@@ -775,7 +780,7 @@ impl Danmaku {
             let entity = host.entity(id)?;
             let kind = entity.kind(host)?.id(host);
             let eligible = if kind == "minecraft:player" {
-                inputs.players.iter().any(|player| player.living.entity().id() == id)
+                inputs.players.iter().any(|player| player.attackable && player.living.entity().id() == id)
             } else {
                 natural_enemy(&kind) && monsters::targeting_thmobs(host, entity)
             };
@@ -806,9 +811,15 @@ impl Danmaku {
             return None;
         }
 
-        let nearby_player = inputs.closest
-            .filter(|player| (player.position - mob.position).length() <= self.ai.detection_distance)
-            .map(|player| player.living.entity().id());
+        let nearby_player = inputs.players.iter()
+            .filter(|player| player.attackable)
+            .filter_map(|player| {
+                let distance = (player.position - mob.position).length();
+                (distance <= self.ai.detection_distance)
+                    .then_some((player.living.entity().id(), distance))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| id);
         let choices = [
             (inputs.pack.map(|alert| alert.target), true),
             (inputs.familiar, true),

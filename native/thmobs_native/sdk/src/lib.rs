@@ -351,7 +351,11 @@ struct PlayerView {
     dimension: String,
     position: [f64; 3],
     health: f32,
-    game_mode: i32,
+    game_mode: mod_api::GameMode,
+}
+
+fn player_attackable(mode: mod_api::GameMode) -> bool {
+    matches!(mode, mod_api::GameMode::Survival | mod_api::GameMode::Adventure)
 }
 
 fn players(host: &dyn ServerHost, dimension: &str) -> Vec<PlayerView> {
@@ -368,11 +372,7 @@ fn players(host: &dyn ServerHost, dimension: &str) -> Vec<PlayerView> {
                 dimension: dimension.to_owned(),
                 position: entity.position(host)?,
                 health: host.living(entity)?.health(host)?,
-                game_mode: if handle.game_mode(host)? == mod_api::GameMode::Spectator {
-                    3
-                } else {
-                    0
-                },
+                game_mode: handle.game_mode(host)?,
             })
         })
         .collect()
@@ -561,12 +561,13 @@ impl Server {
             }
         }
         let dimension_players = players(host, dimension);
-        let player_ids: HashMap<u32, u128> = dimension_players.iter()
+        let attackable_players = || dimension_players.iter()
+            .filter(|p| p.health > 0.0 && player_attackable(p.game_mode));
+        let player_ids: HashMap<u32, u128> = attackable_players()
             .filter(|p| p.entity_id > 0)
             .map(|p| (p.entity_id as u32, p.uuid))
             .collect();
-        let player = dimension_players.iter()
-            .filter(|p| p.health > 0.0 && p.game_mode != 3)
+        let player = attackable_players()
             .map(|p| V3::from_array(p.position) + v3(0.0, 0.9, 0.0))
             .collect::<Vec<_>>();
 
@@ -781,7 +782,10 @@ impl Server {
                 .into_iter()
                 .filter_map(|e| {
                     host.living(e)?;
-                    if is_ours(&e.kind(host)?.id(host)) {
+                    let kind = e.kind(host)?.id(host);
+                    if is_ours(&kind)
+                        || (kind == "minecraft:player" && !player_ids.contains_key(&e.id()))
+                    {
                         return None;
                     }
                     let b = bounds(host, e)?;
@@ -1306,7 +1310,7 @@ impl Server {
             return;
         };
         let players = players(host, dimension);
-        if players.iter().all(|p| p.game_mode == 3)
+        if players.iter().all(|p| p.game_mode == mod_api::GameMode::Spectator)
             || level.difficulty(host) == Some("peaceful")
             || matches!(level.game_rule(host, "minecraft:spawn_mobs"), Ok(Some(mod_api::GameRuleValue::Bool(false))))
         {
@@ -1321,7 +1325,7 @@ impl Server {
         let cfg = self.config.config.clone();
         let reserved = flowers.release(host, level, &players, &cfg);
         let mut weight = None;
-        for p in players.iter().filter(|p| p.game_mode != 3) {
+        for p in players.iter().filter(|p| p.game_mode != mod_api::GameMode::Spectator) {
             // `rate` tries a second, about, at twenty ticks a second.
             if f64::from(self.rng.float()) >= cfg.rate / 20.0 {
                 continue;
@@ -3460,6 +3464,15 @@ mod tests {
         for f in FAIRIES {
             assert!(mobs::by_kind(f).is_some(), "{f}");
         }
+    }
+
+    #[test]
+    fn combat_targets_only_survival_and_adventure() {
+        use mod_api::GameMode;
+        assert!(player_attackable(GameMode::Survival));
+        assert!(player_attackable(GameMode::Adventure));
+        assert!(!player_attackable(GameMode::Creative));
+        assert!(!player_attackable(GameMode::Spectator));
     }
 
     #[test]

@@ -266,7 +266,7 @@ impl FlowerSpawns {
         self.pending.retain(|arrival| {
             if config.rule(arrival.mob).is_none()
                 || !players.iter().any(|player| {
-                    player.game_mode != 3
+                    player.game_mode != mod_api::GameMode::Spectator
                         && (V3::from_array(player.position) - arrival.path.start).length() < 64.0
                 })
             {
