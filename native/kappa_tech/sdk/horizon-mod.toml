@@ -1,7 +1,7 @@
 id = "kappa_tech"
 name = "Kappa Tech Beta"
-version = "0.3.9"
-description = "Touhou power and storage (beta): fairy-powered Kappa machines, a Kappa Cell and Metallurgic Infuser after Mekanism, Kappa pipes after Pipez, Iron Chests' iron to netherite chests upgraded in place, and a Kappa Terminal that searches, sorts and crafts from every chest its cables reach, with JEI."
+version = "0.4.0"
+description = "Touhou power and storage (beta): fairy-powered Kappa machines, a Kappa Cell and Metallurgic Infuser after Mekanism, Pipez's pipes, wrench and upgrades, Iron Chests' iron to netherite chests upgraded in place, and a Kappa Terminal that searches, sorts and crafts from every chest its cables reach, with JEI."
 license = "MIT AND GPL-3.0-only"
 authors = ["mxpbxb"]
 api = "0.2"

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "kappa_tech:item/basic_pipe_upgrade"
+  }
+}

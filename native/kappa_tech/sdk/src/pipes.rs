@@ -12,7 +12,11 @@
 //!   other containers, and into the Kappa Extractor and Boiler what they take. A Kappa Extractor
 //!   with an item pipe beside it sends what it makes down the pipe instead of dropping it.
 //!
-//! The blocks pipes pull from are kept in `<world>/kappa_tech/pipes.tsv`.
+//! - Pipe upgrades, after Pipez's: used on a block the pipes pull from, one speeds what they pull
+//!   from it (the energy and the item pipes alike). A better one swaps in and gives the old back;
+//!   the last pipe told to stop pulling from the block gives it back too.
+//!
+//! The blocks pipes pull from, and their upgrades, are kept in `<world>/kappa_tech/pipes.tsv`.
 
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
@@ -26,12 +30,102 @@ use mod_api::{
 
 use crate::machines::{BOILER, ENERGY_PIPE, TURBINE, FURNACE_HEAT, GAS_PIPE, ITEM_PIPE, Kind, WRENCH};
 
-/// What one energy pipe network moves from one block in a tick.
+/// What one energy pipe network moves from one block in a tick, with no upgrade.
 pub const ENERGY_RATE: u32 = 6_400;
-/// What one item pipe network moves from one container each time it moves.
+/// What one item pipe network moves from one container each time it moves, with no upgrade.
 pub const ITEM_RATE: u32 = 8;
-/// How often item pipes move, in ticks.
+/// How often item pipes move, in ticks, with no upgrade.
 pub const ITEM_EVERY: u64 = 10;
+
+/// A pipe upgrade, after Pipez's, on a block the pipes pull from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Upgrade {
+    Basic,
+    Improved,
+    Advanced,
+    Ultimate,
+    /// Creative only, as in Pipez.
+    Infinity,
+}
+
+impl Upgrade {
+    pub const ALL: [Self; 5] = [Self::Basic, Self::Improved, Self::Advanced, Self::Ultimate, Self::Infinity];
+
+    pub fn item(self) -> &'static str {
+        match self {
+            Self::Basic => "kappa_tech:basic_pipe_upgrade",
+            Self::Improved => "kappa_tech:improved_pipe_upgrade",
+            Self::Advanced => "kappa_tech:advanced_pipe_upgrade",
+            Self::Ultimate => "kappa_tech:ultimate_pipe_upgrade",
+            Self::Infinity => "kappa_tech:infinity_pipe_upgrade",
+        }
+    }
+
+    pub fn of_item(item: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|u| u.item() == item)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Basic => "Basic",
+            Self::Improved => "Improved",
+            Self::Advanced => "Advanced",
+            Self::Ultimate => "Ultimate",
+            Self::Infinity => "Infinity",
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Self::Basic => "1",
+            Self::Improved => "2",
+            Self::Advanced => "3",
+            Self::Ultimate => "4",
+            Self::Infinity => "5",
+        }
+    }
+
+    fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|u| u.code() == code)
+    }
+}
+
+/// What an energy pipe network moves from a block in a tick, by the block's upgrade: Pipez's
+/// steps, from the Kappa pipes' 6,400 FE.
+pub fn energy_rate(upgrade: Option<Upgrade>) -> u32 {
+    match upgrade {
+        None => ENERGY_RATE,
+        Some(Upgrade::Basic) => 16_384,
+        Some(Upgrade::Improved) => 32_768,
+        Some(Upgrade::Advanced) => 65_536,
+        Some(Upgrade::Ultimate) => 131_072,
+        Some(Upgrade::Infinity) => u32::MAX,
+    }
+}
+
+/// The items an item pipe network moves from a container, and every how many ticks, by its
+/// upgrade: Pipez's steps (its ultimate moves 64 a tick), from the Kappa pipes' 8 a half second.
+pub fn item_rate(upgrade: Option<Upgrade>) -> (u32, u64) {
+    match upgrade {
+        None => (ITEM_RATE, ITEM_EVERY),
+        Some(Upgrade::Basic) => (16, 10),
+        Some(Upgrade::Improved) => (16, 5),
+        Some(Upgrade::Advanced) => (32, 5),
+        Some(Upgrade::Ultimate) => (64, 1),
+        Some(Upgrade::Infinity) => (4_096, 1),
+    }
+}
+
+/// What a wrench or a look says of an upgrade's speed.
+pub fn upgrade_line(upgrade: Option<Upgrade>) -> String {
+    let (items, every) = item_rate(upgrade);
+    let fe = match energy_rate(upgrade) {
+        u32::MAX => "all the".to_owned(),
+        n => crate::machines::fe(n),
+    };
+    let per = if every == 1 { "a tick".to_owned() } else { format!("every {every} ticks") };
+    format!("{fe} FE a tick, {items} items {per}")
+}
 /// The most pipes one network reaches.
 pub const MAX_PIPES: usize = 1024;
 
@@ -123,6 +217,8 @@ fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
 #[derive(Debug, Default, PartialEq)]
 pub struct Marks {
     pub marks: Vec<(Pipe, String, [i32; 3])>,
+    /// The upgrades on blocks the pipes pull from, shared by every kind of pipe pulling there.
+    pub upgrades: Vec<(String, [i32; 3], Upgrade)>,
 }
 
 impl Marks {
@@ -149,21 +245,62 @@ impl Marks {
         self.marks.iter().filter(|(p, _, _)| *p == pipe).map(|(_, d, q)| (d.clone(), *q)).collect()
     }
 
-    /// `pipe dimension x y z` a line, tab-separated.
+    /// The blocks pipes of `pipe` pull from, with their upgrades.
+    pub fn of_upgraded(&self, pipe: Pipe) -> Vec<(String, [i32; 3], Option<Upgrade>)> {
+        self.of(pipe).into_iter().map(|(d, q)| { let u = self.upgrade(&d, q); (d, q, u) }).collect()
+    }
+
+    pub fn upgrade(&self, dimension: &str, pos: [i32; 3]) -> Option<Upgrade> {
+        self.upgrades.iter().find(|(d, q, _)| d == dimension && *q == pos).map(|&(_, _, u)| u)
+    }
+
+    /// Puts `upgrade` on the block at `pos`: the one it had before.
+    pub fn set_upgrade(&mut self, dimension: &str, pos: [i32; 3], upgrade: Upgrade) -> Option<Upgrade> {
+        let old = self.take_upgrade(dimension, pos);
+        self.upgrades.push((dimension.to_owned(), pos, upgrade));
+        old
+    }
+
+    fn take_upgrade(&mut self, dimension: &str, pos: [i32; 3]) -> Option<Upgrade> {
+        let i = self.upgrades.iter().position(|(d, q, _)| d == dimension && *q == pos)?;
+        Some(self.upgrades.remove(i).2)
+    }
+
+    /// The upgrade of a block no pipe pulls from any more, taken off it to give back.
+    pub fn orphan_upgrade(&mut self, dimension: &str, pos: [i32; 3]) -> Option<Upgrade> {
+        if self.marks.iter().any(|(_, d, q)| d == dimension && *q == pos) {
+            return None;
+        }
+        self.take_upgrade(dimension, pos)
+    }
+
+    /// `pipe dimension x y z` a line, tab-separated; an upgrade `U dimension x y z level`.
     pub fn encode(&self) -> String {
-        self.marks.iter().map(|(p, d, q)| format!("{}\t{d}\t{}\t{}\t{}\n", p.code(), q[0], q[1], q[2])).collect()
+        let marks = self.marks.iter().map(|(p, d, q)| format!("{}\t{d}\t{}\t{}\t{}\n", p.code(), q[0], q[1], q[2]));
+        let upgrades = self.upgrades.iter().map(|(d, q, u)| format!("U\t{d}\t{}\t{}\t{}\t{}\n", q[0], q[1], q[2], u.code()));
+        marks.chain(upgrades).collect()
     }
 
     pub fn decode(text: &str) -> Self {
-        let marks = text
-            .lines()
-            .filter_map(|line| {
-                let f: Vec<&str> = line.split('\t').collect();
-                let [p, d, x, y, z] = f.as_slice() else { return None };
-                Some((Pipe::from_code(p)?, (*d).to_owned(), [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]))
-            })
-            .collect();
-        Self { marks }
+        let mut out = Self::default();
+        for line in text.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            let pos = |x: &str, y: &str, z: &str| Some([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]);
+            match f.as_slice() {
+                [p, d, x, y, z] => {
+                    if let (Some(pipe), Some(q)) = (Pipe::from_code(p), pos(x, y, z)) {
+                        out.marks.push((pipe, (*d).to_owned(), q));
+                    }
+                }
+                ["U", d, x, y, z, u] => {
+                    if let (Some(q), Some(u)) = (pos(x, y, z), Upgrade::from_code(u)) {
+                        out.upgrades.push(((*d).to_owned(), q, u));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
     }
 }
 
@@ -299,19 +436,20 @@ fn move_between(
     }
 }
 
-/// A tick of the energy pipes: each block they pull from gives up to [`ENERGY_RATE`] to the other
-/// blocks of its networks.
+/// A tick of the energy pipes: each block they pull from gives up to its [`energy_rate`] to the
+/// other blocks of its networks.
 pub fn energy_tick(host: &mut dyn ServerHost) {
-    let marks = with_marks(host, |m| (m.of(Pipe::Energy), false)).unwrap_or_default();
+    let upgraded = with_marks(host, |m| (m.of_upgraded(Pipe::Energy), false)).unwrap_or_default();
+    let marks: Vec<(String, [i32; 3])> = upgraded.iter().map(|(d, q, _)| (d.clone(), *q)).collect();
     let turn_now = TURN.fetch_add(1, Ordering::Relaxed);
-    for (dimension, pos) in &marks {
+    for (dimension, pos, upgrade) in &upgraded {
         let Some(level) = host.level(dimension) else { continue };
         if !crate::is_loaded_at(host, level, *pos) {
             continue;
         }
         let Some(block) = crate::block_at(host, level, *pos) else { continue };
         if is_air(&block) {
-            with_marks(host, |m| (m.remove(Pipe::Energy, dimension, *pos), true));
+            forget(host, level, Pipe::Energy, dimension, *pos);
             continue;
         }
         let beside = pipes_beside(host, level, Pipe::Energy, *pos);
@@ -323,7 +461,7 @@ pub fn energy_tick(host: &mut dyn ServerHost) {
         let starts: Vec<[i32; 3]> = beside.iter().map(|&(q, _)| q).collect();
         let pulled: HashSet<[i32; 3]> = marks.iter().filter(|(d, _)| d == dimension).map(|&(_, q)| q).collect();
         let ends: Vec<_> = network(host, level, Pipe::Energy, &starts).into_iter().filter(|(q, _)| !pulled.contains(q)).collect();
-        let mut left = ENERGY_RATE;
+        let mut left = energy_rate(*upgrade);
         for (q, qside) in turn(ends, turn_now) {
             if left == 0 {
                 break;
@@ -455,19 +593,24 @@ fn into_machine(host: &mut dyn ServerHost, dimension: &str, pos: [i32; 3], kind:
     .unwrap_or(0)
 }
 
-/// A half second of the item pipes: each container they pull from gives up to [`ITEM_RATE`]
-/// items to the other blocks of its networks.
-pub fn item_tick(host: &mut dyn ServerHost) {
-    let marks = with_marks(host, |m| (m.of(Pipe::Item), false)).unwrap_or_default();
+/// A tick of the item pipes: each container they pull from whose turn it is (by its upgrade,
+/// [`item_rate`]) gives up to its items to the other blocks of its networks.
+pub fn item_tick(host: &mut dyn ServerHost, tick: u64) {
+    let upgraded = with_marks(host, |m| (m.of_upgraded(Pipe::Item), false)).unwrap_or_default();
+    let marks: Vec<(String, [i32; 3])> = upgraded.iter().map(|(d, q, _)| (d.clone(), *q)).collect();
     let turn_now = TURN.load(Ordering::Relaxed);
-    for (dimension, pos) in &marks {
+    for (dimension, pos, upgrade) in &upgraded {
+        let (rate, every) = item_rate(*upgrade);
+        if tick % every != 0 {
+            continue;
+        }
         let Some(level) = host.level(dimension) else { continue };
         if !crate::is_loaded_at(host, level, *pos) {
             continue;
         }
         let Some(block) = crate::block_at(host, level, *pos) else { continue };
         if is_air(&block) {
-            with_marks(host, |m| (m.remove(Pipe::Item, dimension, *pos), true));
+            forget(host, level, Pipe::Item, dimension, *pos);
             continue;
         }
         let beside = pipes_beside(host, level, Pipe::Item, *pos);
@@ -476,7 +619,7 @@ pub fn item_tick(host: &mut dyn ServerHost) {
         let starts: Vec<[i32; 3]> = beside.iter().map(|&(q, _)| q).collect();
         let pulled: HashSet<[i32; 3]> = marks.iter().filter(|(d, _)| d == dimension).map(|&(_, q)| q).collect();
         let ends: Vec<_> = network(host, level, Pipe::Item, &starts).into_iter().filter(|(q, _)| !pulled.contains(q)).collect();
-        let mut left = ITEM_RATE;
+        let mut left = rate;
         for (q, qside) in turn(ends, turn_now) {
             if left == 0 {
                 break;
@@ -548,6 +691,63 @@ pub fn deliver(host: &mut dyn ServerHost, level: LevelRef, dimension: &str, pos:
     if left == 0 { None } else { resource.to_stack(left) }
 }
 
+/// The pipes stop pulling from a block that is gone; its upgrade, if no pipe pulls from it now,
+/// drops where it stood.
+fn forget(host: &mut dyn ServerHost, level: LevelRef, pipe: Pipe, dimension: &str, pos: [i32; 3]) {
+    let upgrade = with_marks(host, |m| {
+        m.remove(pipe, dimension, pos);
+        (m.orphan_upgrade(dimension, pos), true)
+    })
+    .flatten();
+    if let Some(stack) = upgrade.and_then(|u| crate::stack_of(host, u.item())) {
+        crate::drop_stack(host, level, pos, stack);
+    }
+}
+
+// ---- Upgrades ----
+
+/// A right-click with a pipe upgrade on a block the pipes pull from: it goes on the block (a
+/// better or worse one swaps, the old one given back). `None` when the hand holds no upgrade.
+pub fn upgrade_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -> Option<()> {
+    let upgrade = Upgrade::of_item(&click.stack?.item().id(host))?;
+    let player = host.player(click.player)?;
+    let level = player.level(host)?;
+    if !crate::fresh_click(click.player) {
+        return Some(());
+    }
+    let dimension = level.dimension_id().to_owned();
+    let here = crate::block_at(host, level, click.pos)?;
+    let say = |host: &mut dyn ServerHost, line: String| {
+        let _ = player.action_bar(host, mod_api::Text::literal(line));
+    };
+    if Pipe::of_block(&here).is_some() {
+        say(host, "Use the upgrade on the block the pipes pull from, not on the pipe".to_owned());
+        return Some(());
+    }
+    let (pulled, now) = with_marks(host, |m| {
+        let pulled = [Pipe::Energy, Pipe::Item].into_iter().any(|p| m.has(p, &dimension, click.pos));
+        ((pulled, m.upgrade(&dimension, click.pos)), false)
+    })?;
+    if !pulled {
+        say(host, "Tell the energy or item pipes to pull from it with the Kappa Wrench first".to_owned());
+        return Some(());
+    }
+    if now == Some(upgrade) {
+        say(host, format!("It has a {} Pipe Upgrade already", upgrade.name()));
+        return Some(());
+    }
+    if !crate::take_from_hand(host, click.player, click.hand) {
+        return Some(());
+    }
+    let old = with_marks(host, |m| (m.set_upgrade(&dimension, click.pos, upgrade), true)).flatten();
+    if let Some(old) = old {
+        crate::give(host, click.player, old.item());
+    }
+    say(host, format!("{} Pipe Upgrade: the pipes pull {}", upgrade.name(), upgrade_line(Some(upgrade))));
+    level.play_sound(host, "minecraft:block.smithing_table.use", click.pos.map(|v| f64::from(v) + 0.5), mod_api::SoundSource::Blocks, 0.6, 1.4);
+    Some(())
+}
+
 // ---- The wrench ----
 
 /// A right-click with the Kappa Wrench: on a block beside pipes, the pipes there pull from it (or
@@ -575,6 +775,10 @@ pub fn wrench_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) 
     if let Some(pipe) = Pipe::of_block(&here) {
         let ends = network(host, level, pipe, &[click.pos]);
         let pulled = with_marks(host, |m| (ends.iter().filter(|(q, _)| m.has(pipe, &dimension, *q)).count(), false)).unwrap_or(0);
+        if pipe == Pipe::Cable {
+            say(host, format!("{}: {} block{} joined", pipe.name(), ends.len(), if ends.len() == 1 { "" } else { "s" }));
+            return Some(());
+        }
         say(host, format!("{}: {} block{} joined, pulling from {pulled}", pipe.name(), ends.len(), if ends.len() == 1 { "" } else { "s" }));
         return Some(());
     }
@@ -589,6 +793,17 @@ pub fn wrench_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) 
     for pipe in kinds {
         let now = with_marks(host, |m| (m.toggle(pipe, &dimension, click.pos), true)).unwrap_or(false);
         said.push(format!("{} {} {name}", pipe.name(), if now { "now pull from" } else { "no longer pull from" }));
+    }
+    let (upgrade, back) = with_marks(host, |m| {
+        let back = m.orphan_upgrade(&dimension, click.pos);
+        ((m.upgrade(&dimension, click.pos), back), back.is_some())
+    })
+    .unwrap_or((None, None));
+    if let Some(back) = back {
+        crate::give(host, click.player, back.item());
+        said.push(format!("its {} Pipe Upgrade comes back", back.name()));
+    } else if upgrade.is_some() || said.iter().any(|s| s.contains("now pull")) {
+        said.push(upgrade_line(upgrade));
     }
     say(host, said.join("; "));
     Some(())
@@ -610,6 +825,38 @@ mod tests {
         assert!(!m.has(Pipe::Energy, "minecraft:overworld", [1, 2, 3]));
         assert_eq!(m.of(Pipe::Item), vec![("minecraft:overworld".to_owned(), [1, 2, 3])]);
         assert!(Marks::decode("junk\nX\tw\t1\t2\t3\n").marks.is_empty());
+    }
+
+    #[test]
+    fn upgrades_go_on_blocks_swap_and_come_back_with_the_last_pipe() {
+        let ow = "minecraft:overworld";
+        let mut m = Marks::default();
+        m.toggle(Pipe::Energy, ow, [1, 2, 3]);
+        m.toggle(Pipe::Item, ow, [1, 2, 3]);
+        assert_eq!(m.set_upgrade(ow, [1, 2, 3], Upgrade::Basic), None);
+        assert_eq!(m.set_upgrade(ow, [1, 2, 3], Upgrade::Advanced), Some(Upgrade::Basic));
+        assert_eq!(m.of_upgraded(Pipe::Item), vec![(ow.to_owned(), [1, 2, 3], Some(Upgrade::Advanced))]);
+        assert_eq!(Marks::decode(&m.encode()), m);
+        // A marks file from before upgrades still reads.
+        assert_eq!(Marks::decode("E\tminecraft:overworld\t1\t2\t3\n").marks.len(), 1);
+        m.toggle(Pipe::Energy, ow, [1, 2, 3]);
+        assert_eq!(m.orphan_upgrade(ow, [1, 2, 3]), None, "the item pipes still pull from it");
+        m.toggle(Pipe::Item, ow, [1, 2, 3]);
+        assert_eq!(m.orphan_upgrade(ow, [1, 2, 3]), Some(Upgrade::Advanced));
+        assert_eq!(m.upgrade(ow, [1, 2, 3]), None);
+    }
+
+    #[test]
+    fn upgrades_go_faster_step_by_step() {
+        let mut last = (energy_rate(None), item_rate(None).0 as f64 / item_rate(None).1 as f64);
+        for u in Upgrade::ALL {
+            let now = (energy_rate(Some(u)), item_rate(Some(u)).0 as f64 / item_rate(Some(u)).1 as f64);
+            assert!(now.0 > last.0 && now.1 > last.1, "{u:?}");
+            assert_eq!(Upgrade::of_item(u.item()), Some(u));
+            last = now;
+        }
+        assert_eq!(item_rate(Some(Upgrade::Ultimate)), (64, 1), "Pipez's ultimate");
+        assert_eq!(upgrade_line(None), "6,400 FE a tick, 8 items every 10 ticks");
     }
 
     #[test]

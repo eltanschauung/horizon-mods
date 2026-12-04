@@ -2,11 +2,11 @@
   "parent": "minecraft:block/cube",
   "textures": {
     "north": "kappa_tech:block/kappa_extractor_front",
-    "south": "kappa_tech:block/kappa_extractor_side",
-    "east": "kappa_tech:block/kappa_extractor_side",
-    "west": "kappa_tech:block/kappa_extractor_side",
-    "up": "kappa_tech:block/kappa_extractor_top",
-    "down": "kappa_tech:block/kappa_extractor_top",
-    "particle": "kappa_tech:block/kappa_extractor_side"
+    "south": "kappa_tech:block/kappa_casing_side",
+    "east": "kappa_tech:block/kappa_casing_side",
+    "west": "kappa_tech:block/kappa_casing_side",
+    "up": "kappa_tech:block/kappa_casing_top",
+    "down": "kappa_tech:block/kappa_casing_bottom",
+    "particle": "kappa_tech:block/kappa_casing_side"
   }
 }
