@@ -1,6 +1,6 @@
 id = "horizon_hugs"
 name = "Horizon Hugs"
-version = "0.1.0"
+version = "0.1.1"
 description = "Sneak and right-click a nearby player to hug them."
 authors = ["eltanschauung"]
 api = "0.2"
@@ -39,4 +39,18 @@ helper = "src/mixins/client.rs"
 bindings = [
   {name = "game", ty = "&Game<'_>", value = "&*self"},
   {name = "consumed", ty = "bool", value = "$value"},
+]
+
+[[native.mixin]]
+id = "hug_title_scale"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::titles::Game::draw_title"
+selector = "self.titles.title(w, h, partial, font, background)"
+ordinal = 0
+require = 1
+helper = "src/mixins/title-scale.rs"
+bindings = [
+  {name = "draws", ty = "Vec<hud_layout::GuiDraw>", value = "$value"},
+  {name = "game", ty = "&Game<'_>", value = "self"},
+  {name = "batch", ty = "&HudBatch", value = "&*batch"},
 ]

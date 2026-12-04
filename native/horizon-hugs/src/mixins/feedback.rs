@@ -8,6 +8,8 @@ use horizon_client::{
 use horizon_protocol::packets::play::{self, Clientbound};
 use mod_api::SoundSource;
 
+pub const TITLE_MARKER: &str = "horizon_hugs:centered_message";
+
 pub fn interact(game: &mut Game<'_>, conn: u32, id: i32, hand: Hand) -> Option<bool> {
     let hub = &game.lan.as_ref()?.hub;
     let sender = hub.guest(conn)?;
@@ -80,6 +82,10 @@ pub fn interact(game: &mut Game<'_>, conn: u32, id: i32, hand: Hand) -> Option<b
             recipient_line,
         ),
     ] {
+        let title = title.with_style(&Style {
+            insertion: Some(TITLE_MARKER.into()),
+            ..Style::default()
+        });
         game.native_send(
             player.uuid(),
             Clientbound::SetTitleText(play::Text {
