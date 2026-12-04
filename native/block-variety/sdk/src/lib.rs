@@ -16,6 +16,7 @@ use std::sync::Arc;
 mod chisel_ui;
 mod copper;
 mod frames;
+mod loot;
 mod furniture;
 mod furniture_ids;
 mod groups;
@@ -273,7 +274,7 @@ impl Hooks for Mod {
     }
 
     fn loot_table_load(&self, _: &dyn DataLoadContext, event: &mut LootTableLoadEvent<'_>) {
-        frames::fix_loot_conditions(event.id, event.table);
+        loot::fix_block_loot_conditions(event.id, event.table);
     }
 
     fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
