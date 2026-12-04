@@ -185,8 +185,9 @@ mod tests {
 /// `THShotLib.getRotationVector`: `v` swung `degrees` sideways about its own upright, times `force`.
 pub fn rotation_vector(v: V3, degrees: f32, force: f64) -> V3 {
     let flat = ((v.x * v.x + v.z * v.z) as f32).sqrt();
-    let yaw = (-v.x as f32).atan2(v.z as f32);
-    let pitch = (-v.y as f32).atan2(flat);
+    // The f64 entry point keeps the native mod compatible with older Linux runtimes.
+    let yaw = (-v.x).atan2(v.z) as f32;
+    let pitch = (-v.y).atan2(f64::from(flat)) as f32;
     let a = degrees / 180.0 * std::f32::consts::PI;
     let (sa, ca) = (f64::from(a.sin()), f64::from(a.cos()));
     let (sy, cy) = (f64::from(yaw.sin()), f64::from(yaw.cos()));
