@@ -26,6 +26,7 @@ pub mod fairies;
 mod jars;
 pub mod machines;
 mod pipes;
+mod recipes;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -67,6 +68,11 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         GAS_PIPE => "Joins burning furnaces, blast furnaces and smokers to Kappa Boilers, which they heat for nothing, and boilers to Moisture Turbines",
         TURBINE => "Turns a Kappa Boiler's steam into power (beside it or on gas pipes). Each side in water gives a little power too",
         WRENCH => "Right-click a block beside a pipe: the pipes pull from it, or stop. On a pipe: what it joins",
+        "kappa_tech:basic_pipe_upgrade" => "Use it on a block the pipes pull from: 16,384 FE a tick, 16 items every 10 ticks",
+        "kappa_tech:improved_pipe_upgrade" => "Use it on a block the pipes pull from: 32,768 FE a tick, 16 items every 5 ticks",
+        "kappa_tech:advanced_pipe_upgrade" => "Use it on a block the pipes pull from: 65,536 FE a tick, 32 items every 5 ticks",
+        "kappa_tech:ultimate_pipe_upgrade" => "Use it on a block the pipes pull from: 131,072 FE a tick, 64 items a tick",
+        "kappa_tech:infinity_pipe_upgrade" => "Use it on a block the pipes pull from: all the power and 4,096 items a tick. Creative only",
         terminal::TERMINAL => "Shows every container its Network Cables reach (and those beside it) as one store: search, sort, take and put away, and craft from it. JEI's + fills the grid from it",
         terminal::CABLE => "Joins chests and other containers to a Kappa Terminal",
         "kappa_tech:iron_chest" => "54 slots. Upgrade it in place with an Iron to Gold Chest Upgrade",
@@ -98,6 +104,11 @@ const TOOLTIP_ITEMS: &[&str] = &[
     ITEM_PIPE,
     GAS_PIPE,
     WRENCH,
+    "kappa_tech:basic_pipe_upgrade",
+    "kappa_tech:improved_pipe_upgrade",
+    "kappa_tech:advanced_pipe_upgrade",
+    "kappa_tech:ultimate_pipe_upgrade",
+    "kappa_tech:infinity_pipe_upgrade",
     infuser::INFUSER,
     infuser::KAPPA_ALLOY,
     infuser::UPGRADED_ALLOY,
@@ -169,7 +180,7 @@ fn middle(pos: [i32; 3]) -> [f64; 3] {
     pos.map(|v| f64::from(v) + 0.5)
 }
 
-fn stack_of(host: &dyn Host, item: &str) -> Option<ItemStack> {
+pub(crate) fn stack_of(host: &dyn Host, item: &str) -> Option<ItemStack> {
     let key = host.item_key(&mod_api::Identifier::parse(item).ok()?)?;
     ItemStack::new(key, 1)
 }
@@ -215,7 +226,7 @@ fn sound(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], sound: &str,
 
 /// Takes one `item` from the acting player's main hand: whether it was there to take. Creative
 /// players keep theirs.
-fn take_from_hand(host: &mut dyn ServerHost, player: u128, hand: Hand) -> bool {
+pub(crate) fn take_from_hand(host: &mut dyn ServerHost, player: u128, hand: Hand) -> bool {
     let place = ItemPlace::PlayerHand { player, hand };
     let Some(stack) = place.stack(host) else { return false };
     if host.player(player).and_then(|p| p.has_infinite_materials(host)) == Some(true) {
@@ -226,7 +237,7 @@ fn take_from_hand(host: &mut dyn ServerHost, player: u128, hand: Hand) -> bool {
 }
 
 /// Hands one `item` to `player`, into the first room; dropped at their feet when there is none.
-fn give(host: &mut dyn ServerHost, player: u128, item: &str) {
+pub(crate) fn give(host: &mut dyn ServerHost, player: u128, item: &str) {
     let Some(stack) = stack_of(host, item) else { return };
     let resource = ItemResource::of(&stack);
     let given = host
@@ -649,6 +660,7 @@ impl mod_api::Hooks for Mod {
     fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
         let HostSide::Server(host) = host else { return Flow::Continue };
         let handled = pipes::wrench_click(host, event.click).is_some()
+            || pipes::upgrade_click(host, event.click).is_some()
             || cell::click_block(host, event.click).is_some()
             || infuser::click_block(host, event.click).is_some()
             || chests::click_block(host, event.click).is_some()
@@ -674,6 +686,24 @@ impl mod_api::Hooks for Mod {
             _ => {}
         }
         Flow::Continue
+    }
+
+    /// The recipes, handed to the server's data load: a native package's own `data/` recipes
+    /// were not loaded, so JEI and the crafting table never saw them.
+    fn data_pack_files(&self, _: &mut dyn ServerHost, event: &mut mod_api::DataPackFilesEvent<'_>) {
+        for (path, json) in recipes::FILES {
+            event.files.push(((*path).to_owned(), json.as_bytes().to_vec()));
+        }
+    }
+
+    /// The server's crafting recipes sent to each joining player, so the client's JEI and
+    /// recipe book list this mod's (the client's own table has no native package's recipes).
+    fn datapack_sync(&self, _: &mut dyn ServerHost, event: &mut mod_api::DatapackSyncEvent<'_>) {
+        for kind in recipes::SYNCED_TYPES {
+            if !event.recipe_types.iter().any(|t| t == kind) {
+                event.recipe_types.push((*kind).to_owned());
+            }
+        }
     }
 
     fn recipe_sources(&self, host: &mut dyn ServerHost, event: &mut mod_api::RecipeSourcesEvent<'_>) {
@@ -720,9 +750,7 @@ impl mod_api::Hooks for Mod {
         let tick = TICKS.fetch_add(1, Ordering::Relaxed);
         pipes::energy_tick(host);
         terminal::tick(host, tick);
-        if tick % pipes::ITEM_EVERY == 0 {
-            pipes::item_tick(host);
-        }
+        pipes::item_tick(host, tick);
         if tick % 20 == 0 {
             second(host);
         }

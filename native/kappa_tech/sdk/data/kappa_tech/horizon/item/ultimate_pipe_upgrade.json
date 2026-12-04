@@ -1,0 +1,10 @@
+{
+  "template": "minecraft:paper",
+  "max_stack_size": 16,
+  "rarity": "epic",
+  "components": {
+    "minecraft:item_name": {
+      "translate": "item.kappa_tech.ultimate_pipe_upgrade"
+    }
+  }
+}

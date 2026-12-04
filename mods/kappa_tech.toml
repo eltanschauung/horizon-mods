@@ -1,7 +1,7 @@
 id = "kappa_tech"
 kind = "native-mod"
 name = "Kappa Tech Beta"
-summary = "Touhou power and storage: fairy-powered Kappa machines, a Mekanism-like cell and infuser, Pipez-like pipes, Iron Chests and a Refined Storage-like terminal."
+summary = "Touhou power and storage: fairy-powered Kappa machines, a Mekanism-like cell and infuser, Pipez's pipes and upgrades, Iron Chests and a Refined Storage-like terminal."
 description = """
 Kappa machines that make power (FE) out of fairies and flowers, for the Touhou mods. **Beta:** everything works, but expect changes.
 
@@ -11,12 +11,13 @@ Kappa machines that make power (FE) out of fairies and flowers, for the Touhou m
 - **Kappa Cell:** holds 6,400,000 FE, like Mekanism's Advanced Energy Cube.
 - **Doll Charger:** spends power to look after [Alice Dolls Restringed](https://playhorizon.dev/mods/alice_dolls_native)' dolls nearby.
 - **Metallurgic Infuser:** works like Mekanism's. Kappa Alloy (iron and gold) infused with diamond becomes Upgraded Kappa Alloy.
-- **Kappa pipes**, after Pipez: energy, item and gas pipes. The Kappa Wrench tells them what to pull from.
+- **Kappa pipes**, with Pipez's models: energy, item and gas pipes. The Kappa Wrench (Pipez's, in Kappa teal) tells them what to pull from.
+- **Pipe upgrades**, after Pipez's: basic, improved, advanced and ultimate (and a creative-only infinity). Used on a block the pipes pull from, one speeds what they pull from it, up to 131,072 FE and 64 items a tick.
 - **Iron Chests:** iron (54 slots), gold (81), diamond, obsidian and netherite (108). A chest upgrade (8 of the tier's material around an Upgraded Kappa Alloy) turns a chest into the next tier in place, with its items kept: wood, iron, gold, diamond, obsidian, netherite.
 - **Kappa Terminal and Network Cable:** every container the cables reach shows as one store you can search, sort, take from and put away into. Its crafting grid crafts from the store, and JEI's "+" fills the grid from it.
 
-Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. The code is MIT. The Iron Chests textures are GPL-3.0 (progwml6 and contributors). The Doll Charger is Mekanism's Chargepad (MIT, model by CyanideX). The Touhou Items star and Touhou Mobs fairies are used with their creators' permission. Touhou Project by ZUN: a non-commercial fan work. No Minecraft code or assets are included."""
-authors = ["mxpbxb", "progwml6 and contributors (Iron Chests textures, GPL-3.0)", "CyanideX (Mekanism Chargepad model, MIT)"]
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. The code is MIT. The Iron Chests textures are GPL-3.0 (progwml6 and contributors). The pipes, wrench and upgrades are Pipez's (henkelmax, used with permission). The Gensokyo Bloom is Botania's Daybloom, and Fairy Milk and Bloom Nectar its mana bottle recoloured (Vazkii, Botania License). The Doll Charger is Mekanism's Chargepad (MIT, model by CyanideX). The Touhou Items star and Touhou Mobs fairies are used with their creators' permission. Touhou Project by ZUN: a non-commercial fan work. No Minecraft code or assets are included."""
+authors = ["mxpbxb", "progwml6 and contributors (Iron Chests textures, GPL-3.0)", "CyanideX (Mekanism Chargepad model, MIT)", "henkelmax (Pipez pipes, wrench and upgrades, with permission)", "Vazkii (Botania Daybloom and mana bottle, Botania License)"]
 owners = ["mxpbxb"]
 owner_ids = [73505523]
 license = "MIT AND GPL-3.0-only"
@@ -32,3 +33,11 @@ game = "26.3"
 file = "kappa_tech-0.3.9.hmod"
 sha256 = "2672ed093155170247e8fa737643f8d30e70c1a82aea0fd73794d1fa8ccbd9ce"
 changelog = "First release (beta)."
+
+[[versions]]
+version = "0.4.0"
+published = "2026-12-04"
+game = "26.3"
+file = "kappa_tech-0.4.0.hmod"
+sha256 = "cbf47d71a5e126fab2401050d45cb2a3d44e1bd51417e46cfe53f2dd253a538c"
+changelog = "Pipe upgrades after Pipez's (basic to ultimate, creative infinity). The pipes and the wrench are Pipez's. The Kappa Extractor has a new face, and the Gensokyo Bloom, Fairy Milk and Bloom Nectar Botania's art. The recipes now show in JEI."
