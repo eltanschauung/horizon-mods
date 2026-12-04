@@ -14,7 +14,7 @@ mod render;
 mod table_tuning;
 mod trades;
 mod weapons;
-pub use danmaku::{cancel_bullet, hit_target, number as shot_number};
+pub use danmaku::{cancel_bullet, hit_target, number as shot_number, play_impact_sound};
 pub use fairies::despawn_level;
 pub use hourai::EFFECT as HOURAI_EFFECT;
 pub use items::{read_tag as read_shot_data, write_tag as write_shot_data};

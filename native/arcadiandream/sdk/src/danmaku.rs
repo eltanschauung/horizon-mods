@@ -3,12 +3,36 @@
 
 use mod_api::serde_json::{Value, json};
 use mod_api::{
-    GameMode, HostTransaction, Identifier, InteractionResult, ItemPlace, ServerHost, UseItemEvent,
+    GameMode, HostTransaction, Identifier, InteractionResult, ItemPlace, LevelRef, RandomSource,
+    ServerHost, SoundSource, UseItemEvent,
 };
 
 use crate::{config, items};
 
 pub const FAMILIES: [&str; 6] = ["amulet", "bubble", "circle", "kunai", "pellet", "star"];
+
+const FIRE_SOUND: &str = "arcadiandream:entity.danmaku.fire";
+const HIT_SOUND: &str = "arcadiandream:entity.danmaku.hit";
+
+fn sound_pitch(host: &mut dyn ServerHost, level: LevelRef) -> f32 {
+    level.with_random(host, |random| 1.0 + (random.next_float() - 0.5) * 0.1)
+        .unwrap_or(1.0)
+}
+
+pub(crate) fn play_fire_sound(
+    host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], source: SoundSource,
+) {
+    let pitch = sound_pitch(host, level);
+    level.play_sound(host, FIRE_SOUND, at, source, 1.0, pitch);
+}
+
+pub fn play_impact_sound(host: &mut dyn ServerHost, at: [f64; 3]) {
+    let Some(level) = host.level(host.dimension()) else {
+        return;
+    };
+    let pitch = sound_pitch(host, level);
+    level.play_sound(host, HIT_SOUND, at, SoundSource::Neutral, 0.8, pitch);
+}
 
 pub fn fire(
     host: &mut dyn ServerHost,
@@ -111,6 +135,9 @@ pub fn fire_hand(
     }
     if !fired {
         return None;
+    }
+    if let Some(at) = player.entity().position(host) {
+        play_fire_sound(host, level, at, SoundSource::Players);
     }
     let cooldown = number(&data, "cooldown", 5.0).clamp(1.0, 600.0)
         * number(config::config(), "danmakuCooldownMultiplier", 1.0).clamp(1.0, 4.0);
@@ -436,15 +463,9 @@ pub fn dispense(
     if remainder.damage() >= durability.saturating_sub(1) {
         return Some((Some(remainder), 1001));
     }
-    let step = match event.facing {
-        mod_api::Direction::Down => [0.0, -1.0, 0.0],
-        mod_api::Direction::Up => [0.0, 1.0, 0.0],
-        mod_api::Direction::North => [0.0, 0.0, -1.0],
-        mod_api::Direction::South => [0.0, 0.0, 1.0],
-        mod_api::Direction::West => [-1.0, 0.0, 0.0],
-        mod_api::Direction::East => [1.0, 0.0, 0.0],
-    };
-    let at = [0, 1, 2].map(|i| f64::from(event.pos[i]) + 0.5 + step[i] * 0.7);
+    let step = event.facing.normal().map(f64::from);
+    let center = event.pos.map(|axis| f64::from(axis) + 0.5);
+    let at = std::array::from_fn(|i| center[i] + step[i] * 0.7);
     let speed = number(&data, "speed", 1.0).clamp(0.01, 4.0);
     let stack = projectile_item(host, family, &data)?.to_nbt(host)?;
     let id = host.summon(
@@ -468,5 +489,12 @@ pub fn dispense(
         return Some((Some(remainder), 1001));
     }
     remainder.set_damage(remainder.damage() + 1);
+    if let Some(level) = host.level(event.dimension)
+        && level.play_sound(host, FIRE_SOUND, center, SoundSource::Blocks, 1.0, 1.0)
+    {
+        // Event 0 suppresses the vanilla click and smoke. Keep only the smoke.
+        level.level_event(host, 2000, event.pos, event.facing as i32);
+        return Some((Some(remainder), 0));
+    }
     Some((Some(remainder), 1000))
 }

@@ -9,8 +9,13 @@ fn danmaku_impact(
     if value || !kind.starts_with("arcadiandream:") || !kind.ends_with("_bullet") {
         return value;
     }
-    let Hit::Entity { who, .. } = hit else {
-        return true;
+    let (who, at) = match hit {
+        Hit::Block { at, .. } => {
+            mod_arcadiandream::play_impact_sound(host, [at.x, at.y, at.z]);
+            return true;
+        }
+        Hit::Entity { who, at } => (who, at),
+        Hit::None => return true,
     };
     let victim = match who {
         Who::Mob(id) => host.entity(id),
@@ -36,6 +41,10 @@ fn danmaku_impact(
     if let Some(victim) = victim {
         let direct = host.entity(shot.id);
         mod_arcadiandream::hit_target(host, victim, owner, direct, kind, &data);
+    }
+    // Kunai pierce entities silently. They still make the sound on block impact.
+    if kind != "arcadiandream:kunai_bullet" {
+        mod_arcadiandream::play_impact_sound(host, [at.x, at.y, at.z]);
     }
     true
 }

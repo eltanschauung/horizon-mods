@@ -421,7 +421,9 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
                 ["circle", "kunai", "pellet"][usize::from(data.bullet) % 3]
             };
             let time = level.day_time(host).unwrap_or_default() as f64;
-            fire(host, living, family, pos, at, &spell, time);
+            if fire(host, living, family, pos, at, &spell, time) == Some(true) {
+                crate::danmaku::play_fire_sound(host, level, pos, mod_api::SoundSource::Hostile);
+            }
             data.cooldown = number(&spell, "cooldown", 30.0).max(1.0) as i32;
         }
     } else {
@@ -445,7 +447,7 @@ fn fire(
     to: [f64; 3],
     spell: &Value,
     time: f64,
-) -> Option<()> {
+) -> Option<bool> {
     let stack = crate::danmaku::projectile_item(host, family, spell)?;
     let kind = mod_api::Identifier::parse(&format!("arcadiandream:{family}_bullet")).ok()?;
     let d = distance(from, to).max(0.01);
@@ -457,6 +459,7 @@ fn fire(
     let density = number(spell, "density", 1.0).clamp(1.0, 40.0) as usize;
     let pattern = spell["pattern"].as_str().unwrap_or("spread");
     let speed = number(spell, "speed", 0.5).clamp(0.0, 4.0);
+    let mut fired = false;
     for (n, (angle, layer)) in directions(pattern, density).into_iter().enumerate() {
         let spread = number(spell, "divergence", 0.0)
             + if matches!(pattern, "spread" | "rain") {
@@ -484,9 +487,10 @@ fn fire(
         {
             shot.entity().set_velocity(host, velocity);
             shot.entity().set_no_gravity(host, true);
+            fired = true;
         }
     }
-    Some(())
+    Some(fired)
 }
 
 fn charm_mode(host: &mut dyn ServerHost, player: PlayerRef) -> Option<u64> {
