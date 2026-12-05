@@ -1,7 +1,7 @@
 {
   "sound_event": "johnny_rebel_music_discs:music_disc.reparations",
   "description": {
-    "translate": "item.johnny_rebel_music_discs.music_disc_reparations.desc"
+    "translate": "jukebox_song.johnny_rebel_music_discs.reparations"
   },
   "length_in_seconds": 224.131,
   "comparator_output": 10

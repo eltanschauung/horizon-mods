@@ -2,7 +2,17 @@
 struct JohnnyRebelMusicDiscs;
 
 #[mod_api::horizon_mod]
-impl mod_api::Hooks for JohnnyRebelMusicDiscs {}
+impl mod_api::Hooks for JohnnyRebelMusicDiscs {
+    fn loot_table_load(
+        &self,
+        _: &dyn mod_api::DataLoadContext,
+        event: &mut mod_api::LootTableLoadEvent<'_>,
+    ) {
+        loot::add_music_discs(event.table);
+    }
+}
+
+mod loot;
 
 // Horizon 26.3 omits custom songs from the synced registry. Use negative IDs
 // for this mod's tracks so ordinary registry IDs remain unambiguous.

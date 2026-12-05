@@ -1,6 +1,6 @@
 id = "johnny_rebel_music_discs"
 name = "Johnny Rebel Music Discs"
-version = "0.1.0"
+version = "0.1.1"
 description = "Five Johnny Rebel tracks as playable jukebox discs."
 api = "0.2"
 side = "both"
