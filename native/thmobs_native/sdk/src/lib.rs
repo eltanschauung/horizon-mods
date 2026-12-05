@@ -1358,11 +1358,6 @@ impl Server {
             if !rule.biomes.contains(&biome.strip_prefix("minecraft:").unwrap_or(&biome)) {
                 continue;
             }
-            let mob = if matches!(mob.id, "fairy" | "woodland_fairy") {
-                choose_fairy_variant(host, level, &cfg, &biome, &mut self.rng).unwrap_or(mob)
-            } else {
-                mob
-            };
             let Some(chosen) = cfg.rule(mob) else { continue };
             let block_light = level
                 .brightness(host, LightLayer::Block, [x, y, z])
@@ -1468,28 +1463,6 @@ impl Server {
             }
         }
     }
-}
-
-fn choose_fairy_variant(
-    host: &dyn ServerHost,
-    level: LevelRef,
-    cfg: &config::Config,
-    biome: &str,
-    rng: &mut Rng,
-) -> Option<&'static mobs::Mob> {
-    let fairy = mobs::by_kind("fairy")?;
-    let woodland = mobs::by_kind("woodland_fairy")?;
-    let weight = |mob| cfg.rule(mob).map_or(0, |rule| rule.weight);
-    let has = |tag| level.biome_in_tag(host, biome, tag) == Some(true);
-    let forest = has("minecraft:is_forest") || has("c:is_forest");
-    let plains = has("minecraft:is_plains") || has("c:is_plains")
-        || matches!(biome, "minecraft:plains" | "minecraft:sunflower_plains" | "minecraft:snowy_plains");
-    // Leave the combined spawn budget alone. Bias the redraw towards the biome's fairy
-    // without overriding either species' configured enable switch or relative weight.
-    let preferred = |n: u32, preferred| if preferred { n.saturating_mul(3) } else { n };
-    let normal = preferred(weight(fairy), plains && !forest);
-    let woods = preferred(weight(woodland), forest && !plains);
-    Some(if rng.int(normal.saturating_add(woods)) < normal { fairy } else { woodland })
 }
 
 /// The shots a special fires from where its shot is, this tick: `target` is the nearest player's

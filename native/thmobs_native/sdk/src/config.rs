@@ -213,8 +213,8 @@ mod tests {
         let updated = Config::parse("woodland_fairy = off\nfrost_fairy = on 8 1 2\n");
         let woodland = MOBS.iter().find(|m| m.id == "woodland_fairy").unwrap();
         let frost = MOBS.iter().find(|m| m.id == "frost_fairy").unwrap();
-        assert_eq!(old.rule(woodland).map(|r| (r.weight, r.min, r.max)), Some((15, 1, 6)));
-        assert_eq!(old.rule(frost).map(|r| (r.weight, r.min, r.max)), Some((10, 1, 3)));
+        assert_eq!(old.rule(woodland).map(|r| (r.weight, r.min, r.max)), Some((30, 1, 6)));
+        assert_eq!(old.rule(frost).map(|r| (r.weight, r.min, r.max)), Some((20, 1, 3)));
         assert_eq!(updated.rule(woodland), None);
         assert_eq!(updated.rule(frost).map(|r| r.weight), Some(8));
     }

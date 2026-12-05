@@ -176,17 +176,20 @@ const END: &[&str] = &["the_end", "end_highlands", "end_midlands", "small_end_is
 
 const FAIRY_AI: Ai = ai(0.3, 16.0, 8.0, 2);
 
+const FAIRY_SPAWN: Option<Spawn> = spawn(30, 1, 6, FAIRY_BIOMES, Light::Fairy);
+const ICE_FAIRY_SPAWN: Option<Spawn> = spawn(20, 1, 3, COLD, Light::Any);
+
 pub const MOBS: &[Mob] = &[
     // ---- Touhou Items Mod ----
     Mob {
         id: "fairy", name: "Fairy", look: Look::Model("kaguya/ModelTHFairy", &["fairy_0", "fairy_1", "fairy_2"]),
         health: 2.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
-        spawn: spawn(30, 1, 6, FAIRY_BIOMES, Light::Fairy), burns: false, npc: false, egg: (0x8FD3FF, 0xFFFFFF),
+        spawn: FAIRY_SPAWN, burns: false, npc: false, egg: (0x8FD3FF, 0xFFFFFF),
     },
     Mob {
         id: "woodland_fairy", name: "Woodland Fairy", look: Look::Model("kaguya/ModelTHFairy", &["fairy_0", "fairy_1", "fairy_2"]),
         health: 10.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
-        spawn: spawn(15, 1, 6, FAIRY_BIOMES, Light::Fairy), burns: false, npc: false, egg: (0x8FD3FF, 0xFFFFFF),
+        spawn: FAIRY_SPAWN, burns: false, npc: false, egg: (0x8FD3FF, 0xFFFFFF),
     },
     Mob {
         id: "sunflower_fairy", name: "Sunflower Fairy", look: Look::Model("kaguya/ModelSunFlowerFairy", &["fairy_10"]),
@@ -326,12 +329,12 @@ pub const MOBS: &[Mob] = &[
     Mob {
         id: "ice_fairy", name: "Ice Fairy", look: Look::Model("jtg/ModelTHFairyIce", &["fairy_ice"]),
         health: 10.0, ai: ai(0.6, 12.0, 12.0, 3), attack: attack::ice_fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
-        spawn: spawn(20, 1, 3, COLD, Light::Any), burns: false, npc: false, egg: (0xB8E8FF, 0x4080FF),
+        spawn: ICE_FAIRY_SPAWN, burns: false, npc: false, egg: (0xB8E8FF, 0x4080FF),
     },
     Mob {
         id: "frost_fairy", name: "Frost Fairy", look: Look::Model("jtg/ModelTHFairyIce", &["fairy_ice"]),
         health: 16.0, ai: ai(0.6, 12.0, 12.0, 3), attack: attack::ice_fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
-        spawn: spawn(10, 1, 3, COLD, Light::Any), burns: false, npc: false, egg: (0xB8E8FF, 0x4080FF),
+        spawn: ICE_FAIRY_SPAWN, burns: false, npc: false, egg: (0xB8E8FF, 0x4080FF),
     },
     Mob {
         id: "nether_fairy", name: "Nether Fairy", look: Look::Model("jtg/ModelTHFairyJTG", &["fairy_zombie"]),
