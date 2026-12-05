@@ -427,10 +427,23 @@ fn convert_pillar(
 }
 
 pub fn interact(host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
-    let HostSide::Server(host) = host else {
-        return Flow::Continue;
-    };
     let pos = event.click.pos;
+    let host = match host {
+        HostSide::Client(host) => {
+            let block = host
+                .level(host.dimension())
+                .and_then(|level| level.block(host, pos))
+                .map(|block| block.id(host));
+            if matches!(block.as_deref(), Some(PILLAR | SHRINE)) {
+                // The click packet still reaches the server. Consuming it here
+                // prevents held-item use or another click with the off hand.
+                *event.cancellation_result = InteractionResult::SuccessServer;
+                return Flow::Cancel;
+            }
+            return Flow::Continue;
+        }
+        HostSide::Server(host) => host,
+    };
     let uuid = event.click.player;
     let Some(player) = host.player(uuid) else {
         return Flow::Continue;
@@ -470,11 +483,21 @@ pub fn interact(host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flo
     } else if block == SHRINE {
         craft_ritual(host, level, pos, player);
     } else {
-        let hand = ItemPlace::PlayerHand {
+        let mut hand = ItemPlace::PlayerHand {
             player: uuid,
             hand: event.click.hand,
         };
-        if let Some(item) = hand.stack(host) {
+        let held = hand.stack(host).or_else(|| {
+            if event.click.hand != Hand::Main {
+                return None;
+            }
+            hand = ItemPlace::PlayerHand {
+                player: uuid,
+                hand: Hand::Off,
+            };
+            hand.stack(host)
+        });
+        if let Some(item) = held {
             let res = ItemResource::of(&item);
             let creative = player.game_mode(host) == Some(GameMode::Creative);
             let _ = host.transaction(|host, tx| {
