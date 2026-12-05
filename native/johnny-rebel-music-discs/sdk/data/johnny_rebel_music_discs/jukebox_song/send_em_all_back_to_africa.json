@@ -1,0 +1,8 @@
+{
+  "sound_event": "johnny_rebel_music_discs:music_disc.send_em_all_back_to_africa",
+  "description": {
+    "translate": "item.johnny_rebel_music_discs.music_disc_send_em_all_back_to_africa.desc"
+  },
+  "length_in_seconds": 200.62,
+  "comparator_output": 10
+}

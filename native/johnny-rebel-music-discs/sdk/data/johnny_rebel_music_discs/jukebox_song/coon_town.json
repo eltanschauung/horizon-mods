@@ -1,0 +1,8 @@
+{
+  "sound_event": "johnny_rebel_music_discs:music_disc.coon_town",
+  "description": {
+    "translate": "item.johnny_rebel_music_discs.music_disc_coon_town.desc"
+  },
+  "length_in_seconds": 149.68,
+  "comparator_output": 10
+}

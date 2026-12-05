@@ -1,0 +1,12 @@
+{
+  "template": "minecraft:music_disc_13",
+  "components": {
+    "minecraft:item_name": {
+      "translate": "item.johnny_rebel_music_discs.music_disc_affirmative_action"
+    },
+    "!minecraft:cooking_fuel": {},
+    "minecraft:jukebox_playable": "johnny_rebel_music_discs:affirmative_action"
+  },
+  "max_stack_size": 1,
+  "rarity": "rare"
+}

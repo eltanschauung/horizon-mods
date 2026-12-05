@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "johnny_rebel_music_discs:item/music_disc"
+  }
+}

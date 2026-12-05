@@ -1,0 +1,42 @@
+{
+  "music_disc.affirmative_action": {
+    "sounds": [
+      {
+        "name": "johnny_rebel_music_discs:music_disc/affirmative_action",
+        "stream": true
+      }
+    ]
+  },
+  "music_disc.reparations": {
+    "sounds": [
+      {
+        "name": "johnny_rebel_music_discs:music_disc/reparations",
+        "stream": true
+      }
+    ]
+  },
+  "music_disc.jesse_showed_up": {
+    "sounds": [
+      {
+        "name": "johnny_rebel_music_discs:music_disc/jesse_showed_up",
+        "stream": true
+      }
+    ]
+  },
+  "music_disc.send_em_all_back_to_africa": {
+    "sounds": [
+      {
+        "name": "johnny_rebel_music_discs:music_disc/send_em_all_back_to_africa",
+        "stream": true
+      }
+    ]
+  },
+  "music_disc.coon_town": {
+    "sounds": [
+      {
+        "name": "johnny_rebel_music_discs:music_disc/coon_town",
+        "stream": true
+      }
+    ]
+  }
+}

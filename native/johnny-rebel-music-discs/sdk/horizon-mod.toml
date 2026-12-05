@@ -1,0 +1,31 @@
+id = "johnny_rebel_music_discs"
+name = "Johnny Rebel Music Discs"
+version = "0.1.0"
+description = "Five Johnny Rebel tracks as playable jukebox discs."
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.mixin]]
+id = "encode-jukebox-song"
+kind = "HEAD"
+target = "horizon_client::game::lan::Game::lan_flush_effects"
+helper = "src/mixins/encode_jukebox_song.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "decode-jukebox-song"
+kind = "HEAD"
+target = "horizon_client::game::jukebox::jukebox_song_name"
+cancellable = true
+helper = "src/mixins/decode_jukebox_song.rs"
+bindings = [
+    { name = "id", ty = "i32", value = "id" },
+]
