@@ -68,6 +68,7 @@ impl Hooks for Mod {
         for (key, label, default) in [
             ("rotate", "minimap.rotate", false),
             ("show_coordinates", "minimap.coordinates", true),
+            (runtime::SHOW_WAYPOINTS, "minimap.show_waypoints", true),
             ("player_head", "minimap.player_head", false),
         ] {
             let _ = registrar.register_setting(SettingSpec::toggle(key, label, default));
