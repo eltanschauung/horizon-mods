@@ -41,3 +41,11 @@ game = "26.3"
 file = "kappa_tech-0.4.0.hmod"
 sha256 = "cbf47d71a5e126fab2401050d45cb2a3d44e1bd51417e46cfe53f2dd253a538c"
 changelog = "Pipe upgrades after Pipez's (basic to ultimate, creative infinity). The pipes and the wrench are Pipez's. The Kappa Extractor has a new face, and the Gensokyo Bloom, Fairy Milk and Bloom Nectar Botania's art. The recipes now show in JEI."
+
+[[versions]]
+version = "0.4.2"
+published = "2026-12-05"
+game = "26.3"
+file = "kappa_tech-0.4.2.hmod"
+sha256 = "1d696e7e609409062788789a88e61743558b00ca15b1ba7e82dd75a64ee06549"
+changelog = "Fixes JEI losing every mod's recipes since 0.4.0: the recipe sync asked for a recipe type that doesn't exist, so players got no recipes from the server. It now asks for the real types. Keeps 0.4.1's Nitori Doll recipe gating."

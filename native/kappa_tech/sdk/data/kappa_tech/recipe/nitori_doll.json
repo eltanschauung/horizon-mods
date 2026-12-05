@@ -1,14 +1,4 @@
 {
-  "neoforge:conditions": [
-    {
-      "type": "neoforge:item_exists",
-      "item": "alice_dolls:doll_core"
-    },
-    {
-      "type": "neoforge:item_exists",
-      "item": "alice_dolls:nitori_doll"
-    }
-  ],
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
@@ -23,5 +13,15 @@
   },
   "result": {
     "id": "alice_dolls:nitori_doll"
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "alice_dolls:doll_core"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "alice_dolls:nitori_doll"
+    }
+  ]
 }

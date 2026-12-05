@@ -696,8 +696,9 @@ impl mod_api::Hooks for Mod {
         }
     }
 
-    /// The server's crafting recipes sent to each joining player, so the client's JEI and
-    /// recipe book list this mod's (the client's own table has no native package's recipes).
+    /// The server's recipes of `recipes::SYNCED_TYPES` sent to each joining player, so the
+    /// client's JEI and recipe book list this mod's (the client's own table has no native
+    /// package's recipes) beside every other mod's.
     fn datapack_sync(&self, _: &mut dyn ServerHost, event: &mut mod_api::DatapackSyncEvent<'_>) {
         for kind in recipes::SYNCED_TYPES {
             if !event.recipe_types.iter().any(|t| t == kind) {
@@ -759,6 +760,18 @@ impl mod_api::Hooks for Mod {
 
 #[cfg(test)]
 mod tests {
+    /// Each recipe's own type is one the clients are sent, and none is the made-up
+    /// `minecraft:crafting` that emptied JEI in 0.4.0.
+    #[test]
+    fn every_recipe_type_is_synced() {
+        assert!(!crate::recipes::SYNCED_TYPES.contains(&"minecraft:crafting"));
+        for (path, json) in crate::recipes::FILES {
+            let at = json.find("\"type\":\"").expect(path) + 8;
+            let kind = &json[at..at + json[at..].find('"').unwrap()];
+            assert!(crate::recipes::SYNCED_TYPES.contains(&kind), "{path}: {kind}");
+        }
+    }
+
     use super::*;
 
     #[test]

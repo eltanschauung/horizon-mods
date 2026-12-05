@@ -1,8 +1,11 @@
 //! This mod's recipes, written by gen_content.py: handed to the server's data load
 //! (`data_pack_files`) and their type sent to the clients (`datapack_sync`) for JEI.
 
-/// The recipe types the server sends its Horizon clients.
-pub const SYNCED_TYPES: &[&str] = &["minecraft:crafting"];
+/// The recipe types the server sends its Horizon clients: the real type names (there is no
+/// `minecraft:crafting` recipe), every one the installed mods' recipes use. A client that
+/// gets a type rebuilds it from the server's recipes only, so a type left out keeps the
+/// client's own and one named wrongly lost every mod's recipes from JEI (0.4.0).
+pub const SYNCED_TYPES: &[&str] = &["minecraft:crafting_shaped", "minecraft:crafting_shapeless", "minecraft:crafting_transmute", "minecraft:smelting", "minecraft:blasting", "minecraft:smoking", "minecraft:campfire_cooking", "minecraft:stonecutting", "minecraft:smithing_transform", "minecraft:smithing_trim", "arcadiandream:ritual_crafting"];
 
 /// `recipe/<namespace>:<path>` and the recipe's JSON.
 pub const FILES: &[(&str, &str)] = &[
@@ -27,10 +30,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("recipe/kappa_tech:metallurgic_infuser", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["IFI","RBR","IFI"],"key":{"I":"minecraft:iron_ingot","F":"minecraft:furnace","R":"minecraft:redstone","B":"minecraft:iron_block"},"result":{"id":"kappa_tech:metallurgic_infuser","count":1}}"##),
     ("recipe/kappa_tech:moisture_turbine", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["III","BRB","III"],"key":{"I":"minecraft:iron_ingot","B":"minecraft:bucket","R":"minecraft:redstone"},"result":{"id":"kappa_tech:moisture_turbine","count":1}}"##),
     ("recipe/kappa_tech:netherite_chest_upgrade", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["MMM","MUM","MMM"],"key":{"M":"minecraft:netherite_ingot","U":"kappa_tech:upgraded_kappa_alloy"},"result":{"id":"kappa_tech:netherite_chest_upgrade","count":1}}"##),
-    (
-        "recipe/kappa_tech:nitori_doll",
-        include_str!("../data/kappa_tech/recipe/nitori_doll.json"),
-    ),
+    ("recipe/kappa_tech:nitori_doll", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["UWU","WHW","UWU"],"key":{"U":"kappa_tech:upgraded_kappa_alloy","W":"#minecraft:wool","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:nitori_doll"},"neoforge:conditions":[{"type":"neoforge:item_exists","item":"alice_dolls:doll_core"},{"type":"neoforge:item_exists","item":"alice_dolls:nitori_doll"}]}"##),
     ("recipe/kappa_tech:ultimate_pipe_upgrade", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["NRN","RUR","NRN"],"key":{"N":"minecraft:netherite_ingot","R":"minecraft:redstone_block","U":"kappa_tech:advanced_pipe_upgrade"},"result":{"id":"kappa_tech:ultimate_pipe_upgrade","count":1}}"##),
     ("recipe/kappa_tech:wood_to_iron_chest_upgrade", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["MMM","MUM","MMM"],"key":{"M":"minecraft:iron_ingot","U":"kappa_tech:upgraded_kappa_alloy"},"result":{"id":"kappa_tech:wood_to_iron_chest_upgrade","count":1}}"##),
 ];
