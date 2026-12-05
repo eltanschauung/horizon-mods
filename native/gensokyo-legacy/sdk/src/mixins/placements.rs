@@ -79,8 +79,8 @@ impl Modifier {
                 let seed = mix(c.world_seed()? as u64);
                 let x = f64::from(p[0]) / 44.0 + f64::from(seed as u16);
                 let z = f64::from(p[2]) / 44.0 + f64::from((seed >> 32) as u16);
-                // The upper fifth of the shared noise field is reserved for trees.
-                let trees = crate::worldgen::biome_temperature::biome_info_noise(x, z) >= 0.43;
+                // Reserve only the peaks of the shared noise field for trees.
+                let trees = crate::worldgen::biome_temperature::biome_info_noise(x, z) >= 0.75;
                 trees == v["trees"].as_bool().unwrap_or(false)
             }
             "horizon_gensokyo_legacy:noise_band" => {
