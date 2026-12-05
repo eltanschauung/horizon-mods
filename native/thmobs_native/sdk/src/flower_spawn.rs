@@ -15,7 +15,7 @@ use crate::{
 };
 
 mod returning;
-pub(crate) use returning::Motion as ReturnMotion;
+pub(crate) use returning::{Motion as ReturnMotion, Returns};
 
 const SEARCH_RADIUS: i32 = 9;
 const PATH_SAMPLES: u8 = 8;
@@ -255,7 +255,7 @@ impl FlowerSpawns {
         let pacified = PACIFIED_ARRIVALS.get_existing(host.attachments(), Holder::Level)
             .ok().flatten().unwrap_or_default();
         let pacify = |host: &mut dyn ServerHost, arrival: &Arrival, id| {
-            if arrival.mob.id == "fairy"
+            if matches!(arrival.mob.id, "fairy" | "woodland_fairy")
                 && let Some(pack) = &arrival.pack
                 && pacified.get(&format!("{}{pack}", crate::ai::PACK_TAG)).is_some_and(|&until| until > now)
                 && let Some(entity) = host.entity(id)
@@ -363,6 +363,17 @@ impl FlowerSpawns {
             self.active.remove(&id);
         }
         Some(if clear { delta } else { V3::ZERO })
+    }
+}
+
+pub(crate) fn clear_pacified_arrivals(host: &mut dyn ServerHost, packs: &std::collections::HashSet<String>) {
+    if packs.is_empty() {
+        return;
+    }
+    let store = host.attachments();
+    if let Ok(Some(mut arrivals)) = PACIFIED_ARRIVALS.get_existing(store, Holder::Level) {
+        arrivals.retain(|pack, _| !packs.contains(pack));
+        let _ = PACIFIED_ARRIVALS.set(store, Holder::Level, arrivals);
     }
 }
 

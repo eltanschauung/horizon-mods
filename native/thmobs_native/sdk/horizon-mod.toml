@@ -22,3 +22,77 @@ bindings = [
     { name = "from", ty = "crate::game::Dim", value = "from" },
     { name = "to", ty = "crate::game::Dim", value = "to" },
 ]
+
+[[native.mixin]]
+id = "thmobs-confirm-legacy-danmaku-knockback"
+kind = "AFTER_CALL"
+target = "horizon_client::game::creatures::knockback::apply_player_knockback"
+selector = "Vec3::new"
+ordinal = 0
+require = 2
+result = "Vec3"
+helper = "src/mixins/confirm-knockback.rs"
+bindings = [
+    { name = "player", ty = "&horizon_client::motion::PlayerMotion", value = "&*p" },
+    { name = "source", ty = "HurtSource<'_>", value = "source" },
+]
+
+[[native.mixin]]
+id = "thmobs-confirm-modern-danmaku-knockback"
+kind = "AFTER_CALL"
+target = "horizon_client::game::creatures::knockback::apply_player_knockback"
+selector = "Vec3::new"
+ordinal = 1
+require = 2
+result = "Vec3"
+helper = "src/mixins/confirm-knockback.rs"
+bindings = [
+    { name = "player", ty = "&horizon_client::motion::PlayerMotion", value = "&*p" },
+    { name = "source", ty = "HurtSource<'_>", value = "source" },
+]
+
+[[native.mixin]]
+id = "thmobs-model-hurt-overlay"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::native_hooks::render_living_pre::Game::native_render_living_pre"
+helper = "src/mixins/hurt-model.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "entity", ty = "&MobRender<'_>", value = "entity" },
+    { name = "draw", ty = "&mut BlockEntityDraw", value = "&mut *draw" },
+    { name = "hidden", ty = "&mut HiddenParts", value = "&mut *hidden" },
+    { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "thmobs-model-part-hurt-overlay"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::native_block_entity_draw::Game::native_draw_model_part"
+helper = "src/mixins/hurt-model-part.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "draw", ty = "&mut BlockEntityDraw", value = "&mut *draw" },
+    { name = "part", ty = "&ModelPart", value = "part" },
+    { name = "sprite", ty = "&str", value = "sprite" },
+    { name = "tint", ty = "u32", value = "tint" },
+]
+
+[[native.mixin]]
+id = "thmobs-glow-hurt-state"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::submit_custom_geometry::Game::native_submit_custom_geometry"
+helper = "src/mixins/hurt-glows.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "thmobs-guard-trader-menu"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::trading::Game::interact_trader"
+helper = "src/mixins/trader-menu.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "index", ty = "usize", value = "index" },
+]

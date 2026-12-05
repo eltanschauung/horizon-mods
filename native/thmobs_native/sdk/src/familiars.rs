@@ -153,12 +153,24 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     let _ = POOF.set(registrar.particle_key("minecraft:poof"));
 }
 
-pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef, mobs: &[(u32, &Mob)]) {
+pub(crate) fn companions(host: &mut dyn ServerHost, level: LevelRef, fairy: u32) -> Vec<u32> {
+    SLOTS.get_existing(host, Holder::Entity(fairy))
+        .ok()
+        .flatten()
+        .into_iter()
+        .flatten()
+        .filter_map(|slot| host.entity_by_uuid(EntityUuid(slot.familiar?)))
+        .filter(|entity| entity.level(host) == Some(level) && alive(host, *entity))
+        .map(|entity| entity.id())
+        .collect()
+}
+
+pub(crate) fn tick(host: &mut dyn ServerHost, level: LevelRef, mobs: &[(u32, &Mob)], returns: &crate::flower_spawn::Returns) {
     let Some(now) = level.game_time(host) else {
         return;
     };
     for &(id, spec) in mobs {
-        if spec.id == "sunflower_fairy"
+        if spec.id == "sunflower_fairy" && !returns.is_returning(id)
             && let Some(fairy) = host.entity(id)
         {
             update_fairy(host, level, fairy, now);

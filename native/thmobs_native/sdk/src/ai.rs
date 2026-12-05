@@ -5,6 +5,7 @@
 mod aggro;
 pub(crate) mod flight;
 mod monsters;
+mod phantom;
 
 use aggro::{Aggro, LEASH};
 use flight::{Flight, Flock, flock_kind};
@@ -192,11 +193,9 @@ pub(crate) fn flower_pacified(host: &dyn ServerHost, entity: mod_api::EntityRef)
 pub(crate) const PACK_TAG: &str = "thmobs:fairy_pack/";
 
 pub(crate) fn uses_pack_aggro(spec: &mobs::Mob) -> bool {
-    matches!(spec.id, "fairy" | "ice_fairy")
+    crate::flower_spawn::is_fairy(spec)
 }
 
-// Find each pack's provocation before ticking a member, so iteration order
-// cannot give one fairy a head start. A hit takes priority over proximity.
 #[derive(Clone, Copy)]
 struct PackAlert {
     target: u32,
@@ -204,49 +203,138 @@ struct PackAlert {
 }
 
 fn pack_alerts(
-    host: &dyn ServerHost,
+    host: &mut dyn ServerHost,
     tracked: &[(u32, &mobs::Mob)],
     level: LevelRef,
     players: &[PlayerView],
 ) -> HashMap<u32, PackAlert> {
-    if players.is_empty() {
-        return HashMap::new();
+    use crate::spatial::{Grid, swept};
+    use std::collections::HashSet;
+
+    const CALL_RADIUS: f64 = 9.0;
+    struct Member {
+        id: u32,
+        entity: EntityRef,
+        at: V3,
+        eye: f64,
+        pack: Option<String>,
+        pacified: bool,
+        detection: f64,
     }
-    let mut packs = HashMap::new();
-    let mut targets = HashMap::<String, ((bool, f64), PackAlert)>::new();
-    let Ok(hurt) = LAST_HURT.lock() else { return HashMap::new() };
+    let mut members = Vec::new();
+    let mut grid = Grid::default();
     for &(id, spec) in tracked {
         if !uses_pack_aggro(spec) {
             continue;
         }
         let Some(entity) = host.entity(id) else { continue };
-        let Some(tag) = entity.tags(host).and_then(|tags| tags.into_iter().find(|tag| tag.starts_with(PACK_TAG))) else { continue };
-        if spec.id == "fairy" && flower_pacified(host, entity) {
+        let Some(at) = entity.position(host) else { continue };
+        if !host.living(entity).and_then(|living| living.health(host)).is_some_and(|hp| hp > 0.0) {
             continue;
         }
-        packs.insert(id, tag.clone());
-        let Some(at) = entity.position(host).map(V3::from_array) else { continue };
-        let alive = host.living(entity).and_then(|living| living.health(host)).is_some_and(|hp| hp > 0.0);
-        let eye = [at.x, at.y + entity.eye_height(host).unwrap_or(1.62), at.z];
-        for player in players.iter().filter(|player| player.attackable) {
-            let target = player.living.entity().id();
-            let by_hit = hurt.get(&id) == Some(&target);
-            let distance = (at - player.position).length();
-            if distance > LEASH
-                || (!by_hit && (!alive || distance > spec.ai.detection_distance
-                    || level.line_of_sight(host, eye, [player.position.x, player.eye, player.position.z]) != Some(true)))
-            {
-                continue;
+        let tags = entity.tags(host).unwrap_or_default();
+        let pack = tags.iter().find(|tag| tag.starts_with(PACK_TAG)).cloned();
+        let pacified = tags.iter().any(|tag| tag == "lunatic:flower_pacified");
+        grid.insert([at; 2]);
+        members.push(Member {
+            id,
+            entity,
+            at: V3::from_array(at),
+            eye: at[1] + entity.eye_height(host).unwrap_or(1.62),
+            pack,
+            pacified,
+            detection: spec.ai.detection_distance,
+        });
+    }
+    if members.is_empty() {
+        return HashMap::new();
+    }
+    let hits = LAST_HURT.lock().map(|hits| hits.clone()).unwrap_or_default();
+    let previous = STATES.lock().map(|states| {
+        members.iter().filter_map(|member| {
+            Some((member.id, states.get(&member.id)?.0.aggro.id()?))
+        }).collect::<HashMap<_, _>>()
+    }).unwrap_or_default();
+    let valid_player = |id| players.iter().any(|player| player.attackable && player.living.entity().id() == id);
+    let mut provoked = HashSet::new();
+    for member in &members {
+        if hits.get(&member.id).copied().is_some_and(valid_player)
+            && let Some(pack) = &member.pack
+        {
+            provoked.insert(pack.clone());
+        }
+    }
+    for member in &mut members {
+        if member.pacified && (member.pack.as_ref().is_some_and(|pack| provoked.contains(pack))
+            || hits.get(&member.id).copied().is_some_and(valid_player))
+        {
+            member.entity.remove_tag(host, "lunatic:flower_pacified");
+            member.pacified = false;
+        }
+    }
+    crate::flower_spawn::clear_pacified_arrivals(host, &provoked);
+
+    let mut packs = HashMap::<&str, Vec<usize>>::new();
+    for (i, member) in members.iter().enumerate() {
+        if let Some(pack) = member.pack.as_deref() {
+            packs.entry(pack).or_default().push(i);
+        }
+    }
+    let mut scratch = Vec::new();
+    let mut alerts = HashMap::<u32, (u8, f64, PackAlert)>::new();
+    for source in &members {
+        if source.pacified {
+            continue;
+        }
+        let resolves = |id| {
+            let entity = host.entity(id)?;
+            if ours(id) || (entity.kind(host)?.id(host) == "minecraft:player" && !valid_player(id)) {
+                return None;
             }
-            let rank = (!by_hit, distance);
-            let alert = PackAlert { target, by_hit };
-            let best = targets.entry(tag.clone()).or_insert((rank, alert));
-            if rank < best.0 {
-                *best = (rank, alert);
+            Foe::mob(host, level, source.at, id, LEASH)
+        };
+        let candidate = hits.get(&source.id).copied().and_then(resolves).map(|foe| (0, foe))
+            .or_else(|| {
+                let foe = resolves(*previous.get(&source.id)?)?;
+                let sees = level.line_of_sight(host, [source.at.x, source.eye, source.at.z],
+                    [foe.at.x, foe.eye, foe.at.z]) == Some(true);
+                sees.then_some((1, foe))
+            })
+            .or_else(|| {
+                players.iter().filter(|player| player.attackable).filter_map(|player| {
+                    let distance = (player.position - source.at).length();
+                    (distance <= source.detection && distance <= LEASH
+                        && level.line_of_sight(host, [source.at.x, source.eye, source.at.z],
+                        [player.position.x, player.eye, player.position.z]) == Some(true))
+                        .then_some((distance, player.living.entity().id()))
+                }).min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+                .and_then(|(_, id)| resolves(id)).map(|foe| (2, foe))
+            });
+        let Some((rank, foe)) = candidate else { continue };
+        let target = PackAlert { target: foe.id, by_hit: rank == 0 };
+        let mut alert = |other: &Member| {
+            let distance = (other.at - foe.at).length();
+            if other.id == source.id || other.pacified || distance > LEASH {
+                return;
+            }
+            let best = alerts.entry(other.id).or_insert((rank, distance, target));
+            if (rank, distance, target.target) < (best.0, best.1, best.2.target) {
+                *best = (rank, distance, target);
+            }
+        };
+        if let Some(pack) = source.pack.as_deref().and_then(|pack| packs.get(pack)) {
+            for &i in pack {
+                alert(&members[i]);
+            }
+        }
+        let at = source.at.array();
+        for &i in grid.query(swept(at, at, CALL_RADIUS), &mut scratch) {
+            if (members[i].at - source.at).length() <= CALL_RADIUS {
+                alert(&members[i]);
             }
         }
     }
-    packs.into_iter().filter_map(|(id, tag)| Some((id, targets.get(&tag)?.1))).collect()
+    alerts.into_iter().map(|(id, (_, _, alert))| (id, alert)).collect()
 }
 
 pub fn tick_level(
@@ -399,7 +487,7 @@ pub fn tick_level(
                     frame.removed = true;
                 }
             } else if !spec.npc {
-                let pacified = spec.id == "fairy" && flower_pacified(host, entity);
+                let pacified = uses_pack_aggro(spec) && flower_pacified(host, entity);
                 let monster = if let Some(monsters) = &monsters
                     && !pacified
                     && state.aggro.id().is_none()
@@ -407,7 +495,7 @@ pub fn tick_level(
                 {
                     let detection = state.ai.detection_distance;
                     let radius = match spec.id {
-                        "fairy" | "sunflower_fairy" | "phantom" | "familiar" | "ice_familiar" => detection,
+                        "fairy" | "woodland_fairy" | "sunflower_fairy" | "phantom" | "familiar" | "ice_familiar" => detection,
                         _ => detection.max(12.0),
                     };
                     monsters.closest(host, level, &frame, radius.min(LEASH), &mut scratch)
@@ -426,6 +514,9 @@ pub fn tick_level(
                 state.fly(&mut frame, host, level, kind, neighbor);
             }
         }
+        crate::voices::tick(
+            host, level, entity, spec, frame.position.array(), frame.age as i64,
+        );
         if frame.removed {
             entity.discard(host);
             crate::forget(entity.id());
@@ -608,6 +699,7 @@ pub struct Danmaku {
     /// Toward the next tick its attack advances on (`PACE`).
     pace: f32,
     flight: Flight,
+    phantom: phantom::Combat,
 }
 
 /// The combat target and the positions to look and fire at.
@@ -616,6 +708,7 @@ struct Foe {
     at: V3,
     eye: f64,
     middle: f64,
+    velocity: V3,
 }
 
 impl Foe {
@@ -632,6 +725,7 @@ impl Foe {
             at,
             eye: at.y + entity.eye_height(host).unwrap_or(1.62),
             middle: (bounds[0][1] + bounds[1][1]) / 2.0,
+            velocity: V3::from_array(entity.velocity(host).unwrap_or_default()),
         })
     }
 
@@ -676,6 +770,7 @@ impl Danmaku {
             rng,
             pace: 0.0,
             flight: Flight::default(),
+            phantom: phantom::Combat::default(),
         }
     }
 
@@ -841,7 +936,7 @@ impl Danmaku {
     fn tick(
         &mut self,
         m: &mut MobFrame,
-        host: &dyn Host,
+        host: &mut dyn ServerHost,
         world: LevelRef,
         targets: TargetInputs<'_>,
     ) {
@@ -913,6 +1008,14 @@ impl Danmaku {
 
         let foe = self.choose_foe(m, host, world, targets);
         m.target = foe.as_ref().map(|(target, _)| target.id);
+        if self.spec.id == "phantom" {
+            if let Some((foe, visible)) = foe {
+                self.phantom.tick(host, world, m, &foe, visible, &mut self.rng);
+            } else {
+                self.phantom.clear();
+            }
+            return;
+        }
         if self.ai.flying_height > 0 && !self.stop {
             let mut height = 0;
             while height < 8 && air(host, world, x, y - height, z) {

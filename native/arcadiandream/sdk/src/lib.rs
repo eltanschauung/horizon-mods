@@ -131,7 +131,7 @@ impl Hooks for ArcadianDream {
         host: &mut dyn ServerHost,
         event: &mut mod_api::EntityTickPostEvent<'_>,
     ) {
-        if (fairies::is_fairy(event.kind) || event.kind == "thmobs:fairy")
+        if (fairies::is_fairy(event.kind) || flower_gift::accepts_flowers(event.kind))
             && let Some(entity) = host.entity(event.entity)
         {
             flower_gift::tick(host, entity, event.kind);
@@ -150,6 +150,11 @@ impl Hooks for ArcadianDream {
         if fairies::is_fairy(event.kind)
             && let Ok(entity) = u32::try_from(event.entity)
         {
+            if event.container.health_damage() > 0.0
+                || event.container.reduction(mod_api::Reduction::Absorption) > 0.0
+            {
+                fairies::record_hurt_sound(entity);
+            }
             if !fairies::alert_pack(level, event.kind, entity, event.source.causing) {
                 fairies::aggro(entity);
             }
@@ -223,7 +228,11 @@ impl Hooks for ArcadianDream {
         host: &mut dyn ServerHost,
         event: &mut mod_api::LivingDeathEvent<'_>,
     ) -> mod_api::Flow {
-        relics::protect_life(host, event)
+        let flow = relics::protect_life(host, event);
+        if matches!(flow, mod_api::Flow::Continue) && fairies::is_fairy(event.kind) {
+            fairies::death_sound(host, event.entity);
+        }
+        flow
     }
 
     fn mob_effect_applicable(

@@ -21,8 +21,6 @@ fn uses_pack_aggro(kind: &str) -> bool {
         kind,
         "arcadiandream:fairy"
             | "arcadiandream:ice_fairy"
-            | "thmobs:woodland_fairy"
-            | "thmobs:frost_fairy"
     )
 }
 const FAIRY_CAP: u64 = 24;
@@ -160,16 +158,7 @@ impl mod_api::IPayloadHandler for VariantPacket {
     }
 }
 
-fn source_kind(kind: &str) -> &str {
-    match kind {
-        "thmobs:woodland_fairy" => FAIRIES[0],
-        "thmobs:frost_fairy" => FAIRIES[2],
-        _ => kind,
-    }
-}
-
 pub fn model_name(kind: &str) -> Option<&str> {
-    let kind = source_kind(kind);
     FAIRIES
         .contains(&kind)
         .then(|| kind.trim_start_matches("arcadiandream:"))
@@ -258,6 +247,9 @@ pub fn apply_pack_alerts(host: &mut dyn ServerHost, level: LevelRef) {
             aggro(alert.victim);
             continue;
         };
+        if let Some(victim) = host.entity(alert.victim) {
+            victim.remove_tag(host, crate::flower_gift::PACIFIED);
+        }
         if fairy.pack.is_empty() {
             aggro(alert.victim);
             continue;
@@ -266,6 +258,7 @@ pub fn apply_pack_alerts(host: &mut dyn ServerHost, level: LevelRef) {
             let Some(member) = host.entity_by_uuid(EntityUuid(uuid)) else {
                 continue;
             };
+            member.remove_tag(host, crate::flower_gift::PACIFIED);
             let holder = Holder::Entity(member.id());
             if let Ok(Some(mut fairy)) = FAIRY.get_existing(host, holder) {
                 fairy.anger = 600;
@@ -311,9 +304,25 @@ pub fn sync_variants(host: &mut dyn ServerHost, level: LevelRef) {
     }
 }
 
+static HURT_SOUNDS: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Default::default);
+
+pub(crate) fn record_hurt_sound(id: u32) {
+    if let Ok(mut hits) = HURT_SOUNDS.lock() {
+        hits.insert(id);
+    }
+}
+
+pub(crate) fn death_sound(host: &mut dyn ServerHost, id: u32) {
+    HURT_SOUNDS.lock().is_ok_and(|mut hits| hits.remove(&id));
+    let Some(entity) = host.entity(id) else { return };
+    if let (Some(level), Some(at)) = (entity.level(host), entity.position(host)) {
+        level.play_sound(
+            host, "minecraft:entity.allay.death", at, mod_api::SoundSource::Master, 0.75, 1.10,
+        );
+    }
+}
+
 pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<()> {
-    let use_attack_pool = matches!(kind, "thmobs:woodland_fairy" | "thmobs:frost_fairy");
-    let kind = source_kind(kind);
     let mob = host.mob(entity)?;
     let living = host.living(entity)?;
     if living.health(host)? <= 0.0 {
@@ -341,9 +350,7 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
         ];
         data.initialized = true;
         data.variant = pick(4) as u8;
-        if !use_attack_pool {
-            data.attack = pick(if kind == FAIRIES[0] { 6 } else { 8 }) as u8;
-        }
+        data.attack = pick(if kind == FAIRIES[0] { 6 } else { 8 }) as u8;
         data.bullet = pick(if kind == FAIRIES[0] { 2 } else { 3 }) as u8;
         data.offset = pick(11) as i32 - 5;
         data.random = pick(11) as i32 + 1;
@@ -384,6 +391,19 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
             target = Some((at, dist));
         }
     }
+    if HURT_SOUNDS.lock().is_ok_and(|mut hits| hits.remove(&entity.id())) {
+        level.play_sound(
+            host, "minecraft:entity.allay.hurt", pos, mod_api::SoundSource::Master, 1.0, 1.2,
+        );
+    } else if target.is_none() {
+        let id = i64::from(entity.id());
+        let age = i64::from(entity.tick_count(host).unwrap_or_default());
+        if (age + id * 47) % (75 + id % 71) == 0 {
+            level.play_sound(
+                host, "minecraft:entity.allay.ambient_with_item", pos, mod_api::SoundSource::Master, 0.65, 1.25,
+            );
+        }
+    }
     if let Some((at, dist)) = target {
         let d = dist.max(0.01);
         let facing = (pos[0] - at[0]).atan2(at[2] - pos[2]).to_degrees() as f32;
@@ -404,15 +424,6 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
             ],
         );
         if data.cooldown <= 0 {
-            if use_attack_pool {
-                let choices: u8 = if kind == FAIRIES[0] { 6 } else { 8 };
-                let pick = level
-                    .with_random(host, |random| {
-                        (random.next_float() * f32::from(choices - 1)) as u8
-                    })
-                    .unwrap_or(0);
-                data.attack = pick + u8::from(pick >= data.attack);
-            }
             let mut spell = attack(kind, &data);
             spell["icy"] = json!(kind == FAIRIES[2]);
             let family = if kind == FAIRIES[0] {
@@ -504,7 +515,7 @@ fn charm_mode(host: &mut dyn ServerHost, player: PlayerRef) -> Option<u64> {
 
 fn uses_spawn_budget(kind: &str) -> bool {
     matches!(
-        source_kind(kind),
+        kind,
         "arcadiandream:fairy" | "arcadiandream:ice_fairy"
     )
 }
@@ -588,17 +599,6 @@ pub fn spawn(host: &mut dyn ServerHost, level: LevelRef) {
         .collect();
     let dimension = level.dimension_id();
     let settings = crate::config::config();
-    let mut woodland = false;
-    let mut frost = false;
-    if remaining != 0 {
-        for key in host.entity_type_keys() {
-            match key.id(host).as_str() {
-                "thmobs:woodland_fairy" => woodland = true,
-                "thmobs:frost_fairy" => frost = true,
-                _ => {}
-            }
-        }
-    }
     for (player, pos, _) in &players {
         let angle =
             (time as f64 * 1.618 + player.uuid() as u64 as f64).sin() * std::f64::consts::TAU;
@@ -677,36 +677,6 @@ pub fn spawn(host: &mut dyn ServerHost, level: LevelRef) {
         if !settings["fairyOptions"][enabled].as_bool().unwrap_or(true) {
             continue;
         }
-        // Choose the variant after the shared spawn, light, and ground checks.
-        let name = match name {
-            "arcadiandream:fairy" if woodland => {
-                let forest = in_tag("minecraft:is_forest") || in_tag("c:is_forest");
-                let plains = in_tag("minecraft:is_plains")
-                    || in_tag("c:is_plains")
-                    || matches!(
-                        biome.as_str(),
-                        "minecraft:plains"
-                            | "minecraft:sunflower_plains"
-                            | "minecraft:snowy_plains"
-                    );
-                // Double the preferred variant's weight while keeping the same spawn budget.
-                let woodland_chance = match (forest, plains) {
-                    (true, false) => 2.0 / 3.0,
-                    (false, true) => 1.0 / 3.0,
-                    _ => 0.5,
-                };
-                let variant_roll = level
-                    .with_random(host, |random| random.next_float())
-                    .unwrap_or(0.5);
-                if variant_roll < woodland_chance {
-                    "thmobs:woodland_fairy"
-                } else {
-                    name
-                }
-            }
-            "arcadiandream:ice_fairy" if frost && roll & (1 << 31) != 0 => "thmobs:frost_fairy",
-            _ => name,
-        };
         let capped = uses_spawn_budget(name);
         let number = if capped {
             number.min(remaining)
