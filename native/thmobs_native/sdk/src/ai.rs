@@ -831,10 +831,14 @@ impl Danmaku {
         } else {
             self.flight.combat();
         }
-        if kind.is_some() && !self.stop {
-            self.flight.spread(mob, neighbor, &mut self.rng);
+        if let Some(kind) = kind && !self.stop {
+            self.flight.spread(mob, neighbor, &mut self.rng, kind);
         }
-        let wanted = mob.velocity;
+        let wanted = if kind == Some(flight::FlockKind::Phantom) {
+            flight::limited(mob.velocity, flight::IDLE_SPEED)
+        } else {
+            mob.velocity
+        };
         mob.velocity = flight::safe_velocity(host, level, mob.entity, mob.position, wanted);
         if self.spec.id != "hell_raven" || self.stop {
             return;

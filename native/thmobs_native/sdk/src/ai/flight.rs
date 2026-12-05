@@ -5,6 +5,8 @@ use crate::mobs::Mob;
 use crate::spatial::{Grid, swept};
 use crate::vec::{Rng, V3, v3};
 
+pub(super) const IDLE_SPEED: f64 = 0.16;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FlockKind {
     Fairy,
@@ -117,7 +119,7 @@ impl Flight {
             (self.destination.unwrap_or(mob.position), self.interest)
         };
         let bob = (f64::from(mob.age) * 0.11 + f64::from(mob.id)).sin() * 0.14;
-        let desired = limited((target + v3(0.0, bob, 0.0) - mob.position) * 0.22, 0.16);
+        let desired = limited((target + v3(0.0, bob, 0.0) - mob.position) * 0.22, IDLE_SPEED);
         mob.velocity = mob.velocity.lerp(desired, 0.4);
         let facing = look.map_or(desired, |at| {
             at - (mob.position + v3(0.0, mob.eye_height, 0.0))
@@ -142,6 +144,7 @@ impl Flight {
         mob: &mut MobFrame,
         neighbor: Option<(u32, V3, f64)>,
         rng: &mut Rng,
+        kind: FlockKind,
     ) {
         self.dash_cooldown = (self.dash_cooldown - 1).max(0);
         if let Some((id, at, distance)) = neighbor {
@@ -162,7 +165,12 @@ impl Flight {
                 let tangent = v3(-offset.z, 0.0, offset.x) * side;
                 self.dash_direction = (tangent * 0.85 + offset * 0.55).normalize();
                 self.dash = 9;
-                self.dash_cooldown = 48 + rng.int(72) as i32;
+                let cooldown = 48 + rng.int(72) as i32;
+                self.dash_cooldown = if kind == FlockKind::Phantom {
+                    cooldown * i32::from(super::phantom::MANEUVER_INTERVAL_MULTIPLIER)
+                } else {
+                    cooldown
+                };
             }
         }
         if self.dash > 0 {
@@ -224,7 +232,7 @@ fn find_interest(
     None
 }
 
-fn limited(vector: V3, max: f64) -> V3 {
+pub(super) fn limited(vector: V3, max: f64) -> V3 {
     vector * (max / vector.length().max(max))
 }
 

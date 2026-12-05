@@ -5,7 +5,8 @@ use crate::shot::{self, Shot, form};
 use crate::vec::{Rng, V3, pitch_of, v3, vec_from_angle, yaw_of};
 
 const SHOT_SPEED: f64 = 0.38;
-const ADVANCE: f64 = 0.28;
+const ADVANCE: f64 = flight::IDLE_SPEED;
+pub(super) const MANEUVER_INTERVAL_MULTIPLIER: u16 = 4;
 const BURST_RANGE: f64 = 10.0;
 
 #[derive(Clone, Copy, Debug)]
@@ -28,7 +29,7 @@ pub(super) struct Combat {
     last_center: Option<V3>,
     heading: f64,
     reposition: u8,
-    dodge_wait: u8,
+    dodge_wait: u16,
     impulse: V3,
     impulse_ticks: u8,
     cooldown: u8,
@@ -56,7 +57,7 @@ impl Combat {
                 foe: Some(foe.id),
                 heading: if foe.id.is_multiple_of(2) { 1.0 } else { -1.0 },
                 cooldown: (5 + rng.int(13)) as u8,
-                dodge_wait: (24 + rng.int(30)) as u8,
+                dodge_wait: (24 + rng.int(30)) as u16 * MANEUVER_INTERVAL_MULTIPLIER,
                 ..Self::default()
             };
         }
@@ -79,9 +80,9 @@ impl Combat {
         let tangent = || v3(-away.z, 0.0, away.x) * self.heading;
         if self.impulse_ticks == 0 && self.dodge_wait == 0 {
             let sideways = tangent();
-            self.impulse = unit(sideways + away * 0.32 + v3(0.0, 0.24, 0.0), sideways) * 0.57;
+            self.impulse = unit(sideways + away * 0.32 + v3(0.0, 0.24, 0.0), sideways) * ADVANCE;
             self.impulse_ticks = 7;
-            self.dodge_wait = (36 + rng.int(64)) as u8;
+            self.dodge_wait = (36 + rng.int(64)) as u16 * MANEUVER_INTERVAL_MULTIPLIER;
         }
         if self.impulse_ticks > 0 {
             mob.velocity = self.impulse;
@@ -140,8 +141,10 @@ impl Combat {
             };
             self.burst = Some(Burst { kind, remaining, wait: 0 });
             crate::voices::phantom_attack(host, level, mob.position.array());
-            if matches!(kind, Volley::Recoil) {
-                self.impulse = away * 0.64 + v3(0.0, 0.13, 0.0);
+            if matches!(kind, Volley::Recoil)
+                && rng.int(u32::from(MANEUVER_INTERVAL_MULTIPLIER)) == 0
+            {
+                self.impulse = (away * 0.64 + v3(0.0, 0.13, 0.0)).normalize() * ADVANCE;
                 self.impulse_ticks = 12;
                 self.dodge_wait = self.dodge_wait.max(16);
             }

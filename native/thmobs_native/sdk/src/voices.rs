@@ -20,9 +20,9 @@ struct Voice {
 }
 
 static PHANTOM: Voice = Voice {
-    idle: Sound("minecraft:entity.vex.ambient", 2.0, 0.85),
-    hurt: Sound("minecraft:entity.vex.hurt", 2.0, 0.95),
-    death: Sound("minecraft:entity.vex.death", 2.0, 0.95),
+    idle: Sound("minecraft:entity.vex.ambient", 1.0, 0.85),
+    hurt: Sound("minecraft:entity.vex.hurt", 1.0, 0.95),
+    death: Sound("minecraft:entity.vex.death", 1.0, 0.95),
 };
 
 static FAIRY: Voice = Voice {
@@ -73,5 +73,5 @@ pub(crate) fn death(host: &mut dyn ServerHost, id: u32, spec: &Mob) {
 }
 
 pub(crate) fn phantom_attack(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3]) {
-    Sound("minecraft:entity.vex.charge", 1.0, 0.95).play(host, level, at);
+    Sound("minecraft:entity.vex.charge", 0.5, 0.95).play(host, level, at);
 }
