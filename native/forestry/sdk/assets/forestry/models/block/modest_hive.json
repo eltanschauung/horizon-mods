@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "forestry:block/modest_hive_top",
+    "side": "forestry:block/modest_hive_side"
+  }
+}

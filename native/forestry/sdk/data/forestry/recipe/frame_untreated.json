@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#S#",
+    "###"
+  ],
+  "key": {
+    "#": "minecraft:stick",
+    "S": "minecraft:string"
+  },
+  "result": {
+    "id": "forestry:frame_untreated",
+    "count": 1
+  }
+}

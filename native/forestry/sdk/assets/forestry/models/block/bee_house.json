@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "down": "forestry:block/bee_house_0",
+    "up": "forestry:block/bee_house_1",
+    "north": "forestry:block/bee_house_2",
+    "south": "forestry:block/bee_house_2",
+    "east": "forestry:block/bee_house_4",
+    "west": "forestry:block/bee_house_4",
+    "particle": "forestry:block/bee_house_2"
+  }
+}

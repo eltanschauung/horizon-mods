@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "#X#",
+    "#X#",
+    "#X#"
+  ],
+  "key": {
+    "#": "forestry:propolis",
+    "X": "forestry:pollen_cluster"
+  },
+  "result": {
+    "id": "minecraft:slime_ball",
+    "count": 1
+  }
+}

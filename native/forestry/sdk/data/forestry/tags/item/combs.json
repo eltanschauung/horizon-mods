@@ -1,0 +1,22 @@
+{
+  "replace": false,
+  "values": [
+    "forestry:honey_comb",
+    "forestry:cocoa_comb",
+    "forestry:simmering_comb",
+    "forestry:stringy_comb",
+    "forestry:frozen_comb",
+    "forestry:dripping_comb",
+    "forestry:silky_comb",
+    "forestry:parched_comb",
+    "forestry:mysterious_comb",
+    "forestry:irradiated_comb",
+    "forestry:powdery_comb",
+    "forestry:reddened_comb",
+    "forestry:darkened_comb",
+    "forestry:omega_comb",
+    "forestry:wheaten_comb",
+    "forestry:mossy_comb",
+    "forestry:mellow_comb"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "I#I",
+    "IYI",
+    "I#I"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "#": "minecraft:glass",
+    "Y": "minecraft:piston"
+  },
+  "result": {
+    "id": "forestry:centrifuge",
+    "count": 1
+  }
+}

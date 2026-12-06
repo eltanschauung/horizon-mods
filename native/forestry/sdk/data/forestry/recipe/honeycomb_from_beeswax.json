@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "forestry:beeswax",
+    "forestry:beeswax"
+  ],
+  "result": {
+    "id": "minecraft:honeycomb",
+    "count": 1
+  }
+}

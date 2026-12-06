@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "forestry:honey_pot",
+    "minecraft:glass_bottle"
+  ],
+  "result": {
+    "id": "minecraft:honey_bottle",
+    "count": 1
+  }
+}

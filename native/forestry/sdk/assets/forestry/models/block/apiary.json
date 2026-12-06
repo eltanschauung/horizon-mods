@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "down": "forestry:block/apiary_0",
+    "up": "forestry:block/apiary_1",
+    "north": "forestry:block/apiary_2",
+    "south": "forestry:block/apiary_2",
+    "east": "forestry:block/apiary_4",
+    "west": "forestry:block/apiary_4",
+    "particle": "forestry:block/apiary_2"
+  }
+}

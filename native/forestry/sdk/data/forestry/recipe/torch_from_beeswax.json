@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " # ",
+    " # ",
+    " Y "
+  ],
+  "key": {
+    "#": "forestry:beeswax",
+    "Y": "minecraft:stick"
+  },
+  "result": {
+    "id": "minecraft:torch",
+    "count": 3
+  }
+}

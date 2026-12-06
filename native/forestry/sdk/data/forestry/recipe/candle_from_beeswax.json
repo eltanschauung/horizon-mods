@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "forestry:beeswax",
+    "minecraft:string"
+  ],
+  "result": {
+    "id": "minecraft:candle",
+    "count": 1
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "X#X",
+    "X#X",
+    "RDR"
+  ],
+  "key": {
+    "X": "minecraft:glass_pane",
+    "#": "minecraft:iron_ingot",
+    "R": "minecraft:redstone",
+    "D": "minecraft:diamond"
+  },
+  "result": {
+    "id": "forestry:beealyzer",
+    "count": 1
+  }
+}

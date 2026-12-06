@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "# #",
+    " X ",
+    "# #"
+  ],
+  "key": {
+    "#": "forestry:honey_drop",
+    "X": "forestry:wax_capsule"
+  },
+  "result": {
+    "id": "forestry:honey_pot",
+    "count": 1
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#W#",
+    "###"
+  ],
+  "key": {
+    "#": "#minecraft:planks",
+    "W": "forestry:beeswax"
+  },
+  "result": {
+    "id": "forestry:impregnated_casing",
+    "count": 1
+  }
+}

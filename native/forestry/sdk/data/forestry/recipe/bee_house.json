@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "XXX",
+    "#C#",
+    "###"
+  ],
+  "key": {
+    "X": "#minecraft:wooden_slabs",
+    "#": "#minecraft:planks",
+    "C": "#forestry:combs"
+  },
+  "result": {
+    "id": "forestry:bee_house",
+    "count": 1
+  }
+}

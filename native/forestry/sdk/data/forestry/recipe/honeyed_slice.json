@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#X#",
+    "###"
+  ],
+  "key": {
+    "#": "forestry:honey_drop",
+    "X": "minecraft:bread"
+  },
+  "result": {
+    "id": "forestry:honeyed_slice",
+    "count": 4
+  }
+}
