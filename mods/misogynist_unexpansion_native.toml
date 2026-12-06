@@ -34,6 +34,14 @@ categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
 
 [[versions]]
+version = "0.20.5"
+published = "2026-12-06"
+game = "26.3"
+file = "misogynist_unexpansion_native-0.20.5.hmod"
+sha256 = "1f3647d50f0d4c41bfeed5ebfd5451f2c9fa910072951dedcac654bbba7a6c3b"
+changelog = "A golden carrot eaten gives 10 seconds of Regeneration II (was Regeneration I)."
+
+[[versions]]
 version = "0.20.4"
 published = "2026-12-01"
 game = "26.3"
