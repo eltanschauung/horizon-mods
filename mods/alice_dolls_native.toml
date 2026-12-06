@@ -25,6 +25,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.47.1"
+published = "2026-12-06"
+game = "26.3"
+file = "alice_dolls_native-0.47.1.hmod"
+sha256 = "526a493e6be73356b9f0593114ffbfa896e4e9d84bd2d27b2139e44c9735d6ef"
+changelog = "Eirin worn on her owner's head gives Regeneration II instead of Regeneration I. Needs the assets 0.19.0."
+
+[[versions]]
 version = "0.47.0"
 published = "2026-12-06"
 game = "26.3"
