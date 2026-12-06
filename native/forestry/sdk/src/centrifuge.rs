@@ -67,6 +67,9 @@ pub const RECIPES: &[Recipe] = &[
         time: 5,
         outputs: &[("forestry:silk_wisp", 1, 0.6), ("forestry:propolis", 1, 0.1)],
     },
+    // Not Forestry's: vanilla's honeycomb and honey bottle spin like a honey comb.
+    Recipe { input: "minecraft:honeycomb", time: 20, outputs: &[(WAX, 1, 1.0), (DROP, 1, 0.9)] },
+    Recipe { input: "minecraft:honey_bottle", time: 10, outputs: &[(DROP, 4, 1.0), ("minecraft:glass_bottle", 1, 1.0)] },
 ];
 
 pub fn recipe(input: &str) -> Option<&'static Recipe> {

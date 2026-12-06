@@ -1,6 +1,6 @@
 id = "forestry"
 name = "Forestry Bees (1.7.10)"
-version = "0.1.0"
+version = "0.1.1"
 description = "The bees of Forestry for Minecraft 1.7.10, with Forestry's own art: seven kinds of hive in the world, 44 species with Forestry's genetics and mutations, the Apiary, the Bee House, the Centrifuge, frames, the Scoop and the Beealyzer."
 license = "LGPL-3.0-only"
 authors = ["SirSengir and the Forestry contributors (Forestry)", "mxpbxb (port)"]

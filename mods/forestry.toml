@@ -11,6 +11,7 @@ The apiculture of **Forestry** for Minecraft 1.7.10 (4.2.16), ported to Horizon 
 - **Apiary and Bee House:** a princess and a drone become a queen. A queen works when her climate, the time of day, the weather, the open sky and the flowers in her territory suit her. She produces and ages every 550 ticks, and when she dies she leaves a princess and drones bred from her genes and her mate's. The Apiary takes **Untreated Frames**. The Bee House makes a quarter as much, never mutates and keeps its queens three times as long.
 - **Centrifuge:** spins every comb into beeswax, honey drops, honeydew, propolis and the rest, by Forestry's recipes, on FE (20 a tick) or by hand: sneak and right-click it with an empty hand.
 - **Beealyzer:** right-click with a bee in the other hand, for a honey drop or honeydew, and its tooltip shows the bee's genes.
+- **Vanilla honey:** four honey drops (or a honey pot) and a glass bottle make a honey bottle, any comb or two beeswax make a honeycomb, and beeswax and string make a candle. The Centrifuge also spins vanilla honeycomb and honey bottles.
 - Forestry's products and their crafting recipes: combs, honey drops, honeydew, royal jelly, beeswax, refractory wax, pollen, propolis, wax capsules, honey pots, honeyed slices, ambrosia and more. Steadfast drones turn up in dungeon chests, and the naturalist's bees in village houses.
 
 Not ported: the alveary, the other Forestry machines and engines, fluids, bee effects (the gene is inherited but does nothing), Impregnated and Proven frames, swarming, the apiarist villager, armour and backpacks.
@@ -26,9 +27,9 @@ categories = ["technology", "game-mechanics"]
 tags = ["forestry", "bees", "genetics", "breeding", "1.7.10"]
 
 [[versions]]
-version = "0.1.0"
+version = "0.1.1"
 published = "2026-12-06"
 game = "26.3"
-file = "forestry-0.1.0.hmod"
-sha256 = "f1828f97919d2414e2ae10ec14f349252894ca5c16c33e6236610d00de287993"
+file = "forestry-0.1.1.hmod"
+sha256 = "0ddcc132628b24934be650c5da7ec43b897fa66624b9e6303b3879cac1f0030c"
 changelog = "First release."
