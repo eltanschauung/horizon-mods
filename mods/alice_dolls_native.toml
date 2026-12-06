@@ -7,7 +7,7 @@ description = """
 
 A port of Alice's Dolls (1.7.10-kog3, by iwa_yukinoshita), used with permission, restrung for Horizon:
 
-- **Dolls with jobs:** Shanghai and Goliath fight, Horai mines to ore, Ooedo explodes, Germany fells trees, London finds spawners, Russia and Moscow gather, Marisa and Reimu shoot homing danmaku, Patchouli snipes from far off, Yukari follows you as your portable gap (with Yukari Gaps), Yuuka farms, Wakasagi fishes (with the rod you give her), Aya takes real photos from her own eyes, Joon trades: set her trades and send her to another player, and Eirin heals you and your other dolls.
+- **Dolls with jobs:** Shanghai and Goliath fight, Horai mines to ore, Ooedo explodes, Germany fells trees, London finds spawners, Russia and Moscow gather, Marisa and Reimu shoot homing danmaku, Patchouli snipes from far off, Yukari follows you as your portable gap (with Yukari Gaps), Yuuka farms, Wakasagi fishes (with the rod you give her), Aya takes real photos from her own eyes, Joon trades: set her trades and send her to another player, Eirin heals you and your other dolls, and Nitori builds your Horizonmatica placements.
 - **Love:** feed them, and give them point and power items from [Touhou Items](https://playhorizon.dev/mods/thkaguyamod_native), and they level up, stronger and faster at their work each level. Their name tag shows their level and how far to the next.
 - **Evolutions** every three levels: Shanghai to Goliath to Netherite Goliath, Horai to Diamond and Netherite Horai, Russia to Moscow.
 - They eat food to heal, store experience for you to bottle, take the heads of the mobs they kill, and stand up for each other.
@@ -23,6 +23,14 @@ source = "https://github.com/mxpbxb/alice-dolls-restringed"
 icon = "icons/alice_dolls_native.png"
 categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
+
+[[versions]]
+version = "0.47.0"
+published = "2026-12-06"
+game = "26.3"
+file = "alice_dolls_native-0.47.0.hmod"
+sha256 = "6308e5dd382dae268e47e98f6eb7fc138d99cb24f112a36096b149a64891bd11"
+changelog = "Nitori, a builder doll. Put her down inside her owner's Horizonmatica placement and she builds it from her one row of storage, flying up to blocks out of reach. She holds 40,000 FE, spends 100 FE a block, and charges from any FE item in her battery slot. She is crafted with Kappa Tech (Upgraded Kappa Alloy and wool round a Doll Core). Placements are read with Horizonmatica 0.4.0's schematic code (keksi2k, MIT). Needs the assets 0.19.0."
 
 [[versions]]
 version = "0.46.0"
