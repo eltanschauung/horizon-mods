@@ -237,7 +237,8 @@ impl Hooks for Mod {
         }
         let Some(living) = event.entity.and_then(|id| host.entity(id as u32)).and_then(|e| host.living(e)) else { return };
         if let Some(key) = host.effect_key("minecraft:regeneration") {
-            living.add_effect(host, &mod_api::ActiveEffect::new(key, 200, 0, false, true, true));
+            // Regeneration II for 10 seconds.
+            living.add_effect(host, &mod_api::ActiveEffect::new(key, 200, 1, false, true, true));
         }
     }
 
