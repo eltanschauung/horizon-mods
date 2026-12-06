@@ -16,6 +16,14 @@ categories = ["adventure", "library"]
 tags = ["touhou", "dolls", "assets"]
 
 [[versions]]
+version = "0.19.0"
+published = "2026-12-06"
+game = "26.3"
+file = "alice_dolls-0.19.0.hmod"
+sha256 = "0c8c17e12cdbf8a9f29f30e424a2e4db86979cbf8ec4bd71674d3f85cb547afa"
+changelog = "The Nitori Doll: item, model and textures. Her recipe comes with Kappa Tech. Needs alice_dolls_native 0.47.0."
+
+[[versions]]
 version = "0.18.0"
 published = "2026-12-01"
 game = "26.3"
