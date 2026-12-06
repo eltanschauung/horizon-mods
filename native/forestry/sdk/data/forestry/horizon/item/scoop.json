@@ -1,0 +1,22 @@
+{
+  "template": "minecraft:paper",
+  "max_stack_size": 1,
+  "rarity": "common",
+  "components": {
+    "minecraft:item_name": {
+      "translate": "item.forestry.scoop"
+    },
+    "minecraft:max_damage": 10,
+    "minecraft:tool": {
+      "rules": [
+        {
+          "blocks": "#forestry:hives",
+          "speed": 8.0,
+          "correct_for_drops": true
+        }
+      ],
+      "damage_per_block": 1,
+      "can_destroy_blocks_in_creative": false
+    }
+  }
+}

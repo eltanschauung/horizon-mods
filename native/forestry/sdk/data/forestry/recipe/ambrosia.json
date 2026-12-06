@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "#Y#",
+    "XXX",
+    "###"
+  ],
+  "key": {
+    "#": "forestry:honeydew",
+    "X": "forestry:royal_jelly",
+    "Y": "forestry:wax_capsule"
+  },
+  "result": {
+    "id": "forestry:ambrosia",
+    "count": 1
+  }
+}

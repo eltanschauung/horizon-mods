@@ -1,0 +1,321 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "cases": [
+      {
+        "when": "forest",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/forest_princess"
+        }
+      },
+      {
+        "when": "meadows",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/meadows_princess"
+        }
+      },
+      {
+        "when": "common",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/common_princess"
+        }
+      },
+      {
+        "when": "cultivated",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/cultivated_princess"
+        }
+      },
+      {
+        "when": "noble",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/noble_princess"
+        }
+      },
+      {
+        "when": "majestic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/majestic_princess"
+        }
+      },
+      {
+        "when": "imperial",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/imperial_princess"
+        }
+      },
+      {
+        "when": "diligent",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/diligent_princess"
+        }
+      },
+      {
+        "when": "unweary",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/unweary_princess"
+        }
+      },
+      {
+        "when": "industrious",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/industrious_princess"
+        }
+      },
+      {
+        "when": "steadfast",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/steadfast_princess"
+        }
+      },
+      {
+        "when": "valiant",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/valiant_princess"
+        }
+      },
+      {
+        "when": "heroic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/heroic_princess"
+        }
+      },
+      {
+        "when": "sinister",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/sinister_princess"
+        }
+      },
+      {
+        "when": "fiendish",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/fiendish_princess"
+        }
+      },
+      {
+        "when": "demonic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/demonic_princess"
+        }
+      },
+      {
+        "when": "modest",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/modest_princess"
+        }
+      },
+      {
+        "when": "frugal",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/frugal_princess"
+        }
+      },
+      {
+        "when": "austere",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/austere_princess"
+        }
+      },
+      {
+        "when": "tropical",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/tropical_princess"
+        }
+      },
+      {
+        "when": "exotic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/exotic_princess"
+        }
+      },
+      {
+        "when": "edenic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/edenic_princess"
+        }
+      },
+      {
+        "when": "ended",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/ended_princess"
+        }
+      },
+      {
+        "when": "spectral",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/spectral_princess"
+        }
+      },
+      {
+        "when": "phantasmal",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/phantasmal_princess"
+        }
+      },
+      {
+        "when": "wintry",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/wintry_princess"
+        }
+      },
+      {
+        "when": "icy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/icy_princess"
+        }
+      },
+      {
+        "when": "glacial",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/glacial_princess"
+        }
+      },
+      {
+        "when": "vindictive",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/vindictive_princess"
+        }
+      },
+      {
+        "when": "vengeful",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/vengeful_princess"
+        }
+      },
+      {
+        "when": "avenging",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/avenging_princess"
+        }
+      },
+      {
+        "when": "leporine",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/leporine_princess"
+        }
+      },
+      {
+        "when": "merry",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/merry_princess"
+        }
+      },
+      {
+        "when": "tipsy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/tipsy_princess"
+        }
+      },
+      {
+        "when": "tricky",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/tricky_princess"
+        }
+      },
+      {
+        "when": "rural",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/rural_princess"
+        }
+      },
+      {
+        "when": "farmerly",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/farmerly_princess"
+        }
+      },
+      {
+        "when": "agrarian",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/agrarian_princess"
+        }
+      },
+      {
+        "when": "marshy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/marshy_princess"
+        }
+      },
+      {
+        "when": "miry",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/miry_princess"
+        }
+      },
+      {
+        "when": "boggy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/boggy_princess"
+        }
+      },
+      {
+        "when": "monastic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/monastic_princess"
+        }
+      },
+      {
+        "when": "secluded",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/secluded_princess"
+        }
+      },
+      {
+        "when": "hermitic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/hermitic_princess"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "forestry:item/bee/forest_princess"
+    }
+  }
+}

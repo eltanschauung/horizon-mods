@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "XXX",
+    "#C#",
+    "###"
+  ],
+  "key": {
+    "X": "#minecraft:wooden_slabs",
+    "#": "#minecraft:planks",
+    "C": "forestry:impregnated_casing"
+  },
+  "result": {
+    "id": "forestry:apiary",
+    "count": 1
+  }
+}

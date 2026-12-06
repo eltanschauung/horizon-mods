@@ -98,5 +98,10 @@
     "kind": "native",
     "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.4.0/kappa_tech-0.4.0.hmod",
     "sha256": "cbf47d71a5e126fab2401050d45cb2a3d44e1bd51417e46cfe53f2dd253a538c"
+  },
+  {
+    "kind": "native",
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/forestry-0.1.0/forestry-0.1.0.hmod",
+    "sha256": "f1828f97919d2414e2ae10ec14f349252894ca5c16c33e6236610d00de287993"
   }
 ]

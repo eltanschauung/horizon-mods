@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "forestry:beeswax"
+  },
+  "result": {
+    "id": "forestry:wax_capsule",
+    "count": 4
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "forestry:honey_drop",
+    "forestry:honeydew",
+    "minecraft:melon_slice"
+  ],
+  "result": {
+    "id": "minecraft:glistering_melon_slice",
+    "count": 1
+  }
+}

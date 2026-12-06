@@ -1,0 +1,321 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "cases": [
+      {
+        "when": "forest",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/forest_drone"
+        }
+      },
+      {
+        "when": "meadows",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/meadows_drone"
+        }
+      },
+      {
+        "when": "common",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/common_drone"
+        }
+      },
+      {
+        "when": "cultivated",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/cultivated_drone"
+        }
+      },
+      {
+        "when": "noble",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/noble_drone"
+        }
+      },
+      {
+        "when": "majestic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/majestic_drone"
+        }
+      },
+      {
+        "when": "imperial",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/imperial_drone"
+        }
+      },
+      {
+        "when": "diligent",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/diligent_drone"
+        }
+      },
+      {
+        "when": "unweary",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/unweary_drone"
+        }
+      },
+      {
+        "when": "industrious",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/industrious_drone"
+        }
+      },
+      {
+        "when": "steadfast",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/steadfast_drone"
+        }
+      },
+      {
+        "when": "valiant",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/valiant_drone"
+        }
+      },
+      {
+        "when": "heroic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/heroic_drone"
+        }
+      },
+      {
+        "when": "sinister",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/sinister_drone"
+        }
+      },
+      {
+        "when": "fiendish",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/fiendish_drone"
+        }
+      },
+      {
+        "when": "demonic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/demonic_drone"
+        }
+      },
+      {
+        "when": "modest",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/modest_drone"
+        }
+      },
+      {
+        "when": "frugal",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/frugal_drone"
+        }
+      },
+      {
+        "when": "austere",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/austere_drone"
+        }
+      },
+      {
+        "when": "tropical",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/tropical_drone"
+        }
+      },
+      {
+        "when": "exotic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/exotic_drone"
+        }
+      },
+      {
+        "when": "edenic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/edenic_drone"
+        }
+      },
+      {
+        "when": "ended",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/ended_drone"
+        }
+      },
+      {
+        "when": "spectral",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/spectral_drone"
+        }
+      },
+      {
+        "when": "phantasmal",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/phantasmal_drone"
+        }
+      },
+      {
+        "when": "wintry",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/wintry_drone"
+        }
+      },
+      {
+        "when": "icy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/icy_drone"
+        }
+      },
+      {
+        "when": "glacial",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/glacial_drone"
+        }
+      },
+      {
+        "when": "vindictive",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/vindictive_drone"
+        }
+      },
+      {
+        "when": "vengeful",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/vengeful_drone"
+        }
+      },
+      {
+        "when": "avenging",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/avenging_drone"
+        }
+      },
+      {
+        "when": "leporine",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/leporine_drone"
+        }
+      },
+      {
+        "when": "merry",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/merry_drone"
+        }
+      },
+      {
+        "when": "tipsy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/tipsy_drone"
+        }
+      },
+      {
+        "when": "tricky",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/tricky_drone"
+        }
+      },
+      {
+        "when": "rural",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/rural_drone"
+        }
+      },
+      {
+        "when": "farmerly",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/farmerly_drone"
+        }
+      },
+      {
+        "when": "agrarian",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/agrarian_drone"
+        }
+      },
+      {
+        "when": "marshy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/marshy_drone"
+        }
+      },
+      {
+        "when": "miry",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/miry_drone"
+        }
+      },
+      {
+        "when": "boggy",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/boggy_drone"
+        }
+      },
+      {
+        "when": "monastic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/monastic_drone"
+        }
+      },
+      {
+        "when": "secluded",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/secluded_drone"
+        }
+      },
+      {
+        "when": "hermitic",
+        "model": {
+          "type": "minecraft:model",
+          "model": "forestry:item/bee/hermitic_drone"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "forestry:item/bee/forest_drone"
+    }
+  }
+}

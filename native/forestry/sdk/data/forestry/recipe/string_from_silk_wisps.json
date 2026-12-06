@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "forestry:silk_wisp",
+    "forestry:silk_wisp",
+    "forestry:silk_wisp"
+  ],
+  "result": {
+    "id": "minecraft:string",
+    "count": 1
+  }
+}

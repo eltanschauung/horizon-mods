@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "forestry:block/centrifuge"
+    },
+    "facing=east": {
+      "model": "forestry:block/centrifuge",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "forestry:block/centrifuge",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "forestry:block/centrifuge",
+      "y": 270
+    }
+  }
+}

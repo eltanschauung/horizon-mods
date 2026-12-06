@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "#X#",
+    "###",
+    " # "
+  ],
+  "key": {
+    "#": "minecraft:stick",
+    "X": "#minecraft:wool"
+  },
+  "result": {
+    "id": "forestry:scoop",
+    "count": 1
+  }
+}

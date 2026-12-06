@@ -1,0 +1,14 @@
+id = "forestry"
+name = "Forestry Bees (1.7.10)"
+version = "0.1.0"
+description = "The bees of Forestry for Minecraft 1.7.10, with Forestry's own art: seven kinds of hive in the world, 44 species with Forestry's genetics and mutations, the Apiary, the Bee House, the Centrifuge, frames, the Scoop and the Beealyzer."
+license = "LGPL-3.0-only"
+authors = ["SirSengir and the Forestry contributors (Forestry)", "mxpbxb (port)"]
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"

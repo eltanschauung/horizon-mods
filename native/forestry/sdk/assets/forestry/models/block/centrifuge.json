@@ -1,0 +1,283 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "base": "forestry:block/centrifuge_base",
+    "resource": "forestry:block/centrifuge_tank_resource",
+    "product": "forestry:block/centrifuge_tank_product",
+    "particle": "forestry:block/centrifuge_base"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        4,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            4,
+            0,
+            8,
+            8
+          ],
+          "texture": "#base"
+        },
+        "down": {
+          "uv": [
+            8,
+            0,
+            12,
+            8
+          ],
+          "texture": "#base"
+        },
+        "east": {
+          "uv": [
+            0,
+            8,
+            4,
+            10
+          ],
+          "texture": "#base"
+        },
+        "north": {
+          "uv": [
+            4,
+            8,
+            8,
+            10
+          ],
+          "texture": "#base"
+        },
+        "west": {
+          "uv": [
+            8,
+            8,
+            12,
+            10
+          ],
+          "texture": "#base"
+        },
+        "south": {
+          "uv": [
+            12,
+            8,
+            16,
+            10
+          ],
+          "texture": "#base"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        12,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            4,
+            0,
+            8,
+            8
+          ],
+          "texture": "#base"
+        },
+        "down": {
+          "uv": [
+            8,
+            0,
+            12,
+            8
+          ],
+          "texture": "#base"
+        },
+        "east": {
+          "uv": [
+            0,
+            8,
+            4,
+            10
+          ],
+          "texture": "#base"
+        },
+        "north": {
+          "uv": [
+            4,
+            8,
+            8,
+            10
+          ],
+          "texture": "#base"
+        },
+        "west": {
+          "uv": [
+            8,
+            8,
+            12,
+            10
+          ],
+          "texture": "#base"
+        },
+        "south": {
+          "uv": [
+            12,
+            8,
+            16,
+            10
+          ],
+          "texture": "#base"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        4,
+        2
+      ],
+      "to": [
+        14,
+        12,
+        8
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            1.5,
+            0,
+            4.5,
+            3
+          ],
+          "texture": "#resource"
+        },
+        "down": {
+          "uv": [
+            4.5,
+            0,
+            7.5,
+            3
+          ],
+          "texture": "#resource"
+        },
+        "east": {
+          "uv": [
+            0,
+            3,
+            1.5,
+            11
+          ],
+          "texture": "#resource"
+        },
+        "north": {
+          "uv": [
+            1.5,
+            3,
+            4.5,
+            11
+          ],
+          "texture": "#resource"
+        },
+        "west": {
+          "uv": [
+            4.5,
+            3,
+            6,
+            11
+          ],
+          "texture": "#resource"
+        },
+        "south": {
+          "uv": [
+            6,
+            3,
+            9,
+            11
+          ],
+          "texture": "#resource"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        4,
+        8
+      ],
+      "to": [
+        14,
+        12,
+        14
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            1.5,
+            0,
+            4.5,
+            3
+          ],
+          "texture": "#product"
+        },
+        "down": {
+          "uv": [
+            4.5,
+            0,
+            7.5,
+            3
+          ],
+          "texture": "#product"
+        },
+        "east": {
+          "uv": [
+            0,
+            3,
+            1.5,
+            11
+          ],
+          "texture": "#product"
+        },
+        "north": {
+          "uv": [
+            1.5,
+            3,
+            4.5,
+            11
+          ],
+          "texture": "#product"
+        },
+        "west": {
+          "uv": [
+            4.5,
+            3,
+            6,
+            11
+          ],
+          "texture": "#product"
+        },
+        "south": {
+          "uv": [
+            6,
+            3,
+            9,
+            11
+          ],
+          "texture": "#product"
+        }
+      }
+    }
+  ]
+}

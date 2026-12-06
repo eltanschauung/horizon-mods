@@ -1,0 +1,34 @@
+id = "forestry"
+kind = "native-mod"
+name = "Forestry Bees (1.7.10)"
+summary = "The bees of Forestry for 1.7.10: hives, bee genetics, breeding and mutations, the Apiary, Bee House and Centrifuge, with Forestry's own art."
+description = """
+The apiculture of **Forestry** for Minecraft 1.7.10 (4.2.16), ported to Horizon with Forestry's own textures.
+
+- **Hives:** Forest and Tropical hives under tree leaves, and Meadows, Modest, Wintry, Marshy and Ender hives on the ground of their biomes. A broken hive gives a princess, a drone and its comb. The **Scoop** takes them quickly.
+- **44 species** in Forestry's branches, each with its colours, products, specialties, climate and template, and **13 chromosomes** with Forestry's dominant and recessive alleles: speed, lifespan, fertility, temperature and humidity tolerance, nocturnal, tolerant flyer, cave dwelling, flowers, flowering, territory and effect.
+- **Breeding and mutations:** Forestry's mutations, with their biome, climate and date restrictions.
+- **Apiary and Bee House:** a princess and a drone become a queen. A queen works when her climate, the time of day, the weather, the open sky and the flowers in her territory suit her. She produces and ages every 550 ticks, and when she dies she leaves a princess and drones bred from her genes and her mate's. The Apiary takes **Untreated Frames**. The Bee House makes a quarter as much, never mutates and keeps its queens three times as long.
+- **Centrifuge:** spins every comb into beeswax, honey drops, honeydew, propolis and the rest, by Forestry's recipes, on FE (20 a tick) or by hand: sneak and right-click it with an empty hand.
+- **Beealyzer:** right-click with a bee in the other hand, for a honey drop or honeydew, and its tooltip shows the bee's genes.
+- Forestry's products and their crafting recipes: combs, honey drops, honeydew, royal jelly, beeswax, refractory wax, pollen, propolis, wax capsules, honey pots, honeyed slices, ambrosia and more. Steadfast drones turn up in dungeon chests, and the naturalist's bees in village houses.
+
+Not ported: the alveary, the other Forestry machines and engines, fluids, bee effects (the gene is inherited but does nothing), Impregnated and Proven frames, swarming, the apiarist villager, armour and backpacks.
+
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. A port of [Forestry](https://github.com/ForestryMC/ForestryMC) (branch `mc-1.7.10`) by SirSengir and the Forestry contributors, under the LGPL-3.0, as is the port. No Minecraft code or assets are included."""
+authors = ["SirSengir and the Forestry contributors (Forestry, LGPL-3.0)", "mxpbxb (port)"]
+owners = ["mxpbxb"]
+owner_ids = [73505523]
+license = "LGPL-3.0-only"
+source = "https://github.com/mxpbxb/forestry-bees"
+icon = "icons/forestry.png"
+categories = ["technology", "game-mechanics"]
+tags = ["forestry", "bees", "genetics", "breeding", "1.7.10"]
+
+[[versions]]
+version = "0.1.0"
+published = "2026-12-06"
+game = "26.3"
+file = "forestry-0.1.0.hmod"
+sha256 = "f1828f97919d2414e2ae10ec14f349252894ca5c16c33e6236610d00de287993"
+changelog = "First release."

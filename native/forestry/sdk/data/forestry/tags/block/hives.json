@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "forestry:forest_hive",
+    "forestry:meadows_hive",
+    "forestry:modest_hive",
+    "forestry:tropical_hive",
+    "forestry:ender_hive",
+    "forestry:wintry_hive",
+    "forestry:marshy_hive"
+  ]
+}

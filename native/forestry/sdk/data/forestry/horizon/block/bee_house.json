@@ -1,0 +1,9 @@
+{
+  "template": "minecraft:iron_block",
+  "properties": {
+    "hardness": 1.5,
+    "explosion_resistance": 3.0,
+    "sounds": "minecraft:oak_planks"
+  },
+  "item": true
+}
