@@ -25,6 +25,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.47.2"
+published = "2026-12-06"
+game = "26.3"
+file = "alice_dolls_native-0.47.2.hmod"
+sha256 = "02775860184fc3a0299e0fb751189df3069bbeb3658aa971f7a40dc82d083248"
+changelog = "Wakasagi's inventory is doubled, from 27 slots to 54; a Wakasagi already out grows into hers. Needs the assets 0.19.0."
+
+[[versions]]
 version = "0.47.1"
 published = "2026-12-06"
 game = "26.3"
