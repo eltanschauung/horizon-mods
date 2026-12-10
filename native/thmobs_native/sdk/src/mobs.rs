@@ -51,6 +51,8 @@ const fn spawn(weight: u32, min: u32, max: u32, biomes: &'static [&'static str],
 pub enum Look {
     /// Its Java model, `<mod>/<ModelClass>`, and its textures, `thmobs:entity/<texture>`.
     Model(&'static str, &'static [&'static str]),
+    /// The animated Arcadian Dream geometry used by the Woodland Fairy.
+    WoodlandFairy,
     /// A glow facing the camera, as the phantoms and familiars were drawn: the sprite, and its size.
     Glow(&'static str, f32),
     /// A vanilla model layer and a vanilla texture, as the Hanabeeper is a creeper to look at.
@@ -187,7 +189,7 @@ pub const MOBS: &[Mob] = &[
         spawn: FAIRY_SPAWN, burns: false, npc: false, egg: (0x8FD3FF, 0xFFFFFF),
     },
     Mob {
-        id: "woodland_fairy", name: "Woodland Fairy", look: Look::Model("kaguya/ModelTHFairy", &["fairy_0", "fairy_1", "fairy_2"]),
+        id: "woodland_fairy", name: "Woodland Fairy", look: Look::WoodlandFairy,
         health: 10.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: FAIRY_SPAWN, burns: false, npc: false, egg: (0x8FD3FF, 0xFFFFFF),
     },

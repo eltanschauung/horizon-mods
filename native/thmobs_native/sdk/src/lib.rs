@@ -27,6 +27,7 @@ mod shot;
 mod spatial;
 mod vec;
 mod voices;
+mod woodland_fairy;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
@@ -2864,6 +2865,10 @@ impl Hooks for Mod {
         }
     }
 
+    fn standalone_models(&self, _: &RegistrationContext, event: &mut mod_api::StandaloneModelsEvent<'_>) {
+        woodland_fairy::register_sprites(event.models);
+    }
+
     fn register_layer_definitions(
         &self,
         _: &RegistrationContext,
@@ -3234,6 +3239,11 @@ impl Hooks for Mod {
             return Flow::Continue;
         };
         match spec.look {
+            Look::WoodlandFairy => {
+                if !woodland_fairy::draw(host, event.entity, &mut *event.draw) {
+                    return Flow::Continue;
+                }
+            }
             Look::Model(model, _) => {
                 let Ok(mut baked) = BAKED.lock() else {
                     return Flow::Continue;
@@ -3261,7 +3271,7 @@ impl Hooks for Mod {
                 draw.scale([size, -size, -size]);
                 draw.translate([0.0, -1.501, 0.0]);
                 draw.model_part(root, &format!("thmobs:entity/{texture}"), 0xFFFF_FFFF);
-                if matches!(spec.id, "fairy" | "woodland_fairy")
+                if spec.id == "fairy"
                     && let Some(flower) = host.entity(event.entity.id)
                         .and_then(|entity| flower_spawn::held(host, entity))
                     && let Some(arm) = model::part_mut(root, "rightArm")
@@ -3450,7 +3460,7 @@ mod tests {
                     "minecraft:wandering_trader",
                     format!("{{\"glow\": \"{sprite}\"}}"),
                 ),
-                Look::Vanilla(..) => ("minecraft:wandering_trader", "{}".to_owned()),
+                Look::Vanilla(..) | Look::WoodlandFairy => ("minecraft:wandering_trader", "{}".to_owned()),
             };
             rows.push(format!(
                 "{{\"id\": \"{}\", \"name\": \"{}\", \"template\": \"{template}\", \"max_health\": {}, \"speed\": {}, \"look\": {look}, \"egg\": [{}, {}]}}",

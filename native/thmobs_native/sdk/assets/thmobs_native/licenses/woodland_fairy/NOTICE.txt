@@ -1,0 +1,7 @@
+The Woodland Fairy geometry, animations and textures are from Arcadian Dream by
+Maxmani and contributors (including Virtlux, Foxigami and Taiyou), licensed
+CC-BY-SA-4.0. https://github.com/Maxmani/arcadian-dream
+
+src/woodland_fairy.rs adapts Arcadian Dream's Horizon renderer by
+eltanschauung and contributors under EUPL-1.2-or-later. This adaptation bundles
+only the Woodland Fairy assets and uses THMobs' held-flower state.
