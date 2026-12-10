@@ -1,0 +1,127 @@
+id = "custom_books_api"
+name = "Custom Books API"
+version = "0.1.0"
+description = "Registers inventory book buttons and controls the personal inventory recipe book."
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.module]]
+id = "inventory-books"
+file = "crates/horizon-client/src/game/items/recipe_book.rs"
+name = "custom_books"
+source = "src/mixins/books.rs"
+
+[[native.mixin]]
+id = "disable-vanilla-book"
+kind = "HEAD"
+target = "horizon_client::game::recipe_book::Game::active_book"
+helper = "src/mixins/active.rs"
+cancellable = true
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "draw-books"
+kind = "HEAD"
+target = "horizon_client::game::recipe_book::Game::draw_recipe_book"
+helper = "src/mixins/draw.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "click-books"
+kind = "HEAD"
+target = "horizon_client::game::recipe_book::Game::recipe_book_click"
+helper = "src/mixins/click.rs"
+cancellable = true
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "right", ty = "bool", value = "right" },
+]
+
+[[native.mixin]]
+id = "remove-legacy-magic-gate-recipe_book_shift"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::recipe_book::Game::recipe_book_shift"
+selector = "self.magic_available()"
+ordinal = 0
+require = 1
+helper = "src/mixins/legacy.rs"
+bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "remove-legacy-magic-gate-book_covers_menu"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::recipe_book::Game::book_covers_menu"
+selector = "self.magic_available()"
+ordinal = 0
+require = 1
+helper = "src/mixins/legacy.rs"
+bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "remove-legacy-magic-gate-recipe_search_focused"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::recipe_book::Game::recipe_search_focused"
+selector = "self.magic_available()"
+ordinal = 0
+require = 1
+helper = "src/mixins/legacy.rs"
+bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "remove-legacy-magic-gate-recipe_focus_search"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::recipe_book::Game::recipe_focus_search"
+selector = "self.magic_available()"
+ordinal = 0
+require = 1
+helper = "src/mixins/legacy.rs"
+bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "remove-legacy-magic-gate-recipe_book_click"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::recipe_book::Game::recipe_book_click"
+selector = "self.magic_available()"
+ordinal = 0
+require = 1
+helper = "src/mixins/legacy.rs"
+bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "remove-legacy-magic-gate-recipe_book_key"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::recipe_book::Game::recipe_book_key"
+selector = "self.magic_available()"
+ordinal = 0
+require = 1
+helper = "src/mixins/legacy.rs"
+bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "remove-legacy-magic-gate-recipe_book_area"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::recipe_book::Game::recipe_book_area"
+selector = "self.magic_available()"
+ordinal = 0
+require = 1
+helper = "src/mixins/legacy.rs"
+bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "remove-legacy-magic-gate-draw_recipe_book"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::recipe_book::Game::draw_recipe_book"
+selector = "self.magic_available()"
+ordinal = 0
+require = 1
+helper = "src/mixins/legacy.rs"
+bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
