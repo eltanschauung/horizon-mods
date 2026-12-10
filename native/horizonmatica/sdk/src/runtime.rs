@@ -2162,12 +2162,12 @@ pub fn save_lines(w: &World<'_>, s: &State) -> Option<(Vec<(String, u32)>, f32)>
 
 // ---------------------------------------------------------------- per tick
 
-/// Each client tick in a world.
+/// Loads settings at startup and updates placements while in a world.
 pub fn tick(w: &World<'_>) {
+    ensure_settings(w);
     if !w.in_world() {
         return;
     }
-    ensure_settings(w);
     with(|s| s.ticks += 1);
     restore_step(w);
     load_step(w);

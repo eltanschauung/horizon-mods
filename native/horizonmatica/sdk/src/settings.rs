@@ -90,7 +90,7 @@ impl Default for Settings {
             printer_on: false,
             printer: PrinterSettings { interval: 3, ..PrinterSettings::default() },
             power: true,
-            tool: true,
+            tool: false,
             tool_item: "minecraft:stick".into(),
             tool_range: 128.0,
             tool_front: false,
@@ -135,7 +135,7 @@ pub const SPECS: &[(&str, &str, Kind)] = &[
     ("printer_interval", "Printer: one block every (ticks)", Kind::Range(1.0, 20.0, 1.0, 3.0)),
     ("printer_reach", "Printer reach", Kind::Range(1.0, 6.0, 0.5, 4.5)),
     ("air_place", "Printer air place", Kind::Toggle(false)),
-    ("tool", "Selection tool", Kind::Toggle(true)),
+    ("tool", "Selection tool", Kind::Toggle(false)),
     ("tool_mode", "Tool works on", Kind::Choice(&["area", "placement"], 0)),
     ("tool_range", "Tool reach", Kind::Range(16.0, 256.0, 16.0, 128.0)),
     ("tool_target", "Tool corner on", Kind::Choice(&["block", "front"], 0)),
@@ -213,8 +213,7 @@ pub fn set(w: &World<'_>, key: &str, value: &str) {
     w.host.set_setting(ID, key, &stored);
 }
 
-/// Before 0.4.0 a choice was kept by its option's name (`ghost`); the game's settings keep the
-/// index. Converts what an older version left, once a session.
+/// Converts legacy choices and applies one-time defaults on settings load.
 pub fn migrate(w: &World<'_>) {
     for (key, _, kind) in SPECS {
         if let Kind::Choice(options, _) = kind
@@ -224,6 +223,17 @@ pub fn migrate(w: &World<'_>) {
         {
             w.host.set_setting(ID, key, &i.to_string());
         }
+    }
+
+    const TOOL_RESET: &str = "selection_tool_default_off";
+    if store::read_value(w, TOOL_RESET).is_none() {
+        if get_bool(w, "tool") {
+            set(w, "tool", "false");
+            if get_bool(w, "tool") {
+                return;
+            }
+        }
+        store::write_value(w, TOOL_RESET, "done");
     }
 }
 
