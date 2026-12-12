@@ -1,6 +1,6 @@
 id = "classic_music"
 name = "Classic Music"
-version = "0.2.0"
+version = "0.3.0"
 description = "Classic Overworld, Nether, End, and title screen music."
 authors = ["eltanschauung"]
 license = "MIT"
@@ -10,5 +10,83 @@ capabilities = ["registries"]
 
 [native]
 game = "26.3"
-horizon = "71156c86c351fa42a77f616c8422412eaaae0760"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.module]]
+id = "catalog"
+file = "crates/horizon-client/src/game.rs"
+name = "classic_tracks"
+source = "src/catalog.rs"
+
+[[native.module]]
+id = "controls"
+file = "crates/horizon-client/src/game.rs"
+name = "classic_controls"
+source = "src/mixins/controls.rs"
+
+[[native.mixin]]
+id = "rotation"
+kind = "AFTER_CALL"
+selector = "self.music.set_off"
+require = 1
+ordinal = 0
+result = "()"
+target = "horizon_client::game::music::Game::tick_music"
+helper = "src/mixins/rotation.rs"
+bindings = [{name="game",ty="&mut Game<'_>",value="&mut *self"}]
+
+[[native.mixin]]
+id = "draw-options"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::options::Game::draw_options"
+helper = "src/mixins/draw_options.rs"
+bindings = [
+ {name="game",ty="&mut Game<'_>",value="&mut *self"},
+ {name="batch",ty="&mut HudBatch",value="&mut *batch"},
+]
+
+[[native.mixin]]
+id = "options-mouse"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::options::Game::options_mouse"
+helper = "src/mixins/options_mouse.rs"
+bindings = [
+ {name="game",ty="&mut Game<'_>",value="&mut *self"},
+ {name="pressed",ty="bool",value="pressed"},
+ {name="right",ty="bool",value="right"},
+]
+
+[[native.mixin]]
+id = "options-scroll"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::options::Game::options_scroll"
+helper = "src/mixins/options_scroll.rs"
+bindings = [
+ {name="game",ty="&mut Game<'_>",value="&mut *self"},
+ {name="amount",ty="f32",value="amount"},
+]
+
+[[native.mixin]]
+id = "options-key"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::options::Game::options_key"
+helper = "src/mixins/options_key.rs"
+bindings = [
+ {name="game",ty="&mut Game<'_>",value="&mut *self"},
+ {name="key",ty="KeyCode",value="key"},
+]
+
+[[native.mixin]]
+id = "options-drag"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::options::Game::options_drag"
+helper = "src/mixins/options_drag.rs"
+bindings = [
+ {name="game",ty="&mut Game<'_>",value="&mut *self"},
+]
