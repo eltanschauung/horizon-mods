@@ -2,6 +2,10 @@
   "replace": false,
   "values": [
     "kappa_tech:kappa_cell",
+    "kappa_tech:upgraded_kappa_cell",
+    "kappa_tech:giga_kappa_cell",
+    "kappa_tech:solar_generator",
+    "kappa_tech:wind_generator",
     "kappa_tech:kappa_boiler",
     "kappa_tech:doll_charger",
     "kappa_tech:moisture_turbine",

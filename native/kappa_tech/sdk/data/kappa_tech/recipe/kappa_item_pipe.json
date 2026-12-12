@@ -6,7 +6,7 @@
   ],
   "key": {
     "I": "minecraft:iron_ingot",
-    "A": "kappa_tech:kappa_alloy"
+    "A": "kappa_tech:upgraded_kappa_alloy"
   },
   "result": {
     "id": "kappa_tech:kappa_item_pipe",

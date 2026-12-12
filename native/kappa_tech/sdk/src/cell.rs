@@ -1,6 +1,8 @@
-//! The Kappa Cell: an energy block that holds as much as Mekanism's Advanced Energy Cube
-//! (16,000,000 J, which is 6,400,000 FE) and takes in and gives out 6,400 FE a tick on every side,
-//! as that cube outputs.
+//! The Kappa Cells: energy blocks that hold as much as Mekanism's energy cubes and take in and
+//! give out as much a tick on every side as those cubes output. The Kappa Cell is the Advanced
+//! Energy Cube (16,000,000 J, which is 6,400,000 FE, and 6,400 FE a tick); the Upgraded Kappa Cell
+//! (a red border) the Elite (25,600,000 FE, 25,600 FE a tick); the Giga Kappa Cell (a gold border)
+//! the Ultimate (102,400,000 FE, 102,400 FE a tick).
 //!
 //! Its energy is the game's own (`Registrar::block_energy`), so Kappa pipes, the Kappa machines
 //! beside it and other mods' cables all reach it. Right-click it to see its screen: how full it
@@ -13,30 +15,55 @@ use mod_api::{
     ServerHost, SoundSource, Tag,
 };
 
-use crate::machines::{CELL, fe};
+use crate::machines::{CELL, GIGA_CELL, UPGRADED_CELL, fe};
 
-/// Mekanism's Advanced Energy Cube: 16,000,000 J at 2.5 J to the FE.
-pub const CAPACITY: u32 = 6_400_000;
-/// What one insert or one extract moves: the advanced cube's output a tick.
-pub const RATE: u32 = 6_400;
-/// The cell's menu type (`data/kappa_tech/horizon/menu/kappa_cell.json`).
-pub const MENU: &str = "kappa_tech:kappa_cell";
-const ENERGY: &str = "energy";
-
-/// The game's buffer for the cell: every side takes in and gives out.
-pub fn buffer() -> ModEnergyBuffer {
-    ModEnergyBuffer {
-        capacity: CAPACITY as i32,
-        max_insert: RATE as i32,
-        max_extract: RATE as i32,
-        insert_faces: [true; 6],
-        extract_faces: [true; 6],
-    }
+/// A tier of cell.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Tier {
+    /// Its block (and item).
+    pub block: &'static str,
+    /// The most it holds.
+    pub capacity: u32,
+    /// What one insert or one extract moves: its cube's output a tick.
+    pub rate: u32,
 }
 
-/// Its container: the one slot its menu needs, hidden, and no side reaching it.
-pub fn container() -> ModContainer {
-    ModContainer { slots: 1, faces: Default::default(), inputs: Vec::new(), outputs: Vec::new(), menu: Some(MENU.to_owned()) }
+/// The cells, as Mekanism's Advanced, Elite and Ultimate Energy Cubes (16,000,000, 64,000,000 and
+/// 256,000,000 J, at 2.5 J to the FE).
+pub const TIERS: [Tier; 3] = [
+    Tier { block: CELL, capacity: 6_400_000, rate: 6_400 },
+    Tier { block: UPGRADED_CELL, capacity: 25_600_000, rate: 25_600 },
+    Tier { block: GIGA_CELL, capacity: 102_400_000, rate: 102_400 },
+];
+
+/// The tier of the cell `block`.
+pub fn tier(block: &str) -> Option<&'static Tier> {
+    TIERS.iter().find(|t| t.block == block)
+}
+
+const ENERGY: &str = "energy";
+
+impl Tier {
+    /// The cell's menu type (`data/kappa_tech/horizon/menu/<cell>.json`): its block's id.
+    pub fn menu(&self) -> &'static str {
+        self.block
+    }
+
+    /// The game's buffer for the cell: every side takes in and gives out.
+    pub fn buffer(&self) -> ModEnergyBuffer {
+        ModEnergyBuffer {
+            capacity: self.capacity as i32,
+            max_insert: self.rate as i32,
+            max_extract: self.rate as i32,
+            insert_faces: [true; 6],
+            extract_faces: [true; 6],
+        }
+    }
+
+    /// Its container: the one slot its menu needs, hidden, and no side reaching it.
+    pub fn container(&self) -> ModContainer {
+        ModContainer { slots: 1, faces: Default::default(), inputs: Vec::new(), outputs: Vec::new(), menu: Some(self.menu().to_owned()) }
+    }
 }
 
 fn key<K: From<&'static str>>(_: &std::collections::BTreeMap<K, Tag>, k: &'static str) -> K {
@@ -52,27 +79,32 @@ pub fn energy_in(nbt: &Compound) -> u32 {
         Some(Tag::Byte(n)) => i64::from(*n),
         _ => 0,
     };
-    n.clamp(0, i64::from(CAPACITY)) as u32
+    n.clamp(0, i64::from(i32::MAX)) as u32
 }
 
 // ---- The screen's numbers ----
 
-/// The menu's data slots: the energy's low and high 16 bits, and the change since the last tick
-/// (16-bit on the wire, as vanilla's).
+/// The menu's data slots: the energy's low and high 16 bits, and the change since the last tick's
+/// low and high 16 bits (16-bit on the wire, as vanilla's).
 pub fn data_of(energy: u32, before: Option<u32>) -> Vec<i32> {
-    let net = before.map_or(0, |b| i64::from(energy) - i64::from(b)).clamp(-32_768, 32_767) as i32;
-    vec![(energy & 0xFFFF) as i32, (energy >> 16) as i32, net & 0xFFFF]
+    let net = before.map_or(0, |b| i64::from(energy) - i64::from(b)) as i32 as u32;
+    vec![(energy & 0xFFFF) as i32, (energy >> 16) as i32, (net & 0xFFFF) as i32, (net >> 16) as i32]
 }
 
 /// What [`data_of`] packed: the energy and the change a tick.
 pub fn read_data(data: &[i32]) -> Option<(u32, i32)> {
-    let [lo, hi, net, ..] = data else { return None };
+    let [lo, hi, net_lo, rest @ ..] = data else { return None };
     let energy = (*lo as u32 & 0xFFFF) | ((*hi as u32 & 0xFFFF) << 16);
-    Some((energy.min(CAPACITY), i32::from((*net & 0xFFFF) as u16 as i16)))
+    let net = match rest.first() {
+        Some(net_hi) => ((*net_lo as u32 & 0xFFFF) | ((*net_hi as u32 & 0xFFFF) << 16)) as i32,
+        None => i32::from((*net_lo & 0xFFFF) as u16 as i16),
+    };
+    Some((energy, net))
 }
 
-/// The screen's lines.
-pub fn lines(energy: u32, net: i32) -> [String; 4] {
+/// The screen's lines for a cell of `tier`.
+pub fn lines(tier: &Tier, energy: u32, net: i32) -> [String; 4] {
+    let energy = energy.min(tier.capacity);
     let rate = match net {
         0 => "Idle".to_owned(),
         n if n > 0 => format!("Filling: +{} FE/t", fe(n as u32)),
@@ -80,41 +112,39 @@ pub fn lines(energy: u32, net: i32) -> [String; 4] {
     };
     [
         format!("Stored: {} FE", fe(energy)),
-        format!("Holds: {} FE", fe(CAPACITY)),
-        format!("{:.1}% full", f64::from(energy) * 100.0 / f64::from(CAPACITY)),
+        format!("Holds: {} FE", fe(tier.capacity)),
+        format!("{:.1}% full", f64::from(energy) * 100.0 / f64::from(tier.capacity)),
         rate,
     ]
 }
 
 /// How tall the screen's bar is filled, of `height` pixels.
-pub fn bar(energy: u32, height: f32) -> f32 {
-    (f64::from(energy.min(CAPACITY)) / f64::from(CAPACITY) * f64::from(height)) as f32
+pub fn bar(tier: &Tier, energy: u32, height: f32) -> f32 {
+    (f64::from(energy.min(tier.capacity)) / f64::from(tier.capacity) * f64::from(height)) as f32
 }
 
 // ---- The cell as an item ----
 
-/// The energy a Kappa Cell stack holds (`minecraft:custom_data`), 0 for a new one.
-pub fn stack_energy(host: &dyn Host, stack: &ItemStack) -> Option<u32> {
-    if stack.item().id(host) != CELL {
-        return None;
-    }
+/// The tier of a cell stack and the energy it holds (`minecraft:custom_data`), 0 for a new one.
+pub fn stack_energy(host: &dyn Host, stack: &ItemStack) -> Option<(&'static Tier, u32)> {
+    let tier = tier(&stack.item().id(host))?;
     let held = stack.components().and_then(|c| {
         let n = c.as_nbt();
         match n.get(&key(&n, "minecraft:custom_data")).cloned() {
-            Some(Tag::Compound(data)) => Some(energy_in(&data)),
+            Some(Tag::Compound(data)) => Some(energy_in(&data).min(tier.capacity)),
             _ => None,
         }
     });
-    Some(held.unwrap_or(0))
+    Some((tier, held.unwrap_or(0)))
 }
 
-/// A Kappa Cell holding `energy`.
-pub fn cell_stack(host: &dyn Host, energy: u32) -> Option<ItemStack> {
-    let item = host.item_key(&mod_api::Identifier::parse(CELL).ok()?)?;
+/// A cell of `tier` holding `energy`.
+pub fn cell_stack(host: &dyn Host, tier: &Tier, energy: u32) -> Option<ItemStack> {
+    let item = host.item_key(&mod_api::Identifier::parse(tier.block).ok()?)?;
     let mut stack = ItemStack::new(item, 1)?;
     if energy > 0 {
         let mut data = Compound::new();
-        data.insert(ENERGY.into(), Tag::Int(energy.min(CAPACITY) as i32));
+        data.insert(ENERGY.into(), Tag::Int(energy.min(tier.capacity) as i32));
         let mut patch = Compound::new();
         patch.insert("minecraft:custom_data".into(), Tag::Compound(data));
         stack.apply_components(&patch).ok()?;
@@ -123,10 +153,10 @@ pub fn cell_stack(host: &dyn Host, energy: u32) -> Option<ItemStack> {
 }
 
 /// A cell stack's tooltip.
-pub fn item_lines(energy: u32) -> Vec<String> {
+pub fn item_lines(tier: &Tier, energy: u32) -> Vec<String> {
     vec![
-        format!("§7Stored: {} / {} FE", fe(energy), fe(CAPACITY)),
-        format!("§7Takes in and gives out {} FE a tick, every side", fe(RATE)),
+        format!("§7Stored: {} / {} FE", fe(energy), fe(tier.capacity)),
+        format!("§7Takes in and gives out {} FE a tick, every side", fe(tier.rate)),
         "§8Right-click it placed to see its screen".to_owned(),
     ]
 }
@@ -139,12 +169,11 @@ fn is_air(block: &str) -> bool {
     matches!(block, "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
 }
 
-/// The energy of the cell standing at `pos`.
-pub fn energy_at(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option<u32> {
-    if level.block(host, pos)?.id(host) != CELL {
-        return None;
-    }
-    Some(energy_in(&host.block_entity(level, pos)?.data(host)?))
+/// The tier and energy of the cell standing at `pos`.
+pub fn energy_at(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option<(&'static Tier, u32)> {
+    let tier = tier(&level.block(host, pos)?.id(host))?;
+    let energy = host.block_entity(level, pos).and_then(|e| e.data(host)).map_or(0, |d| energy_in(&d));
+    Some((tier, energy.min(tier.capacity)))
 }
 
 /// A right-click on a block: the cell's screen opens for a click on a cell (unless the player
@@ -155,7 +184,7 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
     let level = player.level(host)?;
     let here = level.block(host, click.pos)?.id(host);
     let sneaking = player.is_secondary_use_active(host) == Some(true);
-    if here == CELL && !(sneaking && click.stack.is_some()) {
+    if tier(&here).is_some() && !(sneaking && click.stack.is_some()) {
         if !crate::fresh_click(click.player) {
             return Some(());
         }
@@ -165,7 +194,7 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
     }
     // A charged cell set down: an empty one places as any block.
     let stack = click.stack?;
-    let energy = stack_energy(host, stack)?;
+    let (held, energy) = stack_energy(host, stack)?;
     if energy == 0 || crate::machines::Kind::of_block(&here).is_some() {
         return None;
     }
@@ -177,7 +206,7 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
     if !crate::fresh_click(click.player) {
         return Some(());
     }
-    let state = host.block_state_id(CELL)?;
+    let state = host.block_state_id(held.block)?;
     player.place_block(host, level, target, state, true).ok()?;
     let entity = host.block_entity(level, target)?;
     let mut data = entity.data(host).unwrap_or_default();
@@ -203,8 +232,8 @@ pub fn broken(host: &mut dyn ServerHost, pos: [i32; 3]) {
         return;
     }
     let Some(level) = player.level(host) else { return };
-    let energy = energy_at(host, level, pos).unwrap_or(0);
-    let Some(cell) = cell_stack(host, energy) else { return };
+    let Some((tier, energy)) = energy_at(host, level, pos) else { return };
+    let Some(cell) = cell_stack(host, tier, energy) else { return };
     let [x, y, z] = pos.map(|v| f64::from(v) + 0.5);
     let _ = level.spawn_item(host, x, y, z, cell, 10);
 }
@@ -219,7 +248,7 @@ impl BlockPart for CellPart {}
 #[mod_api::horizon_part]
 impl BlockEntityPart for CellPart {
     fn block_entity_ticks(&self, _: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
-        if event.block == CELL {
+        if tier(event.block).is_some() {
             event.ticks = true;
         }
     }
@@ -236,7 +265,7 @@ impl BlockEntityPart for CellPart {
     }
 
     fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
-        (event.block == CELL).then(|| Screen {
+        tier(event.block).map(|_| Screen {
             width: 176.0,
             height: 166.0,
             slots: vec![None],
@@ -250,9 +279,7 @@ impl BlockEntityPart for CellPart {
     }
 
     fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
-        if event.block != CELL {
-            return;
-        }
+        let Some(tier) = tier(event.block) else { return };
         let [x, y] = event.origin;
         let (energy, net) = read_data(event.data).unwrap_or((0, 0));
         let draw = &mut *event.draw;
@@ -260,15 +287,15 @@ impl BlockEntityPart for CellPart {
         let (bx, by, bw, bh) = (x + 10.0, y + 17.0, 16.0, 56.0);
         draw.fill([bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0], 0xFF37_3737);
         draw.fill([bx, by, bw, bh], 0xFF10_1810);
-        let h = bar(energy, bh);
+        let h = bar(tier, energy, bh);
         if h > 0.0 {
             draw.fill([bx, by + bh - h, bw, h], 0xFF2E_8F5E);
             draw.fill([bx + 2.0, by + bh - h, 3.0, h], 0xFF62_B898);
         }
-        for (i, line) in lines(energy, net).iter().enumerate() {
+        for (i, line) in lines(tier, energy, net).iter().enumerate() {
             draw.text(line, [x + 34.0, y + 20.0 + 13.0 * i as f32], 0xFF40_4040, false);
         }
-        if let Some(item) = mod_api::Identifier::parse(CELL).ok().and_then(|id| host.item_key(&id)) {
+        if let Some(item) = mod_api::Identifier::parse(tier.block).ok().and_then(|id| host.item_key(&id)) {
             draw.item(item, [x + 152.0, y + 6.0], 16.0);
         }
     }
@@ -279,46 +306,63 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_holds_what_the_advanced_energy_cube_holds() {
-        // 16,000,000 J and 16,000 J/t out, at Mekanism's 0.4 FE to the joule.
-        assert_eq!(CAPACITY, 16_000_000 * 2 / 5);
-        assert_eq!(RATE, 16_000 * 2 / 5);
-        let b = buffer();
-        assert_eq!((b.capacity, b.max_insert, b.max_extract), (6_400_000, 6_400, 6_400));
-        assert!(b.insert_faces.iter().chain(&b.extract_faces).all(|&f| f));
+    fn they_hold_what_mekanisms_energy_cubes_hold() {
+        // The Advanced, Elite and Ultimate cubes' joules and joules a tick out, at Mekanism's
+        // 0.4 FE to the joule.
+        for (t, (j, out)) in TIERS.iter().zip([(16_000_000u64, 16_000u64), (64_000_000, 64_000), (256_000_000, 256_000)]) {
+            assert_eq!(u64::from(t.capacity), j * 2 / 5, "{}", t.block);
+            assert_eq!(u64::from(t.rate), out * 2 / 5, "{}", t.block);
+            let b = t.buffer();
+            assert_eq!((b.capacity as u32, b.max_insert as u32, b.max_extract as u32), (t.capacity, t.rate, t.rate));
+            assert!(b.insert_faces.iter().chain(&b.extract_faces).all(|&f| f));
+            assert_eq!(tier(t.block), Some(t));
+        }
+        assert_eq!(tier("minecraft:stone"), None);
     }
 
     #[test]
     fn the_screen_numbers_cross_in_16_bits() {
-        for (energy, before, net) in [(0, None, 0), (6_400_000, Some(6_393_600), 6_400), (65_536, Some(77_336), -11_800)] {
+        for (energy, before, net) in [
+            (0, None, 0),
+            (6_400_000, Some(6_393_600), 6_400),
+            (65_536, Some(77_336), -11_800),
+            (102_400_000, Some(0), 102_400_000),
+            (0, Some(102_400), -102_400),
+        ] {
             let data = data_of(energy, before);
             assert!(data.iter().all(|&d| (0..=0xFFFF).contains(&d)), "{data:?}");
             assert_eq!(read_data(&data), Some((energy, net)));
         }
         assert_eq!(read_data(&[]), None);
         // A wire that gives the 16 bits back signed reads the same.
-        assert_eq!(read_data(&[-1, 0, -11_800i32]), Some((65_535, -11_800)));
+        let mut signed = data_of(65_535, Some(77_335));
+        signed.iter_mut().for_each(|d| *d = i32::from(*d as u16 as i16));
+        assert_eq!(read_data(&signed), Some((65_535, -11_800)));
     }
 
     #[test]
     fn the_screen_reads_well() {
-        let [stored, holds, full, rate] = lines(3_200_000, -6_400);
+        let [stored, holds, full, rate] = lines(&TIERS[0], 3_200_000, -6_400);
         assert_eq!(stored, "Stored: 3,200,000 FE");
         assert_eq!(holds, "Holds: 6,400,000 FE");
         assert_eq!(full, "50.0% full");
         assert_eq!(rate, "Emptying: -6,400 FE/t");
-        assert_eq!(lines(0, 0)[3], "Idle");
-        assert_eq!(bar(3_200_000, 56.0), 28.0);
-        assert_eq!(bar(99_000_000, 56.0), 56.0);
+        assert_eq!(lines(&TIERS[0], 0, 0)[3], "Idle");
+        assert_eq!(lines(&TIERS[2], 0, 0)[1], "Holds: 102,400,000 FE");
+        assert_eq!(bar(&TIERS[0], 3_200_000, 56.0), 28.0);
+        assert_eq!(bar(&TIERS[0], 99_000_000, 56.0), 56.0);
+        assert_eq!(bar(&TIERS[2], 51_200_000, 56.0), 28.0);
     }
 
     #[test]
     fn energy_reads_however_it_is_kept() {
         let mut c = Compound::new();
         assert_eq!(energy_in(&c), 0);
-        c.insert(ENERGY.into(), Tag::Long(7_000_000));
-        assert_eq!(energy_in(&c), CAPACITY);
+        c.insert(ENERGY.into(), Tag::Long(70_000_000));
+        assert_eq!(energy_in(&c), 70_000_000);
         c.insert(ENERGY.into(), Tag::Int(1234));
         assert_eq!(energy_in(&c), 1234);
+        c.insert(ENERGY.into(), Tag::Int(-5));
+        assert_eq!(energy_in(&c), 0);
     }
 }

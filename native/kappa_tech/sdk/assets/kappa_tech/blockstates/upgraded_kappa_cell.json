@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "kappa_tech:block/upgraded_kappa_cell"
+    }
+  }
+}

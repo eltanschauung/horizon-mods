@@ -385,7 +385,7 @@ enum EnergyEnd {
 
 fn energy_end(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], side: Direction, block: &str) -> Option<EnergyEnd> {
     match Kind::of_block(block) {
-        Some(Kind::Boiler | Kind::Charger | Kind::Turbine) => Some(EnergyEnd::Machine),
+        Some(Kind::Boiler | Kind::Charger | Kind::Turbine | Kind::Solar | Kind::Wind) => Some(EnergyEnd::Machine),
         Some(_) => None,
         None => level.capability(host, &ENERGY, pos, Some(side)).map(EnergyEnd::Game),
     }
