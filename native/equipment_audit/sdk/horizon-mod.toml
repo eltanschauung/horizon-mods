@@ -1,0 +1,41 @@
+id = "equipment_audit"
+name = "Equipment Audit"
+version = "0.1.0"
+description = "Dedicated server diagnostics for lost spears."
+authors = ["Whalecraft"]
+api = "0.2"
+side = "server"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.mixin]]
+id = "audit-packet"
+kind = "HEAD"
+target = "horizon_client::game::lan_actions::packets::Game::lan_guest_packet"
+helper = "src/mixins/packet.rs"
+bindings = [
+    {name="game", ty="&Game<'_>", value="&*self"},
+    {name="conn", ty="u32", value="conn"},
+    {name="packet", ty="&horizon_protocol::packets::play::Serverbound", value="&packet"},
+]
+
+[[native.mixin]]
+id = "audit-guest"
+kind = "HEAD"
+target = "horizon_client::game::lan_actions::turns::Game::leave_guest"
+helper = "src/mixins/guest.rs"
+bindings = [
+    {name="game", ty="&Game<'_>", value="&*self"},
+]
+
+[[native.mixin]]
+id = "audit-tick"
+target = "horizon_client::game::lan::Game::tick_lan_packets"
+kind = "HEAD"
+helper = "src/mixins/tick.rs"
+bindings = [{name="game", ty="&Game<'_>", value="&*self"}]
+
