@@ -25,6 +25,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.47.3"
+published = "2026-12-13"
+game = "26.3"
+file = "alice_dolls_native-0.47.3.hmod"
+sha256 = "f29b45bcdd8a78f2993f1ec71470f3d13580482c234f6bc287bcf1f24c2c698d"
+changelog = "Wakasagi fishes up an ink sac now and then (one catch in twenty). Needs the assets 0.19.1."
+
+[[versions]]
 version = "0.47.2"
 published = "2026-12-06"
 game = "26.3"
