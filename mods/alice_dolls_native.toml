@@ -25,12 +25,12 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
-version = "0.47.3"
+version = "0.47.4"
 published = "2026-12-13"
 game = "26.3"
-file = "alice_dolls_native-0.47.3.hmod"
-sha256 = "f29b45bcdd8a78f2993f1ec71470f3d13580482c234f6bc287bcf1f24c2c698d"
-changelog = "Wakasagi fishes up an ink sac now and then (one catch in twenty). Needs the assets 0.19.1."
+file = "alice_dolls_native-0.47.4.hmod"
+sha256 = "ae98e7c7c64a1265bc67c7efec83d9653dd9a14fd38716378cae42eacb44c456"
+changelog = "Wakasagi fishes up an ink sac now and then (one catch in twenty). Nitori no longer goes for dropped items. A doll placed in creative stays in your hand. Needs the assets 0.19.1."
 
 [[versions]]
 version = "0.47.2"
