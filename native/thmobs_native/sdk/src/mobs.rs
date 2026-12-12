@@ -185,23 +185,22 @@ pub const MOBS: &[Mob] = &[
     // ---- Touhou Items Mod ----
     Mob {
         id: "fairy", name: "Fairy", look: Look::Model("kaguya/ModelTHFairy", &["fairy_0", "fairy_1", "fairy_2"]),
-        health: 2.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 8.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: FAIRY_SPAWN, burns: false, npc: false, egg: (0x8FD3FF, 0xFFFFFF),
     },
     Mob {
         id: "woodland_fairy", name: "Woodland Fairy", look: Look::WoodlandFairy,
-        health: 10.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 8.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: FAIRY_SPAWN, burns: false, npc: false, egg: (0x8FD3FF, 0xFFFFFF),
     },
     Mob {
         id: "sunflower_fairy", name: "Sunflower Fairy", look: Look::Model("kaguya/ModelSunFlowerFairy", &["fairy_10"]),
-        health: 6.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 10.0, ai: FAIRY_AI, attack: attack::fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: spawn(3, 1, 1, FAIRY_BIOMES, Light::Fairy), burns: false, npc: false, egg: (0xFFD800, 0x8FD3FF),
     },
     Mob {
         id: "phantom", name: "Phantom", look: Look::Glow("light", 0.7),
-        // A full-draw unenchanted arrow can roll 11 damage at close range.
-        health: 12.0, ai: ai(0.28, 10.0, 16.0, 3), attack: attack::none, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 8.0, ai: ai(0.28, 10.0, 16.0, 3), attack: attack::none, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: spawn(20, 1, 3, EVERYWHERE, Light::Dark), burns: true, npc: false, egg: (0xD8F0FF, 0x7FA7FF),
     },
     Mob {
@@ -330,12 +329,12 @@ pub const MOBS: &[Mob] = &[
     // ---- Journey To Gensokyo ----
     Mob {
         id: "ice_fairy", name: "Ice Fairy", look: Look::Model("jtg/ModelTHFairyIce", &["fairy_ice"]),
-        health: 10.0, ai: ai(0.6, 12.0, 12.0, 3), attack: attack::ice_fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 8.0, ai: ai(0.6, 12.0, 12.0, 3), attack: attack::ice_fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: ICE_FAIRY_SPAWN, burns: false, npc: false, egg: (0xB8E8FF, 0x4080FF),
     },
     Mob {
         id: "frost_fairy", name: "Frost Fairy", look: Look::Model("jtg/ModelTHFairyIce", &["fairy_ice"]),
-        health: 16.0, ai: ai(0.6, 12.0, 12.0, 3), attack: attack::ice_fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
+        health: 8.0, ai: ai(0.6, 12.0, 12.0, 3), attack: attack::ice_fairy, fairy_counter: true, start: &[1], start_ai: &[], phases: &[],
         spawn: ICE_FAIRY_SPAWN, burns: false, npc: false, egg: (0xB8E8FF, 0x4080FF),
     },
     Mob {
