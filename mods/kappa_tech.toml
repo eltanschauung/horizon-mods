@@ -43,9 +43,9 @@ sha256 = "cbf47d71a5e126fab2401050d45cb2a3d44e1bd51417e46cfe53f2dd253a538c"
 changelog = "Pipe upgrades after Pipez's (basic to ultimate, creative infinity). The pipes and the wrench are Pipez's. The Kappa Extractor has a new face, and the Gensokyo Bloom, Fairy Milk and Bloom Nectar Botania's art. The recipes now show in JEI."
 
 [[versions]]
-version = "0.5.0"
+version = "0.5.1"
 published = "2026-12-13"
 game = "26.3"
-file = "kappa_tech-0.5.0.hmod"
-sha256 = "2e20ca126f6d141d611e5e2232d06a58c4e4941e1ad06bf4bb5fc31ba977c3e9"
-changelog = "Solar and Wind Generators (Mekanism Generators' art in Kappa colours), the Upgraded and Giga Kappa Cells (25.6M and 102.4M FE) and Giga Kappa Alloy. The item pipe is made with Upgraded Kappa Alloy, and the Network Cable is a purple Pipez pipe. Brings the JEI recipe fix (0.4.2) to the default bundle; keeps 0.4.1's Nitori Doll recipe gating."
+file = "kappa_tech-0.5.1.hmod"
+sha256 = "41649f95af33c01bc2a7a9794813fb41175e74c7150755cfb7e6def8b5d3317c"
+changelog = "Solar and Wind Generators (Mekanism Generators' art in Kappa colours), the Upgraded and Giga Kappa Cells (25.6M and 102.4M FE) and Giga Kappa Alloy. Every Kappa block drops whatever mines it: slow without a pickaxe, faster with a better one. The item pipe is made with Upgraded Kappa Alloy, and the Network Cable is a purple Pipez pipe. Brings the JEI recipe fix (0.4.2) to the default bundle; keeps 0.4.1's Nitori Doll recipe gating."
