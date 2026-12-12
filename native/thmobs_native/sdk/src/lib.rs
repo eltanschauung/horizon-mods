@@ -581,6 +581,7 @@ impl Server {
             .map(|p| V3::from_array(p.position) + v3(0.0, 0.9, 0.0))
             .collect::<Vec<_>>();
 
+        let arcadian = voices::arcadian_sounds(host);
         // What the mobs of this level fired, and the cards they declared.
         let fired: Vec<(u32, Shot, bool)> = ai::FIRED
             .lock()
@@ -594,14 +595,7 @@ impl Server {
             .unwrap_or_default();
         for (owner, mut s, sound) in fired {
             if sound && let Some(l) = level {
-                l.play_sound(
-                    host,
-                    "minecraft:entity.arrow.shoot",
-                    s.pos.array(),
-                    SoundSource::Hostile,
-                    0.6,
-                    1.2,
-                );
+                voices::danmaku_fire(arcadian, host, l, s.pos.array());
             }
             if let Some(spec) = mob_for(owner) {
                 s.speed_boost = spec.has_danmaku_speed_boost();
@@ -697,6 +691,11 @@ impl Server {
             }
             for f in fx {
                 match f {
+                    Fx::Shoot => {
+                        if let Some(l) = level {
+                            voices::danmaku_fire(arcadian, host, l, ctx.pos_user().array());
+                        }
+                    }
                     Fx::Sound(sound, volume, pitch) => {
                         if let Some(l) = level {
                             l.play_sound(
@@ -972,6 +971,9 @@ impl Server {
                     if let Some(wall) = level.and_then(|level| collider(host, level, from, from + dir * length)) {
                         let distance = (wall - from).length();
                         if distance <= 0.3 && moving {
+                            if let Some(l) = level {
+                                voices::danmaku_hit(arcadian, host, l, wall.array());
+                            }
                             hit = true;
                         } else {
                             live.shot.laser = distance as f32;
@@ -1051,12 +1053,18 @@ impl Server {
                             Some((id, ray_box(s.prev, dir, reach, grow(bounds, half))?))
                         })
                         .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-                    if let Some((id, _)) = nearest {
+                    if let Some((id, distance)) = nearest {
                         player_hits::hurt(host, id, s.damage_for(false, difficulty) * scale,
                             live.owner, player_ids.contains_key(&id));
+                        // Arcadian Dream kunai are silent on entities, but audible on blocks.
+                        if s.form != form::KUNAI && let Some(l) = level {
+                            voices::danmaku_hit(arcadian, host, l, (s.prev + dir * distance).array());
+                        }
+                        hit = true;
+                    } else if let (Some(at), Some(l)) = (wall, level) {
+                        voices::danmaku_hit(arcadian, host, l, at.array());
                         hit = true;
                     }
-                    hit |= wall.is_some();
 
                 }
                 if hit {

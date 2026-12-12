@@ -161,14 +161,14 @@ impl Combat {
         };
         let color = (mob.id % 8) as u8;
         if let Ok(mut fired) = FIRED.lock() {
-            for &spread in offsets {
+            for (index, &spread) in offsets.iter().enumerate() {
                 let direction = if spread == 0.0 { aim } else {
                     crate::vec::rotate(v3(0.0, 1.0, 0.0), aim, spread)
                 };
                 let data = shot::shot_full(form, color, shot::SIZE[form as usize], 2.4, 0, 22, 0);
                 let bullet = Shot::new(from, direction, 0.0, v3(0.0, 1.0, 0.0),
                     0.0, 0, SHOT_SPEED, SHOT_SPEED, 0.0, V3::ZERO, data);
-                fired.push((mob.id, bullet, false));
+                fired.push((mob.id, bullet, index == 0));
             }
         }
         burst.remaining -= 1;

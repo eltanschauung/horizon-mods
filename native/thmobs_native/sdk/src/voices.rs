@@ -75,3 +75,33 @@ pub(crate) fn death(host: &mut dyn ServerHost, id: u32, spec: &Mob) {
 pub(crate) fn phantom_attack(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3]) {
     Sound("minecraft:entity.vex.charge", 0.5, 0.95).play(host, level, at);
 }
+
+// Match Arcadian Dream's danmaku events without bundling its resources a second time.
+pub(crate) fn arcadian_sounds(host: &dyn ServerHost) -> bool {
+    // on() alone is true even for absent mods. Check the content registry too.
+    static ITEM: LazyLock<mod_api::Identifier> = LazyLock::new(||
+        mod_api::Identifier::parse("arcadiandream:faith_item").unwrap());
+    host.on("arcadiandream") && host.item_key(&ITEM).is_some()
+}
+
+fn danmaku_pitch(host: &mut dyn ServerHost, level: LevelRef) -> f32 {
+    use mod_api::RandomSource;
+    level.with_random(host, |rng| 1.0 + (rng.next_float() - 0.5) * 0.1)
+        .unwrap_or(1.0)
+}
+
+pub(crate) fn danmaku_fire(arcadian: bool, host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3]) {
+    let (sound, volume, pitch) = if arcadian {
+        ("arcadiandream:entity.danmaku.fire", 1.0, danmaku_pitch(host, level))
+    } else {
+        ("minecraft:entity.arrow.shoot", 0.6, 1.2)
+    };
+    level.play_sound(host, sound, at, SoundSource::Hostile, volume, pitch);
+}
+
+pub(crate) fn danmaku_hit(arcadian: bool, host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3]) {
+    if arcadian {
+        let pitch = danmaku_pitch(host, level);
+        level.play_sound(host, "arcadiandream:entity.danmaku.hit", at, SoundSource::Neutral, 0.8, pitch);
+    }
+}

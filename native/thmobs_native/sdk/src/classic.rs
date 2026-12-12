@@ -19,11 +19,12 @@ pub enum Fx {
     TimeStop(i32),
     /// Killing Doll in the stopped time: a quarter of the user's hanging knives are thrown again.
     Redirect,
+    Shoot,
     /// A sound at the user: its id, volume and pitch.
     Sound(&'static str, f32, f32),
 }
 
-const SHOOT: Fx = Fx::Sound("minecraft:entity.arrow.shoot", 2.0, 0.8);
+const SHOOT: Fx = Fx::Shoot;
 const SPARK: Fx = Fx::Sound("minecraft:entity.warden.sonic_boom", 3.0, 1.0);
 
 /// The number (as the bosses declare them), name and length of each classic card. Journey To
