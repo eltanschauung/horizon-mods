@@ -25,12 +25,12 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
-version = "0.47.4"
+version = "0.47.5"
 published = "2026-12-13"
 game = "26.3"
-file = "alice_dolls_native-0.47.4.hmod"
-sha256 = "ae98e7c7c64a1265bc67c7efec83d9653dd9a14fd38716378cae42eacb44c456"
-changelog = "Wakasagi fishes up an ink sac now and then (one catch in twenty). Nitori no longer goes for dropped items. A doll placed in creative stays in your hand. Needs the assets 0.19.1."
+file = "alice_dolls_native-0.47.5.hmod"
+sha256 = "52b8c13cbdf6b42dd6fcb8c44741708524fcbd5203aa47e1714b67d0b5ccb55c"
+changelog = "Nitori: her battery slot is the last cell of her bauble grid, with a power bar beside her screen; she holds 10,000 FE herself; a Kappa Tech Doll Charger beside her anchor is her home, where she stands and charges; on patrol she takes the blocks she builds with from the chest by her anchor. She no longer goes for dropped items. Wakasagi fishes up an ink sac now and then. A doll placed in creative stays in your hand. Needs the assets 0.19.1."
 
 [[versions]]
 version = "0.47.2"

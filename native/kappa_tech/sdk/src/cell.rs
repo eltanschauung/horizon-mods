@@ -138,6 +138,58 @@ pub fn stack_energy(host: &dyn Host, stack: &ItemStack) -> Option<(&'static Tier
     Some((tier, held.unwrap_or(0)))
 }
 
+/// A cell item's energy, kept in its custom data (`energy`), as the game's item energy: what other
+/// mods' battery slots (Alice Dolls' Nitori), chargers and machines read and fill. It moves at most
+/// the cell's rate each call.
+pub struct CellItemEnergy {
+    item: mod_api::ItemComponentHandler,
+    tier: &'static Tier,
+}
+
+impl CellItemEnergy {
+    pub fn new(place: mod_api::ItemPlace, tier: &'static Tier) -> Option<Self> {
+        let component = mod_api::ComponentId::new("minecraft:custom_data")?;
+        Some(Self { item: mod_api::ItemComponentHandler::new(place, component), tier })
+    }
+
+    fn data(&self, host: &mut dyn ServerHost) -> Compound {
+        match self.item.read(host) {
+            Some(Tag::Compound(c)) => c,
+            _ => Compound::default(),
+        }
+    }
+
+    /// Rewrites the cell as holding `energy`: `moved` when that went through, else 0.
+    fn set(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, energy: u32, moved: u32) -> u32 {
+        let mut data = self.data(host);
+        data.insert(ENERGY.into(), Tag::Int(energy.min(i32::MAX as u32) as i32));
+        if self.item.write(host, tx, Some(Tag::Compound(data))) { moved } else { 0 }
+    }
+}
+
+impl mod_api::EnergyHandler for CellItemEnergy {
+    fn amount(&self, host: &mut dyn ServerHost) -> u32 {
+        energy_in(&self.data(host)).min(self.tier.capacity)
+    }
+    fn capacity(&self, _: &mut dyn ServerHost) -> u32 {
+        self.tier.capacity
+    }
+    fn insert(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, amount: u32) -> u32 {
+        let held = self.amount(host);
+        match amount.min(self.tier.rate).min(self.tier.capacity.saturating_sub(held)) {
+            0 => 0,
+            went => self.set(host, tx, held + went, went),
+        }
+    }
+    fn extract(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, amount: u32) -> u32 {
+        let held = self.amount(host);
+        match amount.min(self.tier.rate).min(held) {
+            0 => 0,
+            came => self.set(host, tx, held - came, came),
+        }
+    }
+}
+
 /// A cell of `tier` holding `energy`.
 pub fn cell_stack(host: &dyn Host, tier: &Tier, energy: u32) -> Option<ItemStack> {
     let item = host.item_key(&mod_api::Identifier::parse(tier.block).ok()?)?;
@@ -271,8 +323,8 @@ impl BlockEntityPart for CellPart {
             slots: vec![None],
             inventory_y: 84.0,
             inventory_x: 8.0,
-            own_labels: false,
-            own_background: false,
+            own_labels: true,
+            own_background: true,
             recipe_book: None,
             recipe_book_toggle: None,
         })
@@ -280,25 +332,51 @@ impl BlockEntityPart for CellPart {
 
     fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
         let Some(tier) = tier(event.block) else { return };
-        let [x, y] = event.origin;
         let (energy, net) = read_data(event.data).unwrap_or((0, 0));
-        let draw = &mut *event.draw;
-        // The bar, as Mekanism's cube shows it: a frame, dark inside, filled from the bottom.
-        let (bx, by, bw, bh) = (x + 10.0, y + 17.0, 16.0, 56.0);
-        draw.fill([bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0], 0xFF37_3737);
-        draw.fill([bx, by, bw, bh], 0xFF10_1810);
-        let h = bar(tier, energy, bh);
-        if h > 0.0 {
-            draw.fill([bx, by + bh - h, bw, h], 0xFF2E_8F5E);
-            draw.fill([bx + 2.0, by + bh - h, 3.0, h], 0xFF62_B898);
-        }
+        let mut gui = crate::gui_kit::Gui::new(&mut *event.draw, event.origin);
+        // Mekanism's energy cube screen: the panel, the inner screen with its numbers, the bar.
+        gui.panel(176.0, 166.0);
+        gui.title(&tier_name(tier), 176.0);
+        gui.label("Inventory", 8.0, 72.0);
+        gui.inventory_slots(8.0, 84.0);
+        gui.inner_screen(CELL_SCREEN[0], CELL_SCREEN[1], CELL_SCREEN[2], CELL_SCREEN[3]);
         for (i, line) in lines(tier, energy, net).iter().enumerate() {
-            draw.text(line, [x + 34.0, y + 20.0 + 13.0 * i as f32], 0xFF40_4040, false);
+            gui.screen_text(line, CELL_SCREEN[0] + 4.0, CELL_SCREEN[1] + 4.0 + 11.0 * i as f32);
         }
+        let fill = energy.min(tier.capacity) as f32 / tier.capacity.max(1) as f32;
+        gui.power_bar(CELL_BAR[0], CELL_BAR[1], 52.0, fill);
+        gui.tab("energy_info", -26.0, 6.0);
         if let Some(item) = mod_api::Identifier::parse(tier.block).ok().and_then(|id| host.item_key(&id)) {
-            draw.item(item, [x + 152.0, y + 6.0], 16.0);
+            gui.item(item, 152.0, 4.0);
         }
     }
+
+    fn screen_tooltip(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenTooltipEvent<'_>) {
+        let Some(tier) = tier(event.block) else { return };
+        let (energy, net) = read_data(event.data).unwrap_or((0, 0));
+        if crate::gui_kit::over(event.at, CELL_BAR) {
+            event.lines.extend(crate::gui_kit::power_lines(u64::from(energy), u64::from(tier.capacity)));
+        } else if crate::gui_kit::over(event.at, [-26.0, 6.0, 26.0, 26.0]) {
+            event.lines.push(format!("§a{}", tier_name(tier)));
+            event.lines.push(format!("§7Rate: {} FE/t", fe(tier.rate)));
+            event.lines.push(format!("§7Net: {}{} FE/t", if net > 0 { "+" } else { "" }, net));
+        }
+    }
+}
+
+const CELL_SCREEN: [f32; 4] = [8.0, 17.0, 148.0, 50.0];
+const CELL_BAR: [f32; 4] = [164.0, 15.0, 6.0, 54.0];
+
+/// `kappa_tech:upgraded_kappa_cell` as `Upgraded Kappa Cell`.
+pub fn tier_name(tier: &Tier) -> String {
+    let path = tier.block.rsplit(':').next().unwrap_or(tier.block);
+    path.split('_')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map_or_else(String::new, |f| f.to_uppercase().collect::<String>() + c.as_str())
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]

@@ -300,44 +300,57 @@ impl BlockEntityPart for InfuserPart {
             slots: vec![Some([17.0, 35.0]), Some([51.0, 43.0]), Some([109.0, 43.0])],
             inventory_y: 84.0,
             inventory_x: 8.0,
-            own_labels: false,
-            own_background: false,
+            own_labels: true,
+            own_background: true,
             recipe_book: None,
             recipe_book_toggle: None,
         })
     }
 
     fn screen_draw(&self, _: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+        use crate::gui_kit::{Gui, Progress, Slot};
         if event.block != INFUSER {
             return;
         }
-        let [x, y] = event.origin;
         let s = read_data(event.data).unwrap_or_default();
-        let draw = &mut *event.draw;
-        let bar = |draw: &mut dyn mod_api::DrawContext, bx: f32, have: u32, max: u32, colour: u32| {
-            let (by, bw, bh) = (y + 17.0, 4.0, 52.0);
-            draw.fill([bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0], 0xFF37_3737);
-            draw.fill([bx, by, bw, bh], 0xFF10_1810);
-            let h = (bh * have.min(max) as f32 / max.max(1) as f32).round();
-            if h > 0.0 {
-                draw.fill([bx, by + bh - h, bw, h], colour);
-            }
-        };
-        // The infuse to the left, the power to the right, as Mekanism's screen has them.
-        bar(draw, x + 8.0, s.amount, INFUSE_MAX, s.infuse.map_or(0xFF6C_E5E0, Infuse::colour));
-        bar(draw, x + 164.0, s.energy, CAPACITY, 0xFF2E_8F5E);
-        // The progress arrow from input to output.
-        let (ax, ay, aw) = (x + 72.0, y + 48.0, 32.0);
-        draw.fill([ax, ay, aw, 6.0], 0xFF37_3737);
-        let done = (aw * s.progress.min(TICKS) as f32 / TICKS as f32).round();
-        if done > 0.0 {
-            draw.fill([ax, ay, done, 6.0], 0xFF32_9550);
+        let mut gui = Gui::new(&mut *event.draw, event.origin);
+        // Mekanism's Metallurgic Infuser: infuse gauge left, power right, arrow from in to out.
+        gui.panel(176.0, 166.0);
+        gui.title("Metallurgic Infuser", 176.0);
+        gui.label("Inventory", 8.0, 72.0);
+        gui.inventory_slots(8.0, 84.0);
+        gui.slot(Slot::Extra, 17.0, 35.0);
+        gui.slot(Slot::Input, 51.0, 43.0);
+        gui.slot(Slot::Output, 109.0, 43.0);
+        let infuse_fill = s.amount.min(INFUSE_MAX) as f32 / INFUSE_MAX as f32;
+        gui.bar(INFUSE_BAR[0] + 1.0, INFUSE_BAR[1] + 1.0, 4.0, 52.0, infuse_fill, s.infuse.map_or(0xFF6C_E5E0, Infuse::colour));
+        gui.power_bar(ENERGY_BAR[0], ENERGY_BAR[1], 52.0, s.energy.min(CAPACITY) as f32 / CAPACITY as f32);
+        gui.progress(Progress::Right, 72.0, 43.0, s.progress.min(TICKS) as f32 / TICKS as f32, None);
+        gui.tab("energy_info", -26.0, 6.0);
+    }
+
+    fn screen_tooltip(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenTooltipEvent<'_>) {
+        if event.block != INFUSER {
+            return;
         }
-        let infuse = s.infuse.map_or("Empty", Infuse::name);
-        draw.text(&format!("{infuse}: {} / {} mB", fe(s.amount), fe(INFUSE_MAX)), [x + 40.0, y + 20.0], 0xFF40_4040, false);
-        draw.text(&format!("{} / {} FE", fe(s.energy), fe(CAPACITY)), [x + 40.0, y + 66.0], 0xFF40_4040, false);
+        let s = read_data(event.data).unwrap_or_default();
+        let over = |r| crate::gui_kit::over(event.at, r);
+        if over(ENERGY_BAR) {
+            event.lines.extend(crate::gui_kit::power_lines(u64::from(s.energy), u64::from(CAPACITY)));
+        } else if over(INFUSE_BAR) {
+            let name = s.infuse.map_or("Empty", Infuse::name);
+            event.lines.push(format!("§f{name}: {} / {} mB", fe(s.amount), fe(INFUSE_MAX)));
+        } else if over([72.0, 43.0, 32.0, 8.0]) {
+            event.lines.push(format!("§7Progress: {}%", s.progress.min(TICKS) * 100 / TICKS));
+        } else if over([-26.0, 6.0, 26.0, 26.0]) {
+            event.lines.push("§aMetallurgic Infuser".to_owned());
+            event.lines.push(format!("§7Usage: {} FE/t", fe(USAGE)));
+        }
     }
 }
+
+const INFUSE_BAR: [f32; 4] = [6.0, 15.0, 6.0, 54.0];
+const ENERGY_BAR: [f32; 4] = [164.0, 15.0, 6.0, 54.0];
 
 #[cfg(test)]
 mod tests {

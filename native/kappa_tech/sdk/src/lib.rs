@@ -29,6 +29,9 @@ pub mod machines;
 mod pipes;
 mod recipes;
 mod wind;
+mod gui_kit;
+mod screens;
+mod energies;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -549,11 +552,23 @@ fn click_machine(host: &mut dyn ServerHost, event: &mut RightClickBlockEvent<'_>
     }
     let (dimension, pos, uuid) = (level.dimension_id().to_owned(), click.pos, click.player);
     let Some(item) = held else {
-        if let Some(status) = with_store(host, |s| {
-            let i = s.at(kind, &dimension, pos);
-            (s.machines[i].status(), false)
-        }) {
-            action_bar(host, uuid, status);
+        // An empty hand opens its screen (the machine is put in the store first, so it shows).
+        let _ = with_store(host, |s| {
+            s.at(kind, &dimension, pos);
+            ((), false)
+        });
+        match host.block_entity(level, pos) {
+            Some(entity) => {
+                let _ = player.open_menu(host, entity);
+            }
+            None => {
+                if let Some(status) = with_store(host, |s| {
+                    let i = s.at(kind, &dimension, pos);
+                    (s.machines[i].status(), false)
+                }) {
+                    action_bar(host, uuid, status);
+                }
+            }
         }
         return Flow::Cancel;
     };
@@ -636,6 +651,10 @@ impl mod_api::IPayloadHandler for TerminalPacket {
             if let Ok(player) = context.player() {
                 terminal::receive_act(player.uuid(), &bytes.0);
             }
+        } else if self.0 == energies::PAYLOAD {
+            if context.client_host().is_ok() {
+                energies::receive(&bytes.0);
+            }
         } else if context.client_host().is_ok() {
             terminal::receive_items(&bytes.0);
         }
@@ -660,10 +679,37 @@ impl mod_api::Hooks for Mod {
             let cell_block = r.block_key(tier.block);
             r.block_energy(&cell_block, tier.buffer());
             r.block_container(&cell_block, tier.container());
+            // A cell item's energy, for other mods' battery slots and chargers.
+            r.item_capability(&mod_api::ITEM_ENERGY, tier.block, move |_, place| {
+                cell::CellItemEnergy::new(place.clone(), tier).map(|h| Box::new(h) as Box<dyn mod_api::EnergyHandler>)
+            });
         }
         // The Wind Generator: its tower and turning blades drawn by its block entity.
         let wind_type = r.block_entity_type("wind_generator").blocks(&[WIND]).build();
         let _ = r.block_entity_part(&wind_type, wind::WindPart);
+        let _ = pipes::PARTICLES.set([
+            r.particle_key("minecraft:electric_spark"),
+            r.particle_key("minecraft:portal"),
+            r.particle_key("minecraft:smoke"),
+        ]);
+        // The machines' screens: a block entity each that shows its machine's numbers.
+        for kind in screens::KINDS {
+            let ty = if kind == Kind::Wind {
+                wind_type.clone()
+            } else {
+                r.block_entity_type(kind.block().trim_start_matches("kappa_tech:")).blocks(&[kind.block()]).build()
+            };
+            let _ = r.block_entity_part(&ty, screens::MachineScreenPart);
+            let block = r.block_key(kind.block());
+            r.block_container(&block, screens::container(kind));
+            if kind == Kind::Charger {
+                // Its power as the game's energy: Nitori draws on it standing there.
+                r.block_capability(&mod_api::ENERGY, &block, |_, side, _, _| {
+                    let dimension = side.level.dimension_id().to_owned();
+                    Some(Box::new(screens::ChargerEnergy { dimension, pos: side.pos }) as Box<dyn mod_api::EnergyHandler>)
+                });
+            }
+        }
         // The Metallurgic Infuser: power and slots of the game's own, and a screen.
         let infuser_type = r.block_entity_type("metallurgic_infuser").blocks(&[infuser::INFUSER]).build();
         let _ = r.block_entity_part(&infuser_type, infuser::InfuserPart);
@@ -689,6 +735,10 @@ impl mod_api::Hooks for Mod {
         payloads.optional().play_to_client(
             mod_api::PayloadId(terminal::ITEMS_PAYLOAD.into()),
             Some(std::sync::Arc::new(TerminalPacket(terminal::ITEMS_PAYLOAD))),
+        );
+        payloads.optional().play_to_client(
+            mod_api::PayloadId(energies::PAYLOAD.into()),
+            Some(std::sync::Arc::new(TerminalPacket(energies::PAYLOAD))),
         );
         payloads.optional().play_to_server(
             mod_api::PayloadId(terminal::ACT_PAYLOAD.into()),
@@ -783,6 +833,13 @@ impl mod_api::Hooks for Mod {
         terminal::client_tick(host);
     }
 
+    /// Experience Energy's levels after the experience level over the hotbar.
+    fn gui_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::GuiRenderPostEvent<'_>) {
+        if !event.gui_hidden {
+            energies::draw_hud(host, event.batch);
+        }
+    }
+
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd { world_running: true }) {
             return;
@@ -792,6 +849,8 @@ impl mod_api::Hooks for Mod {
         terminal::tick(host, tick);
         pipes::item_tick(host, tick);
         if tick % 20 == 0 {
+            pipes::cut_arms(host);
+            energies::tick(host);
             second(host);
         }
     }
