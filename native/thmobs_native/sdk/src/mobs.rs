@@ -538,6 +538,13 @@ pub fn classic_of(m: &Mob) -> Option<&'static Mob> {
 }
 
 impl Mob {
+    pub fn has_danmaku_speed_boost(&self) -> bool {
+        matches!(
+            self.id,
+            "fairy" | "woodland_fairy" | "ice_fairy" | "frost_fairy" | "sunflower_fairy" | "phantom"
+        )
+    }
+
     pub fn has_fast_projectiles(&self) -> bool {
         self.id == "fairy"
             || self.id.ends_with("_fairy")

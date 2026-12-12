@@ -205,6 +205,8 @@ pub struct Shot {
     pub hold: i32,
     /// Drawn in the classic bosses' finer shapes.
     pub fancy: bool,
+    /// The shooter qualifies for the extra danmaku speed multiplier.
+    pub speed_boost: bool,
 }
 
 impl Shot {
@@ -250,6 +252,7 @@ impl Shot {
             anchor: None,
             hold: 0,
             fancy: false,
+            speed_boost: false,
         }
     }
 
@@ -335,13 +338,14 @@ impl Shot {
         if self.rot_end < self.last_time {
             self.rot_speed = 0.0;
         }
-        self.pos = self.pos + self.motion * DANMAKU_SPEED;
+        let speed_multiplier = if self.speed_boost { DANMAKU_SPEED } else { 1.0 };
+        self.pos = self.pos + self.motion * speed_multiplier;
         self.last_time = self.ticks;
         // A fired laser (`createLaserA`) grows twice its speed a tick; a held one (`EntityTHSetLaser`),
         // born whole, grows back six blocks a tick after a wall cut it short.
         if self.is_laser() {
             let speed = self.speed() as f32;
-            let grow = if speed > 1e-6 { speed * 2.0 } else { 6.0 } * DANMAKU_SPEED as f32;
+            let grow = if speed > 1e-6 { speed * 2.0 } else { 6.0 } * speed_multiplier as f32;
             self.laser = (self.laser + grow).min(self.laser_max);
         }
         true
@@ -571,7 +575,8 @@ impl Shot {
         for v in [v3(self.limit, self.accel, 0.0)] {
             out.extend((v.x as f32).to_le_bytes());
             out.extend((v.y as f32).to_le_bytes());
-            out.extend(0f32.to_le_bytes());
+            // The third float in this group was reserved and always zero.
+            out.extend(f32::from(u8::from(self.speed_boost)).to_le_bytes());
         }
         out.extend(self.rot_speed.to_le_bytes());
         out.extend(self.rot_end.to_le_bytes());
@@ -598,7 +603,8 @@ impl Shot {
         for v in &mut vecs {
             *v = v3(f64::from(r.f32()?), f64::from(r.f32()?), f64::from(r.f32()?));
         }
-        let (limit, accel, _) = (f64::from(r.f32()?), f64::from(r.f32()?), r.f32()?);
+        let (limit, accel) = (f64::from(r.f32()?), f64::from(r.f32()?));
+        let speed_boost = r.f32()? == 1.0;
         let rot_speed = r.f32()?;
         let rot_end = r.i32()?;
         let size = r.f32()?;
@@ -643,6 +649,7 @@ impl Shot {
             anchor: None,
             hold,
             fancy,
+            speed_boost,
         };
         Some((shot, r.0))
     }
@@ -765,7 +772,17 @@ mod tests {
             assert!(!s.solid());
         }
         assert!(s.step());
-        assert!((s.pos.z - 0.75).abs() < 1e-9);
+        assert!((s.pos.z - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_speed_bonus_increases_travel_by_half() {
+        let mut normal = plain(0.5, 0.5, 0.0, shot(form::SMALL, 0, 0, 80, 0));
+        let mut boosted = normal.clone();
+        boosted.speed_boost = true;
+        assert!(normal.step());
+        assert!(boosted.step());
+        assert!((boosted.pos.z - normal.pos.z * 1.5).abs() < 1e-9);
     }
 
     #[test]
@@ -813,6 +830,7 @@ mod tests {
     fn shots_cross_the_wire_unchanged_enough_to_fly_the_same() {
         let mut s = plain(0.4, 0.9, 0.05, shot(form::STAR, 3, 2, 60, special::FALL));
         s.id = 77;
+        s.speed_boost = true;
         s.step();
         let batch = Batch { fired: vec![s.clone()], gone: vec![5, 6] };
         let messages = batch.encode(30_000);
@@ -821,6 +839,7 @@ mod tests {
         assert_eq!(back.gone, vec![5, 6]);
         let mut theirs = back.fired[0].clone();
         assert_eq!(theirs.id, 77);
+        assert!(theirs.speed_boost);
         for _ in 0..40 {
             s.step();
             theirs.step();
@@ -833,7 +852,7 @@ mod tests {
         let mut s = plain(0.5, 0.5, 0.0, shot(form::SMALL, 0, 0, 80, 0));
         s.laser_max = 4.0;
         s.step();
-        assert!((s.laser - 1.5).abs() < 1e-6);
+        assert!((s.laser - 1.0).abs() < 1e-6);
         for _ in 0..10 {
             s.step();
         }

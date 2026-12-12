@@ -547,7 +547,12 @@ impl Server {
     fn tick(&mut self, host: &mut dyn ServerHost, dimension: &str, mobs: &[(u32, &mobs::Mob)]) -> Batch {
         let mut batch = Batch::default();
         let level = host.level(dimension);
-        let here = |id| mobs.binary_search_by_key(&id, |(id, _)| *id).is_ok();
+        let mob_for = |id| {
+            mobs.binary_search_by_key(&id, |(id, _)| *id)
+                .ok()
+                .map(|index| mobs[index].1)
+        };
+        let here = |id| mob_for(id).is_some();
         let queued = ai::FIRED.lock().is_ok_and(|q| q.iter().any(|(id, _, _)| here(*id)))
             || ai::CASTS.lock().is_ok_and(|q| q.iter().any(|(id, _)| here(*id)));
         if !queued && !self.casts.contains_key(dimension) && !self.stops.contains_key(dimension)
@@ -598,12 +603,11 @@ impl Server {
                     1.2,
                 );
             }
-            if mobs
-                .binary_search_by_key(&owner, |(id, _)| *id)
-                .ok()
-                .is_some_and(|index| mobs[index].1.has_fast_projectiles())
-            {
-                scale_speed(&mut s, shot::FAST_SPECIES_SPEED);
+            if let Some(spec) = mob_for(owner) {
+                s.speed_boost = spec.has_danmaku_speed_boost();
+                if spec.has_fast_projectiles() {
+                    scale_speed(&mut s, shot::FAST_SPECIES_SPEED);
+                }
             }
             self.add(dimension, s, owner, &mut batch);
         }
@@ -746,7 +750,9 @@ impl Server {
                     }
                 }
             }
-            for s in out {
+            let speed_boost = mob_for(cast.mob).is_some_and(mobs::Mob::has_danmaku_speed_boost);
+            for mut s in out {
+                s.speed_boost = speed_boost;
                 self.add(dimension, s, cast.mob, &mut batch);
             }
             cast.time += 1;
@@ -928,6 +934,7 @@ impl Server {
                 let doll = self.halved.contains(&live.owner);
                 for mut child in burst {
                     child.fancy = live.shot.fancy;
+                    child.speed_boost = live.shot.speed_boost;
                     if doll {
                         slow(&mut child);
                     }
