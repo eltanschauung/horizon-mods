@@ -1,0 +1,13 @@
+id = "advertisements"
+name = "Advertisements"
+version = "0.1.0"
+description = "Rotating formatted server chat announcements."
+authors = ["eltanschauung"]
+api = "0.2"
+side = "server"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
