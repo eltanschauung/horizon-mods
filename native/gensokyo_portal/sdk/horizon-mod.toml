@@ -1,6 +1,6 @@
 id = "gensokyo_portal"
 name = "Gensokyo Portal"
-version = "0.2.0"
+version = "0.2.1"
 description = "Power a redwood torii with Point Items in its donation box."
 authors = ["eltanschauung"]
 api = "0.2"
@@ -62,3 +62,16 @@ cancellable = true
 target = "horizon_client::game::nether_portal::Game::find_exit_portal"
 helper = "src/exit.rs"
 bindings = [{name="plan",ty="&Plan",value="plan"}]
+
+[[native.mixin]]
+id = "return_home"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::server_travel::Game::start_server_trip"
+helper = "src/return_home.rs"
+bindings = [
+    {name="game",ty="&mut Game<'_>",value="&mut *self"},
+    {name="conn",ty="u32",value="conn"},
+    {name="target",ty="Dim",value="target"},
+    {name="plan",ty="Option<Plan>",value="plan"},
+]

@@ -158,21 +158,20 @@ fn loaded(g: &Game<'_>, p: Pos, d: usize) -> bool {
 }
 // Timer persists in the box. Remember the footprint separately so removal
 // of the entire block entity can still extinguish its portal.
-thread_local! {static ACTIVE:RefCell<(PathBuf,HashMap<Pos,usize>)>=RefCell::default();}
+type Gates = HashMap<Pos, usize>;
+thread_local! {static ACTIVE:RefCell<HashMap<super::Dim,Gates>>=RefCell::default();}
 pub(super) fn tick(g: &mut Game<'_>) {
-    if !g.on("gensokyo_portal") || g.dim.id() != "minecraft:overworld" || g.world.game_time % 5 != 0
+    if !g.on("gensokyo_portal")
+        || g.options.execution_role.is_client()
+        || g.world.game_time % 5 != 0
     {
         return;
     }
     let ready = destination(g).is_some();
     let now = g.world.game_time as i64;
-    let mut active = ACTIVE.with_borrow_mut(|(root, map)| {
-        if root != &g.world_root {
-            *root = g.world_root.clone();
-            map.clear()
-        }
-        std::mem::take(map)
-    });
+    // Each dimension ticks separately. An unloaded or broken gate in one
+    // level must never clear portal blocks at the same position in another.
+    let mut active = ACTIVE.with_borrow_mut(|levels| levels.remove(&g.dim).unwrap_or_default());
     let boxes: Vec<_> = (&g.world.block_entities)
         .into_iter()
         .filter_map(|(&p, e)| match e {
@@ -272,7 +271,11 @@ pub(super) fn tick(g: &mut Game<'_>) {
         effect(g, at(p, *d, 0, 1), CLOSE);
         false
     });
-    ACTIVE.with_borrow_mut(|s| s.1 = active);
+    if !active.is_empty() {
+        ACTIVE.with_borrow_mut(|levels| {
+            levels.insert(g.dim, active);
+        });
+    }
 }
 
 use horizon_client::save::{Level, LevelShape, SaveDir, dimension_dir};
@@ -290,7 +293,7 @@ pub(super) fn destination(g: &Game<'_>) -> Option<Spawn> {
 }
 pub(super) fn prepare(g: &Game<'_>) {
     MAP.set(None);
-    ACTIVE.with_borrow_mut(|(_, map)| map.clear());
+    ACTIVE.with_borrow_mut(HashMap::clear);
     if !g.on("gensokyo_portal") || g.options.execution_role.is_client() {
         return;
     }
@@ -402,7 +405,7 @@ fn import(root: &Path) -> io::Result<Spawn> {
 
 // Recover the association from the saved timer even before the first upkeep tick.
 pub(super) fn torii(g: &Game<'_>, entry: Pos) -> bool {
-    if g.dim != super::Dim::Overworld || !g.on("gensokyo_portal") {
+    if !g.on("gensokyo_portal") {
         return false;
     }
     let key = JavaString::from(KEY);

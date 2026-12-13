@@ -12,8 +12,12 @@ rules and clock. The import records the template world spawn and never
 refreshes automatically. Back up the imported dimension with the host save.
 Unmapped chunks are void.
 
-A powered Overworld torii leads to the recorded spawn. Ordinary Nether
-portals are unchanged. No return frame is generated. If the import is
+Place a donation box two blocks from the center of the opening, level with
+the pillar bases, on either side of a north/south or east/west frame.
+A powered torii in any other dimension leads to Gensokyo's recorded spawn.
+Build a second torii in Gensokyo for the journey home. Players return to
+their own valid Overworld respawn point or fall back to world spawn.
+Ordinary Nether portals are unchanged. If the import is
 unavailable the server logs a warning and the torii stays inactive. Check
 the template, available storage and spawn chunk, then restart the host.
 An existing import takes precedence even if the template has been removed.
