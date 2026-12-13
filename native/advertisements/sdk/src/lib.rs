@@ -19,7 +19,18 @@ fn read(host: &dyn ServerHost, name: &str, default: &str) -> Option<String> {
     String::from_utf8(files.read(&path).ok()?).ok()
 }
 
-fn color(s: &str) -> bool {
+fn color(s: &str) -> Option<&str> {
+    let s = match s {
+        "lightred" => "#FF8080",
+        "lightgreen" => "#90EE90",
+        "pink" => "#FFC0CB",
+        "teal" => "#008080",
+        other => other,
+    };
+    valid_color(s).then_some(s)
+}
+
+fn valid_color(s: &str) -> bool {
     matches!(
         s,
         "black"
@@ -58,13 +69,17 @@ fn message(prefix: &str, tint: &str, line: &str) -> Text {
         let Some((tag, _)) = line[i + 1..].split_once('}') else {
             break;
         };
-        if tag != "default" && !color(tag) {
-            continue;
-        }
+        let next = match tag {
+            "default" => None,
+            _ => match color(tag) {
+                Some(c) => Some(c),
+                None => continue,
+            },
+        };
         if start < i {
             root.children.push(styled(&line[start..i], active));
         }
-        active = (tag != "default").then_some(tag);
+        active = next;
         start = i + tag.len() + 2;
     }
     if start < line.len() {
@@ -79,7 +94,7 @@ fn settings(raw: &str) -> (&str, &str, Duration) {
         let value = value.trim();
         match key.trim() {
             "suffix" => prefix = value,
-            "suffix_color" if color(value) => tint = value,
+            "suffix_color" => tint = color(value).unwrap_or(tint),
             "interval_minutes" => minutes = value.parse().unwrap_or(10),
             _ => {}
         }
@@ -174,6 +189,21 @@ mod tests {
             ]
         );
     }
+    #[test]
+    fn aliases_preserve_tag_boundaries() {
+        for (tag, hex) in [
+            ("lightred", "#FF8080"),
+            ("lightgreen", "#90EE90"),
+            ("pink", "#FFC0CB"),
+            ("teal", "#008080"),
+        ] {
+            let msg = message("News", "red", &format!("{{{tag}}}A{{default}}B"));
+            assert_eq!(msg.children[2], styled("A", Some(hex)));
+            assert_eq!(msg.children[3], Text::literal("B"));
+            assert_eq!(settings(&format!("suffix_color={tag}")).1, hex);
+        }
+    }
+
     #[test]
     fn overrides_and_literal_braces() {
         assert_eq!(
