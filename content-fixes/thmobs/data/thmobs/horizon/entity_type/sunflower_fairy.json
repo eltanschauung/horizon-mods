@@ -5,8 +5,9 @@
     "minecraft:movement_speed": 0.3
   },
   "sounds": {
-    "ambient": "minecraft:entity.bat.ambient",
-    "hurt": "minecraft:entity.bat.hurt",
-    "death": "minecraft:entity.bat.death"
+    "ambient": "none",
+    "hurt": "none",
+    "death": "none",
+    "step": "none"
   }
 }
