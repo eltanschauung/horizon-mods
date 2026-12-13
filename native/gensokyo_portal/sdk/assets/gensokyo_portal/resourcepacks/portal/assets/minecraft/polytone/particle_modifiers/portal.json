@@ -1,7 +1,6 @@
 {
-  "targets": [
-    "minecraft:portal"
-  ],
-  "red": "BLUE * 0.354768",
-  "green": "BLUE * 0.000000"
+  "targets": ["minecraft:portal"],
+  "red": "0.0",
+  "green": "BLUE * 0.498039216",
+  "blue": "BLUE * 0.556862745"
 }
