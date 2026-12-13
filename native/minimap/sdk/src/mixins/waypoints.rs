@@ -221,6 +221,13 @@ pub(super) fn release(
     });
 }
 
+fn waypoint_glyph(name: &str) -> char {
+    name.chars()
+        .find(|c| !c.is_whitespace() && !c.is_control())
+        .and_then(|c| c.to_uppercase().next())
+        .unwrap_or('?')
+}
+
 pub(super) fn draw(game: &Game<'_>, screen: &mod_api::ScreenView<'_>, batch: &mut HudBatch) {
     STATE.with_borrow_mut(|s| {
         if game.mod_screen() != Some(minimap::runtime::ID) || !active(s, screen) {
@@ -296,6 +303,16 @@ pub(super) fn draw(game: &Game<'_>, screen: &mod_api::ScreenView<'_>, batch: &mu
                 s.field == i,
             );
         }
+        // Use the spare fifth row under Z. Preview the unsaved color even
+        // when the HUD opacity slider is at zero.
+        let color = COLORS[s.color % COLORS.len()];
+        let mut letter = [0; 4];
+        let glyph = waypoint_glyph(&s.form[0]).encode_utf8(&mut letter);
+        draw_badge(batch, a, [fx + 8.0, fy + 94.0], glyph, color, 16.0);
+        let hint = "Esc: close / Tab: field";
+        if fx + 20.0 + HudBatch::text_width(a, hint) <= x + w {
+            batch.text(a, hint, fx + 20.0, fy + 90.0, color, true);
+        }
         let labels = ["New", "Save", "Delete", "Toggle", "Color", "<", ">"];
         for (i, label) in labels.iter().enumerate() {
             let bw = w / 7.0;
@@ -367,7 +384,7 @@ pub(super) fn press(
                     p.position[1].to_string(),
                     p.position[2].to_string(),
                 ];
-                s.color = p.color % 6;
+                s.color = p.color % COLORS.len();
                 s.replace_on_type = true;
             }
             return;
@@ -424,7 +441,7 @@ pub(super) fn press(
                     }
                 }
             }
-            4 => s.color = (s.color + 1) % 6,
+            4 => s.color = (s.color + 1) % COLORS.len(),
             5 => s.page = s.page.saturating_sub(1),
             6 => s.page = (s.page + 1).min(s.points.len().saturating_sub(1) / 5),
             _ => {}
@@ -616,12 +633,7 @@ fn for_each_waypoint(game: &Game<'_>, mut visit: impl FnMut([f64; 3], &str, char
             .iter()
             .filter(|w| w.enabled && w.dimension == game.dim.id())
         {
-            let glyph = w
-                .name
-                .chars()
-                .find(|c| !c.is_whitespace() && !c.is_control())
-                .and_then(|c| c.to_uppercase().next())
-                .unwrap_or('?');
+            let glyph = waypoint_glyph(&w.name);
             visit(w.position, &w.name, glyph, COLORS[w.color % COLORS.len()]);
         }
     });

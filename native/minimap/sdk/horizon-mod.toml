@@ -1,6 +1,6 @@
 id = "minimap"
 name = "Minimap"
-version = "2.1.1"
+version = "2.1.2"
 description = "Biome-colored minimap, coordinates, player heads and waypoints."
 authors = ["Horizon", "eltanschauung"]
 license = "GPL-3.0-or-later"
@@ -10,7 +10,7 @@ capabilities = ["registries"]
 
 [native]
 game = "26.3"
-horizon = "b4c262b642851ba8c4ced94330db04c535504bb6"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 
 [[native.module]]
