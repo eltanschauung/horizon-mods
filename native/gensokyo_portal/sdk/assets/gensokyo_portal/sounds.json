@@ -1,0 +1,5 @@
+{
+  "portal.create": {
+    "sounds": ["gensokyo_portal:portal/se_bonus02"]
+  }
+}

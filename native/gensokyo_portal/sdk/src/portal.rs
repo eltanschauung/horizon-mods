@@ -1,6 +1,7 @@
 use super::Game;
 use horizon_client::containers::BlockEntity;
 use horizon_core::nbt::{JavaString, Tag};
+use horizon_core::random::RandomSource;
 use horizon_world::level::flags;
 use std::{cell::RefCell, collections::HashMap, path::PathBuf};
 type Pos = (i32, i32, i32);
@@ -99,10 +100,15 @@ fn matches_frame(g: &Game<'_>, p: Pos, d: usize, active: bool) -> bool {
     }
     true
 }
-fn effect(g: &mut Game<'_>, p: Pos, sound: &str) {
+type Cue = (&'static str, f32, f32, usize);
+const OFFERING: Cue = ("minecraft:block.lava.extinguish", 0.6, 1.8, 0);
+const OPEN: Cue = ("gensokyo_portal:portal.create", 0.6, 1.0, 4);
+const CLOSE: Cue = ("minecraft:block.fire.extinguish", 0.85, 1.0, 4);
+
+fn effect(g: &mut Game<'_>, p: Pos, (sound, volume, pitch, source): Cue) {
     let a = [p.0 as f64 + 0.5, p.1 as f64 + 1.0, p.2 as f64 + 0.5];
     if let Some(host) = g.lan.as_ref() {
-        host.hub.sound(sound, a, 0.85, 1.0, 4, None);
+        host.hub.sound(sound, a, volume, pitch, source as i32, None);
     }
     use horizon_client::particles::{ParticleOptions, ParticleType};
     g.lan_level_particles(
@@ -113,7 +119,7 @@ fn effect(g: &mut Game<'_>, p: Pos, sound: &str) {
         20,
         None,
     );
-    g.audio.play(sound, Some(a), 0.85, 1.0);
+    g.audio.play_on(source, sound, Some(a), volume, pitch);
     g.death_poof(a, 0.5, 0.45);
 }
 fn fill(g: &mut Game<'_>, p: Pos, d: usize, on: bool) {
@@ -204,25 +210,32 @@ pub(super) fn tick(g: &mut Game<'_>) {
             continue;
         }
         let valid = count > 0 && matches_frame(g, p, d, true);
-        let burn = valid && now >= due;
-        let on = valid && (!burn || count > 1);
-        if prev.is_none() || burn || !on {
+        // The 16-point opening requirement covers the roll, even across slots.
+        let cost = if !valid {
+            0
+        } else if prev.is_none() {
+            2 + g.world.random.next_int_bound(3).unwrap_or(0)
+        } else {
+            i32::from(now >= due)
+        };
+        let on = valid && count > cost;
+        if cost > 0 || !on {
             let Some(BlockEntity::Mod(m)) = g.world.block_entities.get_mut(&p) else {
                 continue;
             };
-            if burn {
-                let slot = m
-                    .items
-                    .iter_mut()
-                    .find(|s| {
-                        s.as_ref()
-                            .is_some_and(|s| s.item.as_ref() == POINT && s.count > 0)
-                    })
-                    .unwrap();
-                let s = slot.as_mut().unwrap();
-                s.count -= 1;
-                if s.count == 0 {
-                    *slot = None
+            let mut remaining = cost as u32;
+            for slot in m.items.iter_mut() {
+                if remaining == 0 {
+                    break;
+                }
+                let Some(stack) = slot.as_mut().filter(|s| s.item.as_ref() == POINT) else {
+                    continue;
+                };
+                let take = remaining.min(stack.count);
+                stack.count -= take;
+                remaining -= take;
+                if stack.count == 0 {
+                    *slot = None;
                 }
             }
             if on {
@@ -232,9 +245,9 @@ pub(super) fn tick(g: &mut Game<'_>) {
                 m.nbt.remove(&key);
             }
             g.mark_block_entity_updated(p);
-            if burn {
+            if cost > 0 {
                 g.container_changed(p);
-                effect(g, p, "minecraft:entity.experience_orb.pickup");
+                effect(g, p, OFFERING);
             }
         }
         if on {
@@ -244,16 +257,10 @@ pub(super) fn tick(g: &mut Game<'_>) {
             active.remove(&p);
             fill(g, p, d, false);
         }
-        if prev.is_none() || !on {
-            effect(
-                g,
-                at(p, d, 0, 1),
-                if on {
-                    "lunatic:item.point_item.bonus"
-                } else {
-                    "minecraft:block.fire.extinguish"
-                },
-            );
+        if on && prev.is_none() {
+            effect(g, at(p, d, 0, 1), OPEN);
+        } else if !on && prev.is_some() {
+            effect(g, at(p, d, 0, 1), CLOSE);
         }
     }
     active.retain(|&p, d| {
@@ -261,7 +268,7 @@ pub(super) fn tick(g: &mut Game<'_>) {
             return true;
         }
         fill(g, p, *d, false);
-        effect(g, at(p, *d, 0, 1), "minecraft:block.fire.extinguish");
+        effect(g, at(p, *d, 0, 1), CLOSE);
         false
     });
     ACTIVE.with_borrow_mut(|s| s.1 = active);
