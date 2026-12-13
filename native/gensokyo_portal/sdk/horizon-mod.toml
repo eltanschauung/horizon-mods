@@ -1,0 +1,26 @@
+id = "gensokyo_portal"
+name = "Gensokyo Portal"
+version = "0.1.0"
+description = "Power a redwood torii with Point Items in its donation box."
+authors = ["eltanschauung"]
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.module]]
+id = "torii"
+file = "crates/horizon-client/src/game.rs"
+name = "gensokyo_portal"
+source = "src/portal.rs"
+
+[[native.mixin]]
+id = "torii_tick"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game::tick_mod_container_viewers"
+helper = "src/tick.rs"
+bindings = [{name="game",ty="&mut crate::game::Game<'_>",value="&mut *self"}]
