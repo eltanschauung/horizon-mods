@@ -6,6 +6,7 @@ pub struct Track {
     pub event: &'static str,
     pub file: &'static str,
 }
+// Append " (Main Menu)" to the localized setting title for every classic_music:music.menu track.
 pub const TRACKS: &[Track] = &[
     Track {
         default_enabled: true,
