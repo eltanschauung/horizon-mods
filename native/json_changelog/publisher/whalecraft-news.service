@@ -1,0 +1,15 @@
+[Unit]
+Description=Publish validated Whalecraft launcher news
+ConditionPathExists=/home/USER_NAME/lunatic-server/config/changelog.json
+[Service]
+Type=oneshot
+User=USER_NAME
+ExecStart=/usr/bin/python3 /home/USER_NAME/.local/lib/whalecraft-news/publish.py
+Environment=GH_PROMPT_DISABLED=1
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/USER_NAME/lunatic-server
+PrivateTmp=true
+PrivateDevices=true
+UMask=0077

@@ -1,0 +1,8 @@
+[Unit]
+Description=Check the public Whalecraft news file for changes
+[Timer]
+OnActiveSec=10
+OnUnitActiveSec=1min
+AccuracySec=5s
+[Install]
+WantedBy=timers.target
