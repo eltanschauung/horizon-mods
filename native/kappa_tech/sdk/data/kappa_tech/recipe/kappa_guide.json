@@ -9,6 +9,7 @@
     "id": "minecraft:written_book",
     "count": 1,
     "components": {
+      "minecraft:item_model": "kappa_tech:kappa_guide",
       "minecraft:written_book_content": {
         "title": "Kappa Guide",
         "author": "Nitori Kawashiro",
