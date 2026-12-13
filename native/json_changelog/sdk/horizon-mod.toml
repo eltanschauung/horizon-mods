@@ -1,4 +1,4 @@
-id = "json_changelog"
+id = "changelog"
 name = "JSON Changelog"
 version = "0.1.0"
 description = "Create the public Whalecraft News document on the dedicated server."

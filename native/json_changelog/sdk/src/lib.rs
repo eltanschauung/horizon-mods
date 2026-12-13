@@ -22,6 +22,7 @@ impl Hooks for Mod {
     }
 }
 
+// The SDK grants config/<id>.json to its owner, hence the id changelog.
 const DEFAULT: &str = r##"{
   "title": "Whalecraft News",
   "paragraphs": [
