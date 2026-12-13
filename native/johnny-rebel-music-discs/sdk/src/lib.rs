@@ -8,11 +8,49 @@ impl mod_api::Hooks for JohnnyRebelMusicDiscs {
         _: &dyn mod_api::DataLoadContext,
         event: &mut mod_api::LootTableLoadEvent<'_>,
     ) {
-        loot::add_music_discs(event.table);
+        if !fairy_table(event.id) {
+            loot::add_music_discs(event.table);
+        }
+    }
+
+    // Shared or nested tables can be used by more than one mob.
+    fn loot_drops(
+        &self,
+        host: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::LootDropsEvent<'_>,
+    ) {
+        if event
+            .context
+            .entity
+            .is_some_and(|(_, kind)| fairy_kind(kind))
+            || fairy_table(event.context.table)
+        {
+            event.drops.retain(|stack| {
+                !stack
+                    .item()
+                    .id(host)
+                    .starts_with("johnny_rebel_music_discs:music_disc_")
+            });
+        }
     }
 }
 
 mod loot;
+
+fn fairy_kind(kind: &str) -> bool {
+    kind.strip_prefix("minecraft:")
+        .unwrap_or(kind)
+        .strip_prefix("thmobs:")
+        .is_some_and(fairy_path)
+}
+
+fn fairy_table(id: &str) -> bool {
+    id.strip_prefix("thmobs:entities/").is_some_and(fairy_path)
+}
+
+fn fairy_path(path: &str) -> bool {
+    path == "fairy" || path.ends_with("_fairy")
+}
 
 // Horizon 26.3 omits custom songs from the synced registry. Use negative IDs
 // for this mod's tracks so ordinary registry IDs remain unambiguous.
