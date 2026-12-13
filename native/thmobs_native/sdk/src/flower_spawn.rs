@@ -315,7 +315,7 @@ impl FlowerSpawns {
             } else {
                 let fallback = V3::from_array(arrival.fallback);
                 if site_allowed(host, level, arrival.mob, fallback, players)
-                    && clear_step(host, level, fallback, fallback)
+                    && clear_at(host, level, fallback)
                     && let Some(id) = crate::summon_in_pack(
                         host,
                         level.dimension_id(),
@@ -396,8 +396,12 @@ fn block_center([x, y, z]: [i32; 3]) -> V3 {
     v3(f64::from(x) + 0.5, f64::from(y) + 0.1, f64::from(z) + 0.5)
 }
 
+pub(crate) fn clear_at(host: &dyn ServerHost, level: LevelRef, at: V3) -> bool {
+    clear_step(host, level, at, at)
+}
+
 fn clear_step(host: &dyn ServerHost, level: LevelRef, from: V3, to: V3) -> bool {
-    // All six native fairies have the same 0.6 by 1.95 body.
+    // All native fairies have the same 0.6 by 1.95 body.
     let bounds = [
         from.x.min(to.x) - 0.3,
         from.y.min(to.y),

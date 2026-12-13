@@ -1467,6 +1467,10 @@ impl Server {
                     ours.push((flowers.queue(site, this, at, pack.clone(), &mut self.rng), true));
                     continue;
                 }
+                // Group spread can put a member inside a hillside or under a low ceiling.
+                if flower_spawn::is_fairy(this) && !flower_spawn::clear_at(host, level, V3::from_array(at)) {
+                    continue;
+                }
                 if this.id == "hell_raven" && !ai::flight::raven_spawn_clear(host, level, at) {
                     continue;
                 }
