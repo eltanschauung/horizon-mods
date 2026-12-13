@@ -12,7 +12,7 @@ impl Hooks for ClassicMusic {
             if let Err(error) = registry.register_setting(mod_api::SettingSpec::toggle(
                 track.key,
                 format!("classic_music.track.{}", track.key),
-                true,
+                track.default_enabled,
             )) {
                 cx.refuse(&format!("Track setting: {error:?}"));
             }

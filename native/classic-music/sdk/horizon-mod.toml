@@ -1,6 +1,6 @@
 id = "classic_music"
 name = "Classic Music"
-version = "0.3.0"
+version = "0.4.0"
 description = "Classic Overworld, Nether, End, and title screen music."
 authors = ["eltanschauung"]
 license = "MIT"

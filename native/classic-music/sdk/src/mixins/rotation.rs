@@ -4,21 +4,25 @@ fn hook(game: &mut Game<'_>) {
     if !game.on("classic_music") {
         return;
     }
-    let Some(page) = game
+    let settings = game
         .settings
         .mods
         .installed
         .iter()
         .find(|m| m.id == "classic_music")
         .and_then(|m| m.native.as_ref())
-    else {
-        return;
-    };
+        .map_or(&[][..], |page| page.settings.as_slice());
     let mut off = Vec::new();
-    for setting in &page.settings {
-        if matches!(setting.value, NativeSettingValue::Toggle(false))
-            && let Some(track) = classic_tracks::TRACKS.iter().find(|t| t.key == setting.key)
-        {
+    for (i, track) in classic_tracks::TRACKS.iter().enumerate() {
+        let setting = settings
+            .get(i)
+            .filter(|s| s.key == track.key)
+            .or_else(|| settings.iter().find(|s| s.key == track.key));
+        let enabled = match setting.map(|s| &s.value) {
+            Some(NativeSettingValue::Toggle(value)) => *value,
+            _ => track.default_enabled,
+        };
+        if !enabled {
             off.push(track.file.to_owned());
         }
     }
