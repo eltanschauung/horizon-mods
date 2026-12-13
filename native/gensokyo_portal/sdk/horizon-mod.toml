@@ -1,6 +1,6 @@
 id = "gensokyo_portal"
 name = "Gensokyo Portal"
-version = "0.1.2"
+version = "0.2.0"
 description = "Power a redwood torii with Point Items in its donation box."
 authors = ["eltanschauung"]
 api = "0.2"
@@ -24,3 +24,41 @@ kind = "HEAD"
 target = "horizon_client::game::native_hooks::Game::tick_mod_container_viewers"
 helper = "src/tick.rs"
 bindings = [{name="game",ty="&mut crate::game::Game<'_>",value="&mut *self"}]
+
+[[native.mixin]]
+id = "map_prepare"
+kind = "HEAD"
+target = "horizon_client::game::levels::Game::prepare_levels"
+helper = "src/prepare.rs"
+bindings = [{name="game",ty="&Game<'_>",value="&*self"}]
+
+[[native.mixin]]
+id = "map_open"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::levels::Game::open_level"
+helper = "src/open.rs"
+bindings = [{name="game",ty="&Game<'_>",value="&*self"}, {name="dim",ty="Dim",value="dim"}]
+
+[[native.mixin]]
+id = "map_plan"
+kind = "RETURN"
+target = "horizon_client::game::nether_portal::Game::portal_plan"
+helper = "src/plan.rs"
+bindings = [{name="plan",ty="Plan",value="$value"}, {name="game",ty="&Game<'_>",value="&*self"}, {name="entry",ty="BlockPos",value="entry"}]
+
+[[native.mixin]]
+id = "map_centre"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::nether_portal::Game::arrival_centre"
+helper = "src/centre.rs"
+bindings = [{name="plan",ty="&Plan",value="plan"}]
+
+[[native.mixin]]
+id = "map_exit"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::nether_portal::Game::find_exit_portal"
+helper = "src/exit.rs"
+bindings = [{name="plan",ty="&Plan",value="plan"}]

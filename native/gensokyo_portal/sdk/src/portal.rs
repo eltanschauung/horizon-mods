@@ -164,6 +164,7 @@ pub(super) fn tick(g: &mut Game<'_>) {
     {
         return;
     }
+    let ready = destination(g).is_some();
     let now = g.world.game_time as i64;
     let mut active = ACTIVE.with_borrow_mut(|(root, map)| {
         if root != &g.world_root {
@@ -209,7 +210,7 @@ pub(super) fn tick(g: &mut Game<'_>) {
         if !loaded(g, p, d) {
             continue;
         }
-        let valid = count > 0 && matches_frame(g, p, d, true);
+        let valid = ready && count > 0 && matches_frame(g, p, d, true);
         // The 16-point opening requirement covers the roll, even across slots.
         let cost = if !valid {
             0
@@ -272,4 +273,152 @@ pub(super) fn tick(g: &mut Game<'_>) {
         false
     });
     ACTIVE.with_borrow_mut(|s| s.1 = active);
+}
+
+use horizon_client::save::{Level, LevelShape, SaveDir, dimension_dir};
+use std::{fs, io, path::Path};
+pub(super) const ID: &str = "gensokyo_portal:gensokyo";
+type Spawn = [i32; 3];
+// Integrated and dedicated servers each run their level ticks on one thread.
+thread_local! {static MAP:RefCell<Option<(PathBuf,Spawn)>>=const{RefCell::new(None)};}
+pub(super) fn destination(g: &Game<'_>) -> Option<Spawn> {
+    MAP.with_borrow(|m| {
+        m.as_ref()
+            .filter(|(root, _)| root == &g.world_root)
+            .map(|(_, spawn)| *spawn)
+    })
+}
+pub(super) fn prepare(g: &Game<'_>) {
+    MAP.set(None);
+    ACTIVE.with_borrow_mut(|(_, map)| map.clear());
+    if !g.on("gensokyo_portal") || g.options.execution_role.is_client() {
+        return;
+    }
+    if super::Dim::extra(ID).is_none() {
+        eprintln!("Gensokyo portal disabled: dimension registration missing");
+        return;
+    }
+    match import(&g.world_root) {
+        Ok(spawn) => {
+            eprintln!("Gensokyo ready at {spawn:?}");
+            MAP.set(Some((g.world_root.clone(), spawn)));
+        }
+        Err(err) => eprintln!("Gensokyo portal disabled for this session: {err}"),
+    }
+}
+fn invalid(msg: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, msg.to_owned())
+}
+fn check(dir: &Path, spawn: Spawn) -> io::Result<Spawn> {
+    let [x, y, z] = spawn;
+    if !(-64..383).contains(&y) || x.unsigned_abs() >= 30_000_000 || z.unsigned_abs() >= 30_000_000
+    {
+        return Err(invalid("invalid Gensokyo world spawn"));
+    }
+    let save = SaveDir::new(dir.to_owned(), LevelShape::OVERWORLD);
+    if save.raw_chunk(x >> 4, z >> 4).is_none() {
+        return Err(invalid("cannot read Gensokyo spawn chunk"));
+    }
+    Ok(spawn)
+}
+fn import(root: &Path) -> io::Result<Spawn> {
+    let dest = dimension_dir(root, ID);
+    let marker = "gensokyo-spawn.json";
+    if dest.try_exists()? {
+        let spawn = serde_json::from_slice(&fs::read(dest.join(marker))?)
+            .map_err(|_| invalid("invalid Gensokyo spawn marker"))?;
+        return check(&dest, spawn);
+    }
+    let parent = root.parent().unwrap_or(Path::new("."));
+    let source = [
+        parent.join("Gensokyo"),
+        parent.join("saves/Gensokyo"),
+        PathBuf::from("saves/Gensokyo"),
+    ]
+    .into_iter()
+    .find(|p| p.join("level.dat").is_file())
+    .ok_or_else(|| invalid("place the Gensokyo save beside the host world"))?;
+    if source.canonicalize()? == root.canonicalize()? {
+        return Err(invalid("the host world is the Gensokyo template"));
+    }
+    let lock = source.join("session.lock");
+    let _guard = if lock.try_exists()? {
+        let f = fs::File::open(lock)?;
+        f.try_lock_shared()
+            .map_err(|_| invalid("close the Gensokyo template before importing"))?;
+        Some(f)
+    } else {
+        None
+    };
+    let level =
+        Level::read_summary(&source).ok_or_else(|| invalid("invalid Gensokyo level.dat"))?;
+    if level.spawn_dimension() != "minecraft:overworld" {
+        return Err(invalid("expected Gensokyo Overworld spawn"));
+    }
+    let spawn = level
+        .world_spawn
+        .ok_or_else(|| invalid("missing Gensokyo spawn"))?;
+    let from = dimension_dir(&source, "minecraft:overworld");
+    check(&from, spawn)?;
+    fs::create_dir_all(dest.parent().unwrap())?;
+    let stage = dest.with_extension(&format!("import-{}", std::process::id()));
+    fs::create_dir(&stage)?;
+    let result = (|| {
+        // Never copy player identities, host settings, tickets or session state.
+        for kind in ["region", "entities", "poi"] {
+            let src = from.join(kind);
+            if kind != "region" && !src.try_exists()? {
+                continue;
+            }
+            if !src.symlink_metadata()?.is_dir() {
+                return Err(invalid("invalid map directory"));
+            }
+            let out = stage.join(kind);
+            fs::create_dir(&out)?;
+            for file in fs::read_dir(src)? {
+                let file = file?;
+                if !matches!(
+                    file.path().extension().and_then(|s| s.to_str()),
+                    Some("mca" | "mcc")
+                ) {
+                    continue;
+                }
+                if !file.file_type()?.is_file() {
+                    return Err(invalid("invalid map region"));
+                }
+                fs::copy(file.path(), out.join(file.file_name()))?;
+            }
+        }
+        check(&stage, spawn)?;
+        fs::write(stage.join(marker), serde_json::to_vec(&spawn)?)?;
+        fs::rename(&stage, &dest)?;
+        Ok(spawn)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(stage);
+    }
+    result
+}
+
+// Recover the association from the saved timer even before the first upkeep tick.
+pub(super) fn torii(g: &Game<'_>, entry: Pos) -> bool {
+    if g.dim != super::Dim::Overworld || !g.on("gensokyo_portal") {
+        return false;
+    }
+    let key = JavaString::from(KEY);
+    for d in 0..4 {
+        for x in -1..=1 {
+            let off = at((0, 0, 0), d, x, 0);
+            for y in 0..4 {
+                let p = (entry.0 - off.0, entry.1 - y, entry.2 - off.2);
+                if let Some(BlockEntity::Mod(m)) = g.world.block_entities.get(&p)
+                    && matches!(m.nbt.get(&key),Some(Tag::Long(n)) if *n>=0 && *n%4==d as i64)
+                    && name(g, p) == BOX
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
