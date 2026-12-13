@@ -1,6 +1,6 @@
 id = "arcadiandream"
 name = "Arcadian Dream"
-version = "0.1.0+sdk.9"
+version = "0.1.0+sdk.10"
 description = "Unofficial Rust-native Horizon port of Arcadian Dream by Maxmani and contributors."
 authors = ["Maxmani and contributors (original)", "eltanschauung (Horizon port)"]
 api = "0.2"
@@ -12,7 +12,7 @@ justenoughitems = { version = "^1.2", optional = true }
 
 [native]
 game = "26.3"
-horizon = "71156c86c351fa42a77f616c8422412eaaae0760"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 
 [[native.module]]

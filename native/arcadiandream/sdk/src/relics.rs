@@ -568,6 +568,8 @@ fn consume_extend(host: &mut dyn ServerHost, player: PlayerRef) {
     if let Some(maximum) = living.max_health(host) {
         living.set_health(host, maximum);
     }
+    // The SDK clamps to this player's current hunger cap, including Lunatic overrides.
+    player.set_food_level(host, i32::MAX);
     if let (Some(level), Some(at)) = (player.level(host), player.entity().position(host)) {
         level.play_sound(host, "arcadiandream:item.extend_item.use", at, mod_api::SoundSource::Players, 0.5, 1.0);
     }
