@@ -2929,7 +2929,7 @@ impl Hooks for Mod {
                 }
             }
         }
-        if is_ours(event.kind) {
+        if is_ours(mobs::bare(event.kind)) {
             if let Some(entity) = host.entity(event.entity) {
                 entity.set_silent(host, true);
             }
@@ -2950,7 +2950,7 @@ impl Hooks for Mod {
                 level.hostiles.remove(&event.entity);
             }
         }
-        if is_ours(event.kind) {
+        if is_ours(mobs::bare(event.kind)) {
             forget(event.entity);
             ai::pending(event.entity);
         }
@@ -3059,7 +3059,7 @@ impl Hooks for Mod {
         if !is_ours(kind) {
             return None;
         }
-        if matches!(kind, "thmobs:fairy" | "thmobs:woodland_fairy") {
+        if matches!(kind, "thmobs:fairy" | "thmobs:woodland_fairy" | "thmobs:rinnosuke") {
             return None;
         }
         if kind == "thmobs:miko"

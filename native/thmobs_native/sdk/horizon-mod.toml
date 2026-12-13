@@ -1,6 +1,6 @@
 id = "thmobs_native"
 name = "Touhou Mobs"
-version = "0.9.9"
+version = "0.9.10"
 description = "Touhou fairies, youkai, bosses and NPCs with danmaku, spawn rules and classic boss phases."
 authors = ["mxpbxb"]
 api = "0.2"
@@ -93,6 +93,6 @@ cancellable = true
 target = "horizon_client::game::trading::Game::interact_trader"
 helper = "src/mixins/trader-menu.rs"
 bindings = [
-    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
     { name = "index", ty = "usize", value = "index" },
 ]
