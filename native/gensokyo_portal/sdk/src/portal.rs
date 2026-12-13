@@ -249,7 +249,7 @@ pub(super) fn tick(g: &mut Game<'_>) {
                 g,
                 at(p, d, 0, 1),
                 if on {
-                    "minecraft:block.portal.trigger"
+                    "lunatic:item.point_item.bonus"
                 } else {
                     "minecraft:block.fire.extinguish"
                 },
