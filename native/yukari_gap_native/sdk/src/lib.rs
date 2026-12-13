@@ -709,7 +709,7 @@ fn travel_fx(host: &mut dyn ServerHost, dimension: &str, [x, y, z]: [f64; 3], ar
     } else {
         ("minecraft:block.portal.trigger", 0.95)
     };
-    level.play_sound(host, sound, at, SoundSource::Blocks, 0.65, pitch);
+    level.play_sound(host, sound, at, SoundSource::Blocks, 0.325, pitch);
     let Some(particle) = PORTAL_PARTICLES
         .get()
         .map(|keys| keys[usize::from(arriving)])
