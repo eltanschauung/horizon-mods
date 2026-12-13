@@ -4,8 +4,11 @@ impl mod_api::ChunkGenerator for Empty {
     fn build_terrain(&self, _: &mut dyn mod_api::ChunkAccess) {}
 }
 
+mod spawns;
 #[derive(Default)]
-struct GensokyoPortal;
+struct GensokyoPortal {
+    disable_hostiles: std::sync::atomic::AtomicBool,
+}
 #[mod_api::horizon_mod]
 impl mod_api::Hooks for GensokyoPortal {
     // Both sides need the same dimension registry. Only servers read the map.
@@ -19,6 +22,44 @@ impl mod_api::Hooks for GensokyoPortal {
             },
         );
     }
+    fn server_starting(
+        &self,
+        host: &mut dyn mod_api::ServerHost,
+        _: &mut mod_api::ServerStartingEvent,
+    ) {
+        let enabled = spawns::load(&host.instance_dir().join("config")).unwrap_or_else(|e| {
+            eprintln!("gensokyo_portal.cfg: {e}; using disable_vanilla_hostile_mobs=true");
+            true
+        });
+        self.disable_hostiles
+            .store(enabled, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn potential_spawns(
+        &self,
+        _: &dyn mod_api::Host,
+        event: &mut mod_api::PotentialSpawnsEvent<'_>,
+    ) -> mod_api::Flow {
+        if event.category == "monster" && self.filtered(event.dimension) {
+            event
+                .entries
+                .retain(|e| !spawns::vanilla_monster(&e.entity));
+        }
+        mod_api::Flow::Continue
+    }
+
+    // Patrols, reinforcements and spawners can bypass the biome list.
+    fn finalize_spawn(
+        &self,
+        _: &dyn mod_api::Host,
+        event: &mut mod_api::FinalizeSpawnEvent<'_>,
+    ) -> mod_api::Flow {
+        if self.filtered(event.dimension) && spawns::vanilla_monster(event.kind) {
+            event.spawn_cancelled = true;
+        }
+        mod_api::Flow::Continue
+    }
+
     fn add_pack_finders(
         &self,
         host: mod_api::HostSide<'_>,
@@ -43,5 +84,14 @@ impl mod_api::Hooks for GensokyoPortal {
         pack.always_active = true;
         pack.hidden = true;
         let _ = event.packs.add_pack_finders(pack);
+    }
+}
+
+impl GensokyoPortal {
+    fn filtered(&self, dimension: &str) -> bool {
+        dimension == "gensokyo_portal:gensokyo"
+            && self
+                .disable_hostiles
+                .load(std::sync::atomic::Ordering::Relaxed)
     }
 }

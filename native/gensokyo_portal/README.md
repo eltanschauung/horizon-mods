@@ -21,3 +21,11 @@ Ordinary Nether portals are unchanged. If the import is
 unavailable the server logs a warning and the torii stays inactive. Check
 the template, available storage and spawn chunk, then restart the host.
 An existing import takes precedence even if the template has been removed.
+
+## Hostile mobs
+
+The integrated or dedicated server creates `config/gensokyo_portal.cfg`
+at startup. Set `disable_vanilla_hostile_mobs = false` and reopen the
+world or restart the server to restore vanilla monster spawning in Gensokyo.
+The default is `true`. Other dimensions, modded mobs and saved entities
+are unaffected.
