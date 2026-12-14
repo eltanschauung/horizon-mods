@@ -10,3 +10,29 @@
   https://github.com/progwml6/ironchest). Their 3D model is vanilla's chest, rebuilt as a block model.
 - The Kappa Terminal and its Network Cable work after Refined Storage's grid (MIT). The terminal's
   face is the user's own drawing.
+- The energy, item and gas pipes' models and textures, the wrench and the pipe upgrades' textures
+  are Pipez's (henkelmax, https://github.com/henkelmax/pipez), used with permission; `art/pipez/`.
+  The wrench and the upgrades' chevrons are recoloured to the Kappa teal (`art/kappa_items.py`).
+  The Network Cable is Pipez's pipe model with its item pipe texture turned purple
+  (`art/kappa_items.py`).
+- The Gensokyo Bloom is Botania's Daybloom, and Fairy Milk and Bloom Nectar its mana bottle
+  recoloured (Vazkii, https://github.com/VazkiiMods/Botania, under the Botania License); `art/botania/`.
+- The Kappa Extractor's face is the user's own drawing.
+- The Solar and Wind Generators are Mekanism Generators' (MIT, https://github.com/mekanism/Mekanism):
+  the solar generator's model (by CyanideX), the wind generator's model parts as its
+  `ModelWindGenerator` builds them, and both textures, recoloured to Kappa colours by
+  `art/generators.py`; the originals are in `art/mekanism/`.
+- The Faith Shrine is Touhou Little Maid's shrine model (TartaricAcid and others, CC BY-NC-SA 4.0,
+  https://github.com/TartaricAcid/TouhouLittleMaid; `art/littlemaid/`), and its frame is Little Maid's
+  altar layout. Its textures are Touhou Items' own block textures (Onbashira, Holy Stone, Enchanted
+  Rope, Enchanted Paper, Compact Stone), unchanged (`art/touhou-items/`), used with their creators' permission.
+- The Building Gadget is Building Gadgets 2's (Direwolf20 and the Building Gadgets contributors, MIT,
+  https://github.com/Direwolf20-MC/BuildingGadgets2): its modes, keys, energy and recipe as upstream's,
+  and its texture recoloured to Kappa teal with a Nitori-blue screen (`art/buildinggadgets2/`, with
+  upstream's LICENSE and `recolour.py`).
+- The Faith Shrine's wireless energy network works as XNet's controller and energy channel (McJty,
+  MIT, https://github.com/McJtyMods/XNet).
+
+## Screens
+
+The machine screens use Mekanism's GUI elements (panel, slots, bars, gauges, progress arrows and tabs; MIT, `art/gui_kit/LICENSE-MEKANISM`, shipped as `assets/kappa_tech/licenses/mekanism-gui.txt`) through [Horizon GUI Kit](https://github.com/mxpbxb/horizon-gui-kit).
