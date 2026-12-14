@@ -48,10 +48,7 @@ impl mod_api::Hooks for GensokyoPortal {
         // turns every monster attempt into an uncapped ocelot attempt.
         const OCELOT: &str = "minecraft:ocelot";
         if event.category == "monster" {
-            let peaceful = self.filtered(event.dimension);
-            event.entries.retain(|e| {
-                e.entity != OCELOT && !(peaceful && spawns::vanilla_monster(&e.entity))
-            });
+            event.entries.retain(|e| e.entity != OCELOT);
         } else if event.category == "creature"
             && !event.entries.is_empty()
             && !event.entries.iter().any(|e| e.entity == OCELOT)
@@ -61,7 +58,10 @@ impl mod_api::Hooks for GensokyoPortal {
         {
             let max = match biome.as_str() {
                 "minecraft:jungle" => 3,
-                "minecraft:bamboo_jungle" => 1,
+                "minecraft:bamboo_jungle"
+                | "biomesoplenty:rainforest"
+                | "biomesoplenty:rocky_rainforest"
+                | "horizon_gensokyo_legacy:bamboo_forest_of_the_lost" => 1,
                 _ => return mod_api::Flow::Continue,
             };
             event.entries.push(mod_api::SpawnEntry {
@@ -75,7 +75,19 @@ impl mod_api::Hooks for GensokyoPortal {
         mod_api::Flow::Continue
     }
 
-    // Patrols, reinforcements and spawners can bypass the biome list.
+    // Reject the selected mob, never redistribute disabled monsters' weights
+    // to the rest of a mixed spawn list.
+    fn mob_spawn_placement_check(
+        &self,
+        _: &dyn mod_api::Host,
+        event: &mut mod_api::MobSpawnPlacementCheckEvent<'_>,
+    ) {
+        if self.filtered(event.dimension) && spawns::vanilla_monster(event.kind) {
+            *event.result = mod_api::SpawnCheck::Fail;
+        }
+    }
+
+    // Backstop spawn paths that skip vanilla placement checks.
     fn finalize_spawn(
         &self,
         _: &dyn mod_api::Host,
