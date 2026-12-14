@@ -37,13 +37,40 @@ impl mod_api::Hooks for GensokyoPortal {
 
     fn potential_spawns(
         &self,
-        _: &dyn mod_api::Host,
+        host: &dyn mod_api::Host,
         event: &mut mod_api::PotentialSpawnsEvent<'_>,
     ) -> mod_api::Flow {
-        if event.category == "monster" && self.filtered(event.dimension) {
-            event
-                .entries
-                .retain(|e| !spawns::vanilla_monster(&e.entity));
+        if event.dimension != "gensokyo_portal:gensokyo" {
+            return mod_api::Flow::Continue;
+        }
+        // Vanilla rolls jungle ocelots in the monster pool but counts them
+        // toward the creature cap. After removing hostiles this otherwise
+        // turns every monster attempt into an uncapped ocelot attempt.
+        const OCELOT: &str = "minecraft:ocelot";
+        if event.category == "monster" {
+            let peaceful = self.filtered(event.dimension);
+            event.entries.retain(|e| {
+                e.entity != OCELOT && !(peaceful && spawns::vanilla_monster(&e.entity))
+            });
+        } else if event.category == "creature"
+            && !event.entries.is_empty()
+            && !event.entries.iter().any(|e| e.entity == OCELOT)
+            && let Some(biome) = host
+                .level(event.dimension)
+                .and_then(|l| l.biome_at(host, event.pos))
+        {
+            let max = match biome.as_str() {
+                "minecraft:jungle" => 3,
+                "minecraft:bamboo_jungle" => 1,
+                _ => return mod_api::Flow::Continue,
+            };
+            event.entries.push(mod_api::SpawnEntry {
+                entity: OCELOT.into(),
+                weight: 2,
+                min: 1,
+                max,
+                constant: max == 1,
+            });
         }
         mod_api::Flow::Continue
     }
