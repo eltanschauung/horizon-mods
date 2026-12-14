@@ -3,12 +3,13 @@
 //! The altar is Touhou Little Maid's altar multiblock, built from Touhou Items' blocks of
 //! Mountain of Faith in an 8 by 8 square:
 //!
-//! - six posts of three **Holy Stone** each, two on each side that has no torii;
+//! - six posts, two on each side that has no torii: each two of Arcadian Dream's **Onbashira
+//!   Pillar** with its **Onbashira** on top;
 //! - a torii of **Onbashira** across the back: two legs of three, a beam over them six wide, two
 //!   short posts on the beam and a top beam six wide.
 //!
-//! As Little Maid forms its altar with the Hakurei Gohei, a right-click on the altar's Holy Stone
-//! or Onbashira with Touhou Items' **Hakurei Gohei** forms it and makes it the clicker's. It is
+//! As Little Maid forms its altar with the Hakurei Gohei, a right-click on any of the altar's
+//! Onbashira with Touhou Items' **Hakurei Gohei** forms it and makes it the clicker's. It is
 //! the hub of faith, not a crafting altar. Formed altars are kept in the world's
 //! `kappa_tech/faith_altars.tsv`.
 //!
@@ -44,7 +45,9 @@ use mod_api::{Compound, ItemStack, LevelRef, MenuReplace, ServerHost, SoundSourc
 use crate::energies;
 
 pub const SHRINE: &str = "kappa_tech:faith_shrine";
-pub const POST: &str = "thkaguyamod:holy_stone";
+/// The posts: two Onbashira Pillars and an Onbashira on top, from Arcadian Dream.
+pub const POST: &str = "arcadiandream:onbashira_pillar";
+pub const POST_TOP: &str = "arcadiandream:onbashira";
 pub const TORII: &str = "thkaguyamod:onbashira_pillar";
 /// What forms an altar, as in Little Maid.
 pub const GOHEI: &str = "thkaguyamod:hakurei_gohei";
@@ -65,9 +68,10 @@ const SCHEMATIC_BYTES: &[u8] = crate::altar_schematic::BYTES;
 pub fn frame() -> Vec<([i32; 3], &'static str)> {
     let mut out = Vec::new();
     for (x, z) in [(2, 0), (5, 0), (0, 2), (7, 2), (0, 5), (7, 5)] {
-        for y in 0..3 {
+        for y in 0..2 {
             out.push(([x, y, z], POST));
         }
+        out.push(([x, 2, z], POST_TOP));
     }
     for x in [2, 5] {
         for y in [0, 1, 2, 4] {
@@ -325,7 +329,7 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
     let level = player.level(host)?;
     let here = level.block(host, click.pos)?.id(host);
     let me = click.player;
-    if here != POST && here != TORII {
+    if here != POST && here != POST_TOP && here != TORII {
         return None;
     }
     let gohei = click.stack.is_some_and(|s| s.item().id(host) == GOHEI);
@@ -352,7 +356,7 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
         return Some(());
     }
     match find(click.pos, &here, &mut |q| crate::block_at(host, level, q)) {
-        None => action_bar(host, me, "This Faith Altar isn't whole yet: see the Kappa Guide, chapter 12".to_owned()),
+        None => action_bar(host, me, "This Faith Altar isn't whole yet: see the Kappa Guide, chapter 11".to_owned()),
         Some((origin, turn)) => {
             let altar = Altar { owner: me, dim, origin, turn };
             let middle = altar.middle();
@@ -658,7 +662,8 @@ mod tests {
     #[test]
     fn the_frame_is_little_maids_altar() {
         let f = frame();
-        assert_eq!(f.iter().filter(|(_, b)| *b == POST).count(), 18);
+        assert_eq!(f.iter().filter(|(_, b)| *b == POST).count(), 12);
+        assert_eq!(f.iter().filter(|(_, b)| *b == POST_TOP).count(), 6);
         assert_eq!(f.iter().filter(|(_, b)| *b == TORII).count(), 20);
     }
 
