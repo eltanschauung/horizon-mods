@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IRI",
+    "DRD",
+    "ILI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone",
+    "D": "minecraft:diamond",
+    "L": "minecraft:lapis_lazuli"
+  },
+  "result": {
+    "id": "kappa_tech:building_gadget",
+    "count": 1
+  }
+}

@@ -36,8 +36,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/alice-dolls-restringed/releases/download/v0.47.2-assets-0.19.1/alice_dolls-0.19.1.hmod",
-    "sha256": "0489539fd15c1c10ce9360ee06787f8d880db6bdc45e3c0b79dddedf74a4f16a"
+    "url": "https://github.com/mxpbxb/alice-dolls-restringed/releases/download/v0.47.5-assets-0.19.2/alice_dolls-0.19.2.hmod",
+    "sha256": "ba1137d074435fe9e7e638160c90cff4860252b9c7c342f9d471beb0b7c97bfa"
   },
   {
     "kind": "native",
@@ -96,8 +96,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.6.2/kappa_tech-0.6.2.hmod",
-    "sha256": "d802524937b203b9ece80376c36bbd521085616028338c0b1222754573dc4481"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.7.0/kappa_tech-0.7.0.hmod",
+    "sha256": "c7c0267674cd1cfe8096d4f4e045a4f7b22f7afbe93c4e7fbe3d9a8c537e0815"
   },
   {
     "kind": "native",

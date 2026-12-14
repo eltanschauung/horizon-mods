@@ -11,6 +11,8 @@
   "item.kappa_tech.kappa_terminal": "Kappa Terminal",
   "block.kappa_tech.doll_charger": "Doll Charger",
   "item.kappa_tech.doll_charger": "Doll Charger",
+  "block.kappa_tech.faith_shrine": "Faith Shrine",
+  "item.kappa_tech.faith_shrine": "Faith Shrine",
   "block.kappa_tech.kappa_cell": "Kappa Cell",
   "item.kappa_tech.kappa_cell": "Kappa Cell",
   "container.kappa_tech.kappa_cell": "Kappa Cell",
@@ -55,6 +57,7 @@
   "item.kappa_tech.fairy_milk": "Fairy Milk",
   "item.kappa_tech.bloom_nectar": "Bloom Nectar",
   "item.kappa_tech.kappa_wrench": "Kappa Wrench",
+  "item.kappa_tech.building_gadget": "Building Gadget",
   "item.kappa_tech.basic_pipe_upgrade": "Basic Pipe Upgrade",
   "item.kappa_tech.improved_pipe_upgrade": "Improved Pipe Upgrade",
   "item.kappa_tech.advanced_pipe_upgrade": "Advanced Pipe Upgrade",
@@ -69,5 +72,9 @@
   "item.kappa_tech.diamond_to_obsidian_chest_upgrade": "Diamond to Obsidian Chest Upgrade",
   "item.kappa_tech.netherite_chest_upgrade": "Obsidian to Netherite Chest Upgrade",
   "block.kappa_tech.fairy_jar_block": "Jar of Fairies",
+  "key.kappa_tech.gadget_menu": "Building Gadget menu",
+  "key.kappa_tech.gadget_range": "Building Gadget range",
+  "key.kappa_tech.gadget_undo": "Building Gadget undo",
+  "key.kappa_tech.gadget_anchor": "Building Gadget anchor",
   "itemGroup.kappa_tech.kappa_tech": "Kappa Tech"
 }
