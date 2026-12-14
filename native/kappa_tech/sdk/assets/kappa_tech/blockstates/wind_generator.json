@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "kappa_tech:block/wind_generator"
+    },
+    "facing=east": {
+      "model": "kappa_tech:block/wind_generator",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "kappa_tech:block/wind_generator",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "kappa_tech:block/wind_generator",
+      "y": 270
+    }
+  }
+}

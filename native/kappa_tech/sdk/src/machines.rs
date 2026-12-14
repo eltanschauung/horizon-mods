@@ -16,6 +16,11 @@ pub const NS: &str = "kappa_tech";
 pub const EXTRACTOR: &str = "kappa_tech:kappa_extractor";
 pub const BOILER: &str = "kappa_tech:kappa_boiler";
 pub const CELL: &str = "kappa_tech:kappa_cell";
+pub const UPGRADED_CELL: &str = "kappa_tech:upgraded_kappa_cell";
+pub const GIGA_CELL: &str = "kappa_tech:giga_kappa_cell";
+pub const SOLAR: &str = "kappa_tech:solar_generator";
+pub const WIND: &str = "kappa_tech:wind_generator";
+pub const GIGA_ALLOY: &str = "kappa_tech:giga_kappa_alloy";
 pub const ENERGY_PIPE: &str = "kappa_tech:kappa_energy_pipe";
 pub const ITEM_PIPE: &str = "kappa_tech:kappa_item_pipe";
 pub const GAS_PIPE: &str = "kappa_tech:kappa_gas_pipe";
@@ -103,6 +108,32 @@ pub const QUEUE_MAX: usize = 16;
 pub const CHARGE_PER_DOLL: u32 = 5;
 /// How near (in blocks, each way) a doll has to be to a charger.
 pub const CHARGER_RANGE: f64 = 8.0;
+/// A Solar Generator's power a tick in full sun, as Mekanism's (50 J).
+pub const SOLAR_FE: u32 = 20;
+/// A Wind Generator's power a tick at [`WIND_LOW_Y`] and below, and at [`WIND_HIGH_Y`] and above,
+/// as Mekanism's (60 J and 480 J, between Y 24 and 255).
+pub const WIND_FE: (u32, u32) = (24, 192);
+pub const WIND_LOW_Y: i32 = 24;
+pub const WIND_HIGH_Y: i32 = 255;
+/// The blocks above a Wind Generator that must be open air for its blades, as Mekanism's tower.
+pub const WIND_CLEARANCE: i32 = 4;
+
+/// What a Solar Generator makes a second: full in sun, a fifth in rain, nothing at night or
+/// under a roof (Mekanism's rule).
+pub fn solar_second(day: bool, sky: bool, rain: bool) -> u32 {
+    match (day && sky, rain) {
+        (false, _) => 0,
+        (true, false) => SOLAR_FE * 20,
+        (true, true) => SOLAR_FE * 20 / 5,
+    }
+}
+
+/// What a Wind Generator at height `y` makes a tick: more the higher it stands.
+pub fn wind_tick(y: i32) -> u32 {
+    let (lo, hi) = WIND_FE;
+    let y = y.clamp(WIND_LOW_Y, WIND_HIGH_Y) - WIND_LOW_Y;
+    lo + (hi - lo) * y as u32 / (WIND_HIGH_Y - WIND_LOW_Y) as u32
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -110,6 +141,8 @@ pub enum Kind {
     Boiler,
     Charger,
     Turbine,
+    Solar,
+    Wind,
 }
 
 impl Kind {
@@ -119,6 +152,8 @@ impl Kind {
             BOILER => Self::Boiler,
             CHARGER => Self::Charger,
             TURBINE => Self::Turbine,
+            SOLAR => Self::Solar,
+            WIND => Self::Wind,
             _ => return None,
         })
     }
@@ -129,6 +164,8 @@ impl Kind {
             Self::Boiler => BOILER,
             Self::Charger => CHARGER,
             Self::Turbine => TURBINE,
+            Self::Solar => SOLAR,
+            Self::Wind => WIND,
         }
     }
 
@@ -138,6 +175,8 @@ impl Kind {
             Self::Boiler => "Kappa Boiler",
             Self::Charger => "Doll Charger",
             Self::Turbine => "Moisture Turbine",
+            Self::Solar => "Solar Generator",
+            Self::Wind => "Wind Generator",
         }
     }
 
@@ -148,7 +187,15 @@ impl Kind {
             Self::Boiler => 20_000,
             Self::Charger => 5_000,
             Self::Turbine => 20_000,
+            // Mekanism's: 96,000 J and 200,000 J.
+            Self::Solar => 38_400,
+            Self::Wind => 80_000,
         }
+    }
+
+    /// Whether it makes power for its neighbours and pipes to take.
+    pub fn makes_power(self) -> bool {
+        matches!(self, Self::Boiler | Self::Turbine | Self::Solar | Self::Wind)
     }
 
     fn code(self) -> &'static str {
@@ -157,6 +204,8 @@ impl Kind {
             Self::Boiler => "H",
             Self::Charger => "C",
             Self::Turbine => "T",
+            Self::Solar => "S",
+            Self::Wind => "W",
         }
     }
 
@@ -166,6 +215,8 @@ impl Kind {
             "H" => Self::Boiler,
             "T" => Self::Turbine,
             "C" => Self::Charger,
+            "S" => Self::Solar,
+            "W" => Self::Wind,
             _ => return None,
         })
     }
@@ -193,11 +244,15 @@ pub struct Machine {
     pub warmth: u32,
     /// The sides of a turbine in water this second; the game sets it before each second.
     pub water: u32,
+    /// The power a generator makes this second; the game sets it before each second.
+    pub gain: u32,
+    /// What a generator made last second, for its status.
+    pub gain_shown: u32,
 }
 
 impl Machine {
     pub fn new(kind: Kind, dimension: &str, pos: [i32; 3]) -> Self {
-        Self { kind, dimension: dimension.to_owned(), pos, power: 0, heat: 0, queue: Vec::new(), working: None, charging: 0, made: 0, steam: 0, warmth: 0, water: 0 }
+        Self { kind, dimension: dimension.to_owned(), pos, power: 0, heat: 0, queue: Vec::new(), working: None, charging: 0, made: 0, steam: 0, warmth: 0, water: 0, gain: 0, gain_shown: 0 }
     }
 
     /// Whether it takes `item` from a player's hand.
@@ -237,6 +292,11 @@ impl Machine {
                 Vec::new()
             }
             Kind::Charger => Vec::new(),
+            Kind::Solar | Kind::Wind => {
+                self.gain_shown = std::mem::take(&mut self.gain);
+                self.made = (self.made + self.gain_shown).min(self.kind.capacity());
+                Vec::new()
+            }
         }
     }
 
@@ -309,7 +369,7 @@ impl Machine {
 
     /// The power it has for a neighbour or a pipe: what a boiler or a turbine has made.
     pub fn spare(&self) -> u32 {
-        if matches!(self.kind, Kind::Boiler | Kind::Turbine) { self.made } else { 0 }
+        if self.kind.makes_power() { self.made } else { 0 }
     }
 
     /// Gives up to `max` of its [`Machine::spare`] power: how much.
@@ -323,7 +383,7 @@ impl Machine {
     pub fn room(&self) -> u32 {
         match self.kind {
             Kind::Charger | Kind::Boiler => self.kind.capacity().saturating_sub(self.power),
-            Kind::Extractor | Kind::Turbine => 0,
+            Kind::Extractor | Kind::Turbine | Kind::Solar | Kind::Wind => 0,
         }
     }
 
@@ -362,6 +422,12 @@ impl Machine {
                 "{name}: steam {} / {} mB, {} FE made / {}",
                 fe(self.steam),
                 fe(TURBINE_STEAM_MAX),
+                fe(self.made),
+                fe(self.kind.capacity())
+            ),
+            Kind::Solar | Kind::Wind => format!(
+                "{name}: {}, {} FE made / {}",
+                if self.gain_shown == 0 { "idle".to_owned() } else { format!("making {} FE/t", fe(self.gain_shown / 20)) },
                 fe(self.made),
                 fe(self.kind.capacity())
             ),
@@ -486,6 +552,8 @@ impl Store {
                     steam: steam.min(STEAM_MAX),
                     warmth: 0,
                     water: 0,
+                    gain: 0,
+                    gain_shown: 0,
                 })
             })
             .collect();
@@ -724,4 +792,35 @@ mod tests {
         assert_eq!(fe(500_000), "500,000");
         assert_eq!(fe(1234), "1,234");
     }
+
+    #[test]
+    fn generators_make_what_mekanisms_make() {
+        // Solar: 50 J a tick in sun, at 0.4 FE to the joule; a fifth in rain; none at night or roofed.
+        assert_eq!(solar_second(true, true, false), 20 * 20);
+        assert_eq!(solar_second(true, true, true), 4 * 20);
+        assert_eq!(solar_second(false, true, false), 0);
+        assert_eq!(solar_second(true, false, false), 0);
+        // Wind: 60 J a tick low down to 480 J at the top.
+        assert_eq!(wind_tick(0), 24);
+        assert_eq!(wind_tick(WIND_LOW_Y), 24);
+        assert_eq!(wind_tick(WIND_HIGH_Y), 192);
+        assert_eq!(wind_tick(320), 192);
+        assert!(wind_tick(100) > 24 && wind_tick(100) < 192);
+        // A second's power, kept up to its capacity, for pipes and neighbours to take.
+        let mut g = Machine::new(Kind::Wind, OW, [0, 200, 0]);
+        g.gain = wind_tick(200) * 20;
+        g.second();
+        assert_eq!((g.made, g.gain, g.spare()), (wind_tick(200) * 20, 0, wind_tick(200) * 20));
+        g.gain = 1_000_000;
+        g.second();
+        assert_eq!(g.made, Kind::Wind.capacity());
+        assert_eq!(g.give(500), 500);
+        assert_eq!(g.room(), 0);
+        assert!(g.status().contains("making"));
+        let store = Store { machines: vec![g, Machine::new(Kind::Solar, OW, [1, 64, 1])] };
+        let back = Store::decode(&store.encode());
+        assert_eq!(back.machines.iter().map(|m| (m.kind, m.made)).collect::<Vec<_>>(),
+                   vec![(Kind::Wind, Kind::Wind.capacity() - 500), (Kind::Solar, 0)]);
+    }
+
 }

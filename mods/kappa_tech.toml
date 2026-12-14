@@ -41,3 +41,11 @@ game = "26.3"
 file = "kappa_tech-0.4.0.hmod"
 sha256 = "cbf47d71a5e126fab2401050d45cb2a3d44e1bd51417e46cfe53f2dd253a538c"
 changelog = "Pipe upgrades after Pipez's (basic to ultimate, creative infinity). The pipes and the wrench are Pipez's. The Kappa Extractor has a new face, and the Gensokyo Bloom, Fairy Milk and Bloom Nectar Botania's art. The recipes now show in JEI."
+
+[[versions]]
+version = "0.6.2"
+published = "2026-12-13"
+game = "26.3"
+file = "kappa_tech-0.6.2.hmod"
+sha256 = "d802524937b203b9ece80376c36bbd521085616028338c0b1222754573dc4481"
+changelog = "The Kappa Guide has its own teal book icon. Mekanism-style screens: every machine opens one with an empty hand (its power, steam, heat and work, with a slot to feed it or charge an item), and the cell and infuser screens are redrawn with tooltips. The Kappa Wrench turns a pipe end pulling, then disconnected, then back to normal, and pulling ends puff sparks or swirls. Kappa Cell items and the Doll Charger hold the game's energy, so Nitori charges from either. A book and a Kappa Alloy craft the Kappa Guide, a twenty-page tutorial to all of it. Experience Energy and Point Energy are kept with each player for later (nothing makes them yet). Also: Solar and Wind Generators, the Upgraded and Giga Kappa Cells and Giga Kappa Alloy; every block drops whatever mines it; the item pipe needs Upgraded Kappa Alloy and the Network Cable is a purple Pipez pipe; the JEI recipe fix (0.4.2) in the default bundle."

@@ -508,8 +508,8 @@ fn tick_doll(m: &mut Mob, w: &MobWorld) {
     if !fights(kind) && !peaceful {
         ai.goals.add(0, DollAttack { defend_only: true, ..DollAttack::default() });
     }
-    // Yukari doesn't go for dropped items either.
-    if kind != Kind::Russia && !peaceful {
+    // Yukari doesn't go for dropped items either, nor Nitori: she builds from what she is given.
+    if kind != Kind::Russia && kind != Kind::Nitori && !peaceful {
         ai.goals.add(5, CollectItem::default());
     }
     ai.goals.add(4, MoscowFollow { recalculate_in: 0 });
@@ -4569,6 +4569,10 @@ fn catch(m: &mut Mob, luck: u32) -> &'static str {
     let luck = luck.min(3) as i32;
     let junk = 10 - 2 * luck;
     let treasure = 5 + 2 * luck;
+    // Now and then she brings up an ink sac, one catch in twenty, whatever her luck.
+    if m.random.next_int_bound(20).unwrap_or(1) == 0 {
+        return "minecraft:ink_sac";
+    }
     let roll = m.random.next_int_bound(100).unwrap_or(0);
     if roll < 100 - junk - treasure {
         let mut n = m.random.next_int_bound(100).unwrap_or(0);

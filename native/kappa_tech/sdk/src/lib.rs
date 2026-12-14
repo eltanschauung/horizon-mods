@@ -10,8 +10,9 @@
 //! into the Kappa Cells and Doll Chargers beside it (and other mods' energy blocks), and a Doll
 //! Charger looks after the Alice dolls near it: Alice Dolls heals them and their love grows.
 //!
-//! The Kappa Cell holds 6,400,000 FE, as Mekanism's Advanced Energy Cube, and shows it on its
-//! screen (`cell.rs`). Kappa energy and item pipes, after Pipez, carry power and items between
+//! The Kappa Cell holds 6,400,000 FE, as Mekanism's Advanced Energy Cube, the Upgraded and Giga
+//! Kappa Cells as the Elite and Ultimate ones, and each shows it on its screen (`cell.rs`). Solar
+//! and Wind Generators make power as Mekanism's do (`machines.rs`, `wind.rs`). Kappa energy and item pipes, after Pipez, carry power and items between
 //! blocks: the Kappa Wrench tells them what to pull from (`pipes.rs`).
 //!
 //! Right-click a machine with what it takes to put it in, and with an empty hand to see how it is.
@@ -27,6 +28,10 @@ mod jars;
 pub mod machines;
 mod pipes;
 mod recipes;
+mod wind;
+mod gui_kit;
+mod screens;
+mod energies;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -59,9 +64,14 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         EXTRACTOR => "Milks fairies in jars and presses Gensokyo Blooms. Needs no power",
         BOILER => "Boils Fairy Milk and Bloom Nectar into steam and a little power. Heat: burning furnaces on gas pipes, lava, fire charges, or FE. A Fairy Jar on top milks into it",
         CELL => "Holds 6,400,000 FE, as an Advanced Energy Cube",
+        UPGRADED_CELL => "Holds 25,600,000 FE, as an Elite Energy Cube",
+        GIGA_CELL => "Holds 102,400,000 FE, as an Ultimate Energy Cube",
+        SOLAR => "Makes 20 FE a tick in sunlight with open sky above it, a fifth of that in rain",
+        WIND => "Makes 24 FE a tick at Y 24, rising to 192 FE a tick at Y 255. Needs 4 blocks of open air above it",
+        GIGA_ALLOY => "Upgraded Kappa Alloy with gold blocks and netherite. Crafts the Giga Kappa Cell",
         infuser::INFUSER => "Infuses items, as Mekanism's: Kappa Alloy and diamonds make Upgraded Kappa Alloy. 20 FE a tick",
         infuser::KAPPA_ALLOY => "Crafted from iron and gold. Infuse it with diamond for Upgraded Kappa Alloy",
-        infuser::UPGRADED_ALLOY => "Kappa Alloy infused with diamond. Crafts the Nitori Doll",
+        infuser::UPGRADED_ALLOY => "Kappa Alloy infused with diamond. Crafts the Nitori Doll, the Upgraded Kappa Cell and the generators",
         CHARGER => "Spends power to look after the Alice dolls within 8 blocks: they heal and their love grows",
         ENERGY_PIPE => "Carries up to 6,400 FE a tick from what the Kappa Wrench tells it to pull from",
         ITEM_PIPE => "Carries items from what the Kappa Wrench tells it to pull from, 8 each half second",
@@ -99,6 +109,11 @@ const TOOLTIP_ITEMS: &[&str] = &[
     BOILER,
     TURBINE,
     CELL,
+    UPGRADED_CELL,
+    GIGA_CELL,
+    SOLAR,
+    WIND,
+    GIGA_ALLOY,
     CHARGER,
     ENERGY_PIPE,
     ITEM_PIPE,
@@ -403,6 +418,27 @@ fn second(host: &mut dyn ServerHost) {
             }
         }
     }
+    // The generators: sun on the solar ones, and wind for the wind ones by their height.
+    for &i in &loaded {
+        let kind = store.machines[i].kind;
+        if !matches!(kind, Kind::Solar | Kind::Wind) {
+            continue;
+        }
+        let (dim, pos) = (store.machines[i].dimension.clone(), store.machines[i].pos);
+        let Some(level) = level_of(host, &dim) else { continue };
+        let above = [pos[0], pos[1] + 1, pos[2]];
+        let open = !matches!(dim.as_str(), "minecraft:the_nether" | "minecraft:the_end");
+        store.machines[i].gain = match kind {
+            Kind::Solar => solar_second(
+                open && level.get_sky_darken(host).is_some_and(|d| d < 4),
+                level.can_see_sky(host, above) == Some(true),
+                level.is_raining(host) == Some(true),
+            ),
+            _ if open && wind::clear(host, level, pos) => wind_tick(pos[1]) * 20,
+            _ => 0,
+        };
+        *dirty = true;
+    }
     // Work.
     let mut drops: Vec<(String, [i32; 3], String)> = Vec::new();
     for &i in &loaded {
@@ -420,7 +456,7 @@ fn second(host: &mut dyn ServerHost) {
     let powered: Vec<(Kind, String, [i32; 3])> = loaded
         .iter()
         .map(|&i| &store.machines[i])
-        .filter(|m| matches!(m.kind, Kind::Boiler | Kind::Charger | Kind::Turbine))
+        .filter(|m| m.kind.makes_power() || m.kind == Kind::Charger)
         .map(|m| (m.kind, m.dimension.clone(), m.pos))
         .collect();
     if !powered.is_empty() {
@@ -459,7 +495,7 @@ fn second(host: &mut dyn ServerHost) {
     write_chargers(&dir, chargers);
     for (kind, dim, pos) in powered {
         let Some(level) = level_of(host, &dim) else { continue };
-        if matches!(kind, Kind::Boiler | Kind::Turbine) {
+        if kind.makes_power() {
             pipes::boiler_out(host, level, &dim, pos);
         }
         if matches!(kind, Kind::Boiler | Kind::Charger) {
@@ -516,11 +552,23 @@ fn click_machine(host: &mut dyn ServerHost, event: &mut RightClickBlockEvent<'_>
     }
     let (dimension, pos, uuid) = (level.dimension_id().to_owned(), click.pos, click.player);
     let Some(item) = held else {
-        if let Some(status) = with_store(host, |s| {
-            let i = s.at(kind, &dimension, pos);
-            (s.machines[i].status(), false)
-        }) {
-            action_bar(host, uuid, status);
+        // An empty hand opens its screen (the machine is put in the store first, so it shows).
+        let _ = with_store(host, |s| {
+            s.at(kind, &dimension, pos);
+            ((), false)
+        });
+        match host.block_entity(level, pos) {
+            Some(entity) => {
+                let _ = player.open_menu(host, entity);
+            }
+            None => {
+                if let Some(status) = with_store(host, |s| {
+                    let i = s.at(kind, &dimension, pos);
+                    (s.machines[i].status(), false)
+                }) {
+                    action_bar(host, uuid, status);
+                }
+            }
         }
         return Flow::Cancel;
     };
@@ -582,8 +630,8 @@ impl ItemPart for Tooltips {
             }
             return;
         }
-        if let Some(energy) = cell::stack_energy(host, event.stack) {
-            for line in cell::item_lines(energy) {
+        if let Some((tier, energy)) = cell::stack_energy(host, event.stack) {
+            for line in cell::item_lines(tier, energy) {
                 event.lines.push((Text::literal(line), u32::MAX));
             }
             return;
@@ -603,6 +651,10 @@ impl mod_api::IPayloadHandler for TerminalPacket {
             if let Ok(player) = context.player() {
                 terminal::receive_act(player.uuid(), &bytes.0);
             }
+        } else if self.0 == energies::PAYLOAD {
+            if context.client_host().is_ok() {
+                energies::receive(&bytes.0);
+            }
         } else if context.client_host().is_ok() {
             terminal::receive_items(&bytes.0);
         }
@@ -619,12 +671,45 @@ impl mod_api::Hooks for Mod {
         }
         let jar = r.block_entity_type("fairy_jar_block").blocks(&[jars::JAR_BLOCK]).build();
         let _ = r.block_entity_part(&jar, jars::JarPart);
-        // The Kappa Cell: the game's energy buffer, and a menu that shows it.
-        let cell_type = r.block_entity_type("kappa_cell").blocks(&[CELL]).build();
-        let _ = r.block_entity_part(&cell_type, cell::CellPart);
-        let cell_block = r.block_key(CELL);
-        r.block_energy(&cell_block, cell::buffer());
-        r.block_container(&cell_block, cell::container());
+        // The Kappa Cells: the game's energy buffer, and a menu that shows it.
+        for tier in &cell::TIERS {
+            let name = tier.block.trim_start_matches("kappa_tech:");
+            let cell_type = r.block_entity_type(name).blocks(&[tier.block]).build();
+            let _ = r.block_entity_part(&cell_type, cell::CellPart);
+            let cell_block = r.block_key(tier.block);
+            r.block_energy(&cell_block, tier.buffer());
+            r.block_container(&cell_block, tier.container());
+            // A cell item's energy, for other mods' battery slots and chargers.
+            r.item_capability(&mod_api::ITEM_ENERGY, tier.block, move |_, place| {
+                cell::CellItemEnergy::new(place.clone(), tier).map(|h| Box::new(h) as Box<dyn mod_api::EnergyHandler>)
+            });
+        }
+        // The Wind Generator: its tower and turning blades drawn by its block entity.
+        let wind_type = r.block_entity_type("wind_generator").blocks(&[WIND]).build();
+        let _ = r.block_entity_part(&wind_type, wind::WindPart);
+        let _ = pipes::PARTICLES.set([
+            r.particle_key("minecraft:electric_spark"),
+            r.particle_key("minecraft:portal"),
+            r.particle_key("minecraft:smoke"),
+        ]);
+        // The machines' screens: a block entity each that shows its machine's numbers.
+        for kind in screens::KINDS {
+            let ty = if kind == Kind::Wind {
+                wind_type.clone()
+            } else {
+                r.block_entity_type(kind.block().trim_start_matches("kappa_tech:")).blocks(&[kind.block()]).build()
+            };
+            let _ = r.block_entity_part(&ty, screens::MachineScreenPart);
+            let block = r.block_key(kind.block());
+            r.block_container(&block, screens::container(kind));
+            if kind == Kind::Charger {
+                // Its power as the game's energy: Nitori draws on it standing there.
+                r.block_capability(&mod_api::ENERGY, &block, |_, side, _, _| {
+                    let dimension = side.level.dimension_id().to_owned();
+                    Some(Box::new(screens::ChargerEnergy { dimension, pos: side.pos }) as Box<dyn mod_api::EnergyHandler>)
+                });
+            }
+        }
         // The Metallurgic Infuser: power and slots of the game's own, and a screen.
         let infuser_type = r.block_entity_type("metallurgic_infuser").blocks(&[infuser::INFUSER]).build();
         let _ = r.block_entity_part(&infuser_type, infuser::InfuserPart);
@@ -650,6 +735,10 @@ impl mod_api::Hooks for Mod {
         payloads.optional().play_to_client(
             mod_api::PayloadId(terminal::ITEMS_PAYLOAD.into()),
             Some(std::sync::Arc::new(TerminalPacket(terminal::ITEMS_PAYLOAD))),
+        );
+        payloads.optional().play_to_client(
+            mod_api::PayloadId(energies::PAYLOAD.into()),
+            Some(std::sync::Arc::new(TerminalPacket(energies::PAYLOAD))),
         );
         payloads.optional().play_to_server(
             mod_api::PayloadId(terminal::ACT_PAYLOAD.into()),
@@ -682,7 +771,7 @@ impl mod_api::Hooks for Mod {
         let block = host.block_state_string(event.state).map(|s| s.split('[').next().unwrap_or_default().to_owned());
         match block.as_deref() {
             Some(jars::JAR_BLOCK) => jars::broken(host, event.pos),
-            Some(CELL) => cell::broken(host, event.pos),
+            Some(b) if cell::tier(b).is_some() => cell::broken(host, event.pos),
             _ => {}
         }
         Flow::Continue
@@ -696,8 +785,9 @@ impl mod_api::Hooks for Mod {
         }
     }
 
-    /// The server's crafting recipes sent to each joining player, so the client's JEI and
-    /// recipe book list this mod's (the client's own table has no native package's recipes).
+    /// The server's recipes of `recipes::SYNCED_TYPES` sent to each joining player, so the
+    /// client's JEI and recipe book list this mod's (the client's own table has no native
+    /// package's recipes) beside every other mod's.
     fn datapack_sync(&self, _: &mut dyn ServerHost, event: &mut mod_api::DatapackSyncEvent<'_>) {
         for kind in recipes::SYNCED_TYPES {
             if !event.recipe_types.iter().any(|t| t == kind) {
@@ -743,6 +833,13 @@ impl mod_api::Hooks for Mod {
         terminal::client_tick(host);
     }
 
+    /// Experience Energy's levels after the experience level over the hotbar.
+    fn gui_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::GuiRenderPostEvent<'_>) {
+        if !event.gui_hidden {
+            energies::draw_hud(host, event.batch);
+        }
+    }
+
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd { world_running: true }) {
             return;
@@ -752,6 +849,8 @@ impl mod_api::Hooks for Mod {
         terminal::tick(host, tick);
         pipes::item_tick(host, tick);
         if tick % 20 == 0 {
+            pipes::cut_arms(host);
+            energies::tick(host);
             second(host);
         }
     }
@@ -759,6 +858,24 @@ impl mod_api::Hooks for Mod {
 
 #[cfg(test)]
 mod tests {
+    /// Each recipe's own type is one the clients are sent, and none is the made-up
+    /// `minecraft:crafting` that emptied JEI in 0.4.0.
+    #[test]
+    fn every_recipe_type_is_synced() {
+        assert!(!crate::recipes::SYNCED_TYPES.contains(&"minecraft:crafting"));
+        for (path, json) in crate::recipes::FILES {
+            // Each "type" value, compact or spaced; a load condition's is not the recipe's.
+            let kinds: Vec<&str> = json
+                .split("\"type\"")
+                .skip(1)
+                .filter_map(|rest| rest.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?.split('"').next())
+                .filter(|k| !k.starts_with("neoforge:"))
+                .collect();
+            let kind = *kinds.first().expect(path);
+            assert!(crate::recipes::SYNCED_TYPES.contains(&kind), "{path}: {kind}");
+        }
+    }
+
     use super::*;
 
     #[test]

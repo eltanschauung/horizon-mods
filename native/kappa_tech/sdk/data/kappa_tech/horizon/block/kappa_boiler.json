@@ -5,7 +5,7 @@
     "explosion_resistance": 6.0,
     "sounds": "minecraft:iron_block",
     "light": 7,
-    "requires_tool": true
+    "requires_tool": false
   },
   "item": true
 }

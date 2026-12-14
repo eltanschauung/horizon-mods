@@ -1,9 +1,12 @@
 //! Kappa pipes, after Pipez: an energy pipe and an item pipe that join to one another and to the
 //! blocks beside them.
 //!
-//! As in Pipez, pipes pull only from the blocks they are told to: right-click a block beside a
-//! pipe with the Kappa Wrench and the pipes there pull from it (again, and they stop). What a
-//! pipe pulls goes to every other block its network touches, turn about.
+//! As in Pipez, pipes pull only from the blocks they are told to. Right-click a block beside a
+//! pipe with the Kappa Wrench and the pipes there pull from it; again, and they are disconnected
+//! from it (their arm to it goes, and nothing goes in or out there); again, and they are back to
+//! normal. What a pipe pulls goes to every other block its network touches, turn about. A pipe
+//! end that pulls shows it: sparks or swirls while something moves, a wisp of smoke while it
+//! waits for something to pull.
 //!
 //! - The energy pipe moves up to 6,400 FE a tick from each block it pulls from (a Kappa Cell's
 //!   rate), through the game's energy: Kappa Cells and other mods' energy blocks. A Kappa Boiler
@@ -21,7 +24,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, OnceLock};
 
 use mod_api::{
     Capability, Direction, ENERGY, EnergyHandler, HostTransaction, ITEMS, ItemResource, ItemStack, LevelRef,
@@ -217,6 +220,8 @@ fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
 #[derive(Debug, Default, PartialEq)]
 pub struct Marks {
     pub marks: Vec<(Pipe, String, [i32; 3])>,
+    /// The blocks pipes are disconnected from, by the wrench.
+    pub cuts: Vec<(Pipe, String, [i32; 3])>,
     /// The upgrades on blocks the pipes pull from, shared by every kind of pipe pulling there.
     pub upgrades: Vec<(String, [i32; 3], Upgrade)>,
 }
@@ -235,6 +240,29 @@ impl Marks {
         }
         self.marks.push((pipe, dimension.to_owned(), pos));
         true
+    }
+
+    pub fn is_cut(&self, pipe: Pipe, dimension: &str, pos: [i32; 3]) -> bool {
+        self.cuts.iter().any(|(p, d, q)| *p == pipe && d == dimension && *q == pos)
+    }
+
+    /// The wrench's turn, as Pipez's: normal, then pulling, then disconnected, then normal.
+    pub fn cycle(&mut self, pipe: Pipe, dimension: &str, pos: [i32; 3]) -> End {
+        if self.has(pipe, dimension, pos) {
+            self.remove(pipe, dimension, pos);
+            self.cuts.push((pipe, dimension.to_owned(), pos));
+            End::Disconnected
+        } else if self.is_cut(pipe, dimension, pos) {
+            self.cuts.retain(|(p, d, q)| !(*p == pipe && d == dimension && *q == pos));
+            End::Normal
+        } else {
+            self.marks.push((pipe, dimension.to_owned(), pos));
+            End::Pulling
+        }
+    }
+
+    pub fn cuts_of(&self, pipe: Pipe, dimension: &str) -> HashSet<[i32; 3]> {
+        self.cuts.iter().filter(|(p, d, _)| *p == pipe && d == dimension).map(|&(_, _, q)| q).collect()
     }
 
     pub fn remove(&mut self, pipe: Pipe, dimension: &str, pos: [i32; 3]) {
@@ -278,7 +306,8 @@ impl Marks {
     pub fn encode(&self) -> String {
         let marks = self.marks.iter().map(|(p, d, q)| format!("{}\t{d}\t{}\t{}\t{}\n", p.code(), q[0], q[1], q[2]));
         let upgrades = self.upgrades.iter().map(|(d, q, u)| format!("U\t{d}\t{}\t{}\t{}\t{}\n", q[0], q[1], q[2], u.code()));
-        marks.chain(upgrades).collect()
+        let cuts = self.cuts.iter().map(|(p, d, q)| format!("X\t{}\t{d}\t{}\t{}\t{}\n", p.code(), q[0], q[1], q[2]));
+        marks.chain(upgrades).chain(cuts).collect()
     }
 
     pub fn decode(text: &str) -> Self {
@@ -292,6 +321,11 @@ impl Marks {
                         out.marks.push((pipe, (*d).to_owned(), q));
                     }
                 }
+                ["X", p, d, x, y, z] => {
+                    if let (Some(pipe), Some(q)) = (Pipe::from_code(p), pos(x, y, z)) {
+                        out.cuts.push((pipe, (*d).to_owned(), q));
+                    }
+                }
                 ["U", d, x, y, z, u] => {
                     if let (Some(q), Some(u)) = (pos(x, y, z), Upgrade::from_code(u)) {
                         out.upgrades.push(((*d).to_owned(), q, u));
@@ -302,6 +336,14 @@ impl Marks {
         }
         out
     }
+}
+
+/// What a pipe end does with the block it touches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    Normal,
+    Pulling,
+    Disconnected,
 }
 
 static MARKS: LazyLock<Mutex<Option<(PathBuf, Marks)>>> = LazyLock::new(Default::default);
@@ -331,6 +373,7 @@ pub fn network(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, starts: &[[i3
     let mut queue: VecDeque<[i32; 3]> = starts.iter().copied().collect();
     let mut ends = Vec::new();
     let mut found: HashSet<([i32; 3], Direction)> = HashSet::new();
+    let cut = with_marks(host, |m| (m.cuts_of(pipe, level.dimension_id()), false)).unwrap_or_default();
     while let Some(p) = queue.pop_front() {
         for (d, dir) in SIDES {
             let q = add(p, d);
@@ -343,7 +386,7 @@ pub fn network(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, starts: &[[i3
                     seen.insert(q);
                     queue.push_back(q);
                 }
-            } else if !is_air(&block) && Pipe::of_block(&block).is_none() && found.insert((q, opposite(dir))) {
+            } else if !is_air(&block) && Pipe::of_block(&block).is_none() && !cut.contains(&q) && found.insert((q, opposite(dir))) {
                 ends.push((q, opposite(dir)));
             }
         }
@@ -362,6 +405,69 @@ fn pipes_beside(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, pos: [i32; 3
         .map(|&(d, dir)| (add(pos, d), dir))
         .filter(|&(q, _)| crate::block_at(host, level, q).as_deref() == Some(pipe.block()))
         .collect()
+}
+
+// ---- What pipe ends show ----
+
+/// The particles pipe ends show: sparks for power moving, swirls for items, smoke while waiting.
+pub static PARTICLES: OnceLock<[mod_api::ParticleKey; 3]> = OnceLock::new();
+
+fn direction_name(d: Direction) -> &'static str {
+    match d {
+        Direction::Down => "down",
+        Direction::Up => "up",
+        Direction::North => "north",
+        Direction::South => "south",
+        Direction::West => "west",
+        Direction::East => "east",
+    }
+}
+
+fn offset(d: Direction) -> [i32; 3] {
+    SIDES.iter().find(|(_, s)| *s == d).map_or([0, 0, 0], |(o, _)| *o)
+}
+
+/// Puffs at the face of the block at `pos` a pipe touches on `side`: `0` sparks, `1` swirls,
+/// `2` smoke.
+fn show_end(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], side: Direction, which: usize) {
+    let Some(keys) = PARTICLES.get() else { return };
+    let o = offset(side);
+    let at = [0, 1, 2].map(|i| f64::from(pos[i]) + 0.5 + 0.55 * f64::from(o[i]));
+    let options = mod_api::ParticleOptions::simple(keys[which]);
+    let (count, speed) = if which == 2 { (1, 0.0) } else { (4, 0.05) };
+    let _ = level.send_particles(host, &options, None, at, [0.15, 0.15, 0.15], speed, count);
+}
+
+/// The arms of the pipes beside blocks they are disconnected from, taken off (the game puts
+/// them back when a neighbour changes; this, each second, takes them off again).
+pub fn cut_arms(host: &mut dyn ServerHost) {
+    let cuts = with_marks(host, |m| (m.cuts.clone(), false)).unwrap_or_default();
+    for (pipe, dimension, pos) in cuts {
+        let Some(level) = host.level(&dimension) else { continue };
+        if !crate::is_loaded_at(host, level, pos) {
+            continue;
+        }
+        if crate::block_at(host, level, pos).is_none_or(|b| is_air(&b)) {
+            with_marks(host, |m| {
+                m.cuts.retain(|(p, d, q)| !(*p == pipe && *d == dimension && *q == pos));
+                ((), true)
+            });
+            continue;
+        }
+        for (q, side) in pipes_beside(host, level, pipe, pos) {
+            let arm = direction_name(opposite(side));
+            let Some(state) = level.block_state(host, q) else { continue };
+            let cut = {
+                let states = mod_api::HostBlockStates::block_states(&*host);
+                if state.property(&states, arm).ok().flatten() != Some("true") {
+                    continue;
+                }
+                let Ok(cut) = state.with(&states, arm, "false") else { continue };
+                cut
+            };
+            let _ = level.set_block(host, q, cut, mod_api::BlockUpdateFlags::CLIENTS);
+        }
+    }
 }
 
 /// `items` turned to start at the `n`th, so each block gets its turn first.
@@ -385,7 +491,7 @@ enum EnergyEnd {
 
 fn energy_end(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], side: Direction, block: &str) -> Option<EnergyEnd> {
     match Kind::of_block(block) {
-        Some(Kind::Boiler | Kind::Charger | Kind::Turbine) => Some(EnergyEnd::Machine),
+        Some(Kind::Boiler | Kind::Charger | Kind::Turbine | Kind::Solar | Kind::Wind) => Some(EnergyEnd::Machine),
         Some(_) => None,
         None => level.capability(host, &ENERGY, pos, Some(side)).map(EnergyEnd::Game),
     }
@@ -462,6 +568,7 @@ pub fn energy_tick(host: &mut dyn ServerHost) {
         let pulled: HashSet<[i32; 3]> = marks.iter().filter(|(d, _)| d == dimension).map(|&(_, q)| q).collect();
         let ends: Vec<_> = network(host, level, Pipe::Energy, &starts).into_iter().filter(|(q, _)| !pulled.contains(q)).collect();
         let mut left = energy_rate(*upgrade);
+        let rate = left;
         for (q, qside) in turn(ends, turn_now) {
             if left == 0 {
                 break;
@@ -469,6 +576,11 @@ pub fn energy_tick(host: &mut dyn ServerHost) {
             let Some(qblock) = crate::block_at(host, level, q) else { continue };
             let Some(to) = energy_end(host, level, q, qside, &qblock) else { continue };
             left -= move_between(host, dimension, (&from, *pos), (&to, q), left).min(left);
+        }
+        if turn_now % 10 == 0 && left < rate {
+            show_end(host, level, *pos, side, 0);
+        } else if turn_now % 40 == 0 && left == rate {
+            show_end(host, level, *pos, side, 2);
         }
     }
 }
@@ -657,6 +769,11 @@ pub fn item_tick(host: &mut dyn ServerHost, tick: u64) {
                 }
             }
         }
+        if left < rate {
+            show_end(host, level, *pos, side, 1);
+        } else if tick % 40 == 0 {
+            show_end(host, level, *pos, side, 2);
+        }
     }
 }
 
@@ -790,9 +907,26 @@ pub fn wrench_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) 
     }
     let name = crate::machines::Kind::of_block(&here).map_or_else(|| "this block".to_owned(), |k| format!("the {}", k.name()));
     let mut said = Vec::new();
+    let mut cut = false;
     for pipe in kinds {
-        let now = with_marks(host, |m| (m.toggle(pipe, &dimension, click.pos), true)).unwrap_or(false);
-        said.push(format!("{} {} {name}", pipe.name(), if now { "now pull from" } else { "no longer pull from" }));
+        let end = with_marks(host, |m| (m.cycle(pipe, &dimension, click.pos), true)).unwrap_or(End::Normal);
+        cut |= end == End::Disconnected;
+        said.push(format!("{} {name}", match end {
+            End::Pulling => format!("{} now pull from", pipe.name()),
+            End::Disconnected => format!("{} are disconnected from", pipe.name()),
+            End::Normal => format!("{} are back to normal with", pipe.name()),
+        }));
+    }
+    if cut {
+        cut_arms(host);
+    } else {
+        // The arms come back: a shape update from the block makes the pipes look again.
+        let beside: Vec<_> = [Pipe::Energy, Pipe::Item].into_iter().flat_map(|p| pipes_beside(host, level, p, click.pos)).collect();
+        for (q, _) in beside {
+            if let Some(state) = level.block_state(host, q) {
+                let _ = level.set_block(host, q, state, mod_api::BlockUpdateFlags::CLIENTS | mod_api::BlockUpdateFlags::NEIGHBORS);
+            }
+        }
     }
     let (upgrade, back) = with_marks(host, |m| {
         let back = m.orphan_upgrade(&dimension, click.pos);
@@ -812,6 +946,20 @@ pub fn wrench_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wrench_turns_pulling_disconnected_normal_and_it_is_kept() {
+        let mut m = Marks::default();
+        let (w, q) = ("minecraft:overworld", [1, 2, 3]);
+        assert_eq!(m.cycle(Pipe::Item, w, q), End::Pulling);
+        assert!(m.has(Pipe::Item, w, q));
+        assert_eq!(m.cycle(Pipe::Item, w, q), End::Disconnected);
+        assert!(!m.has(Pipe::Item, w, q) && m.is_cut(Pipe::Item, w, q));
+        assert!(!m.is_cut(Pipe::Energy, w, q));
+        assert_eq!(Marks::decode(&m.encode()), m);
+        assert_eq!(m.cycle(Pipe::Item, w, q), End::Normal);
+        assert_eq!(m, Marks::default());
+    }
 
     #[test]
     fn the_wrench_marks_and_unmarks_and_the_marks_are_kept() {
