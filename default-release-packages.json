@@ -66,8 +66,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.8.0/thkaguyamod-0.8.0.hmod",
-    "sha256": "3a9fd83ef9c4235ba5f8f1504df130c68a25c15377bec9358970d87bd8f29e80"
+    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.8.1/thkaguyamod-0.8.1.hmod",
+    "sha256": "4c29e2dc184ca5ceb6a524c6f19c2c3b8114ed4e759a9e0d7b1e6324dbe1a211"
   },
   {
     "kind": "native",
@@ -96,8 +96,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.7.0/kappa_tech-0.7.0.hmod",
-    "sha256": "c7c0267674cd1cfe8096d4f4e045a4f7b22f7afbe93c4e7fbe3d9a8c537e0815"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.7.1/kappa_tech-0.7.1.hmod",
+    "sha256": "1f67f4e7ae5f0c675974523c4eccc81ccd3c9ae23f12e388e15cce5295236f7a"
   },
   {
     "kind": "native",

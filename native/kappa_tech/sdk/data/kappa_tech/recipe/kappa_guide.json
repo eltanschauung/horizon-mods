@@ -6,74 +6,7 @@
     "kappa_tech:kappa_alloy"
   ],
   "result": {
-    "id": "minecraft:written_book",
-    "count": 1,
-    "components": {
-      "minecraft:item_model": "kappa_tech:kappa_guide",
-      "minecraft:written_book_content": {
-        "title": "Kappa Guide",
-        "author": "Nitori Kawashiro",
-        "generation": 0,
-        "resolved": true,
-        "pages": [
-          "§lKappa Guide§r\nNitori's notes.\n1 Alloys\n2 Fairy power\n3 Boiler\n4 Turbine\n5 Sun and wind\n6 Cells\n7 Pipes, 8 Wrench\n9 Storage\n10 Dolls\n11 Energies\n12 Faith\n13 Gadget",
-          "§l1 Alloys§r\n\nKappa Alloy: an iron ingot and a gold ingot, shapeless.\n\nUpgraded Kappa Alloy: Kappa Alloy and diamonds in a powered Metallurgic Infuser.",
-          "§l1 Alloys§r\n\nGiga Kappa Alloy: four Upgraded Kappa Alloy, four gold blocks and a netherite ingot.\n\nThe better machines and cells need the better alloys.",
-          "§l2 Fairy power§r\n\nCraft Fairy Jars and use one on a fairy to catch it: up to 8 of one kind.\n\nA Kappa Extractor makes jars into Fairy Milk and Gensokyo Blooms into Bloom Nectar.",
-          "§l2 Fairy power§r\n\nThe jar comes back with its fairies still in it, to milk again.\n\nRarer fairies give more milk.\n\nFeed it by clicking, its slot, or an item pipe.",
-          "§l3 Boiler§r\n\nThe Kappa Boiler boils Fairy Milk into steam and a little power, and Bloom Nectar into lots of power.\n\nIt needs heat first.",
-          "§l3 Boiler§r\n\nHeat: lava, fire charges, furnaces burning on Kappa Gas Pipes, or its own power.\n\nA Fairy Jar on top is milked straight in.",
-          "§l4 Turbine§r\n\nThe Moisture Turbine turns a boiler's steam (beside it or on gas pipes) into power.\n\nEach side in water gives a little more, even with no steam.",
-          "§l5 Sun and wind§r\n\nSolar: 20 FE a tick in sun under open sky.\n\nWind: 24 FE a tick at Y 24, up to 192 at Y 255, with open air above.\n\nBoth need Upgraded Kappa Alloy.",
-          "§l6 Cells§r\n\nKappa Cells hold 6.4M, 25.6M and 102.4M FE, and keep it when broken.\n\nA charged cell in Nitori's battery slot powers her.",
-          "§l6 Charging§r\n\nA generator's, turbine's or Doll Charger's slot charges any item that holds FE, a cell too, from the machine's power.",
-          "§l7 Pipes§r\n\nEnergy, item and gas pipes join the blocks beside them.\n\nThey only pull from blocks you choose, and send it to every other block on the pipe.",
-          "§l7 Pipes§r\n\nThe item pipe needs Upgraded Kappa Alloy.\n\nPipe upgrades on a pulled block make it faster, up to 64 items a tick.",
-          "§l8 Wrench§r\nUse it on a block beside a pipe.\n1st: pipes pull\n2nd: disconnected\n3rd: normal again\n\nSparks or swirls: it's moving. Smoke: waiting.",
-          "§l9 Storage§r\n\nChest upgrades turn a chest into iron, gold, diamond, obsidian and netherite chests, items kept.",
-          "§l9 Terminal§r\n\nA Kappa Terminal shows every container its Network Cables reach as one store.\n\nSearch it (@mod too), and craft from it.",
-          "§l10 Dolls§r\n\nA Doll Charger spends power to look after Alice Dolls near it.\n\nNitori runs on FE: 100 a block, her own 10,000, and her battery.",
-          "§l10 Nitori§r\n\nShe builds your Horizonmatica placement with blocks from the chest by her anchor.\n\nA Doll Charger beside her anchor is her home: she charges on it.",
-          "§l11 Energies§r\n\nExperience Energy: FE made into flat levels, 50,000 FE each. A blue +N after your level.\n\nPoint Energy: kept.\n\nNothing makes either yet.",
-          "§l12 Faith§r\n\nFaith Energy (☆E) gathers at Faith Altars.\n\nOne ☆E is worth about 400 FE, but ☆E never becomes FE.\n\nIt is for carrying and managing the other energies.",
-          "§l12 Faith Altar§r\nLittle Maid's altar, in Touhou Items blocks: an 8 by 8 square.\n\nHoly Stone posts, 3 high: front row at 3 and 6; both sides at rows 3 and 6.",
-          "§l12 The torii§r\nOnbashira, back row:\nlegs at 3 and 6, 3 high\nbeam 2 to 7 on top\none more on each leg\ntop beam 2 to 7\n\nAny side can be the back.",
-          {
-            "raw": {
-              "text": "§l12 Build guide§r\nHorizonmatica shows the altar as ghost blocks where you stand.\n\n",
-              "extra": [
-                {
-                  "text": "[Show the altar]",
-                  "color": "dark_green",
-                  "underlined": true,
-                  "click_event": {
-                    "action": "run_command",
-                    "command": "/hm load kappa_faith_altar"
-                  },
-                  "hover_event": {
-                    "action": "show_text",
-                    "value": "/hm load kappa_faith_altar"
-                  }
-                },
-                {
-                  "text": "\n\nThen move it with Horizonmatica's tool or /hm move."
-                }
-              ]
-            }
-          },
-          "§l12 Forming§r\nRight-click the altar's Holy Stone or Onbashira with the Hakurei Gohei.\n\nIt is yours from then on: it gathers 1 ☆E a minute.",
-          "§l12 One pool§r\n\nAll your altars share one pool of ☆E, with no limit.\n\nA second altar is no faster: it only gathers when the first isn't loaded.",
-          "§l12 One pool§r\n\nWhat you build round your altars later will add to the rate, and that adds up.\n\nA broken altar stops: form it again.",
-          "§l12 Sending§r\nRight-click your altar with an empty hand: your faith, and the players online.\n\nPick a head, set 1 to 50 ☆E every 5 ticks, and Send.",
-          "§l12 Sending§r\n\nIt goes from your pool to theirs until you Stop, leave, or run out.\n\nNobody is shown where anyone is: only names.",
-          "§l12 Shrine§r\nThe Faith Shrine moves FE without cables, as XNet does, up to 500 blocks.\n\nSneak + right-click it, then sneak + right-click energy blocks to link them.",
-          "§l12 Shrine§r\nRight-click it for its menu. Each link:\nleft: insert/extract\nright: rate\nshift-left: priority\nshift-right: unlink\n\nHigh priority goes first.",
-          "§l13 Gadget§r\nThe Building Gadget, from Building Gadgets.\n\nSneak + right-click a block to pick it. Right-click to build it, up to 32 blocks away.",
-          "§l13 Gadget§r\nEach block takes one from your inventory and 50 FE. It holds 500,000 FE: charge it in any charger slot.",
-          "§l13 Keys§r\nG: its menu, the 8 modes and settings\nR: range, 1 to 15\nU: undo (last 10)\nH: anchor what is shown, to build it later\n\nA blue ghost shows what it builds.",
-          "§lTips§r\n\nRight-click a machine with an empty hand for its screen. Hover the bars for numbers.\n\nAny tool mines Kappa blocks; a pickaxe is faster.\n\nGood luck, engineer!"
-        ]
-      }
-    }
+    "id": "kappa_tech:kappa_guide",
+    "count": 1
   }
 }

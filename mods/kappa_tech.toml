@@ -57,3 +57,11 @@ game = "26.3"
 file = "kappa_tech-0.7.0.hmod"
 sha256 = "c7c0267674cd1cfe8096d4f4e045a4f7b22f7afbe93c4e7fbe3d9a8c537e0815"
 changelog = "Faith Energy (☆E): Touhou Little Maid's altar multiblock, built of Touhou Items blocks and formed with the Hakurei Gohei, gathers ☆E into each player's pool, and its chest menu sends it to other players; joining a world puts the altar's schematic in your Horizonmatica folder, and the Kappa Guide's [Show the altar] loads it. The Building Gadget, ported from Building Gadgets 2 (MIT) in Kappa teal: eight build modes, range 1 to 15, undo, anchor, 500,000 FE at 50 FE a block (keys G, R, U, H). The Faith Shrine block is a wireless energy controller after XNet's (MIT): link energy blocks up to 500 blocks away and set each one's insert/extract, rate and priority; it has no recipe for now."
+
+[[versions]]
+version = "0.7.1"
+published = "2026-12-14"
+game = "26.3"
+file = "kappa_tech-0.7.1.hmod"
+sha256 = "1f67f4e7ae5f0c675974523c4eccc81ccd3c9ae23f12e388e15cce5295236f7a"
+changelog = "The Kappa Guide is its own item, so JEI lists it by name with its recipe (book + Kappa Alloy); in your inventory it turns into the readable book. The Faith Altar's six posts are each two Arcadian Dream Onbashira Pillars with an Onbashira on top, in place of three Holy Stone (altars formed before need rebuilding and forming again). The guide puts the core machines first and the tie-ins after."

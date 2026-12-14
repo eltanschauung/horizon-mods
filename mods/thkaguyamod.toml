@@ -16,6 +16,14 @@ categories = ["adventure", "library"]
 tags = ["touhou", "items", "assets"]
 
 [[versions]]
+version = "0.8.1"
+published = "2026-12-14"
+game = "26.3"
+file = "thkaguyamod-0.8.1.hmod"
+sha256 = "4c29e2dc184ca5ceb6a524c6f19c2c3b8114ed4e759a9e0d7b1e6324dbe1a211"
+changelog = "Volatile String is crafted without the firework star: string, gunpowder and glowstone dust, still 16. Needs thkaguyamod_native 0.6.1."
+
+[[versions]]
 version = "0.8.0"
 published = "2026-11-24"
 game = "26.3"
