@@ -11,6 +11,7 @@
 pub mod shader;
 mod store;
 mod ui;
+mod vexp;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -390,11 +391,12 @@ fn show_portable(host: &mut dyn ServerHost, player: &Traveler, id: u32) {
         .entity(id)
         .and_then(|entity| entity.position(host))
         .unwrap_or(player.position);
+    let eased = vexp::levels(host, player.uuid) > 0;
     let entries = with_store(host, |s| {
         let list = s
             .destinations(player.uuid, None)
             .into_iter()
-            .map(|(g, sight)| travel_entry(g, sight, from, player.creative))
+            .map(|(g, sight)| travel_entry(g, sight, from, player.creative, eased))
             .collect::<Vec<_>>();
         (list, false)
     })
@@ -669,11 +671,12 @@ fn toggle_global(host: &mut dyn ServerHost, uuid: u128, key: &Key) {
 /// Sends `player` the travel screen for the gap at `origin`.
 fn show_list(host: &mut dyn ServerHost, player: &Traveler, origin: &Key) {
     let from = store::block_origin(origin.1);
+    let eased = vexp::levels(host, player.uuid) > 0;
     let entries = with_store(host, |s| {
         let list = s
             .destinations(player.uuid, Some(origin))
             .into_iter()
-            .map(|(g, sight)| travel_entry(g, sight, from, player.creative))
+            .map(|(g, sight)| travel_entry(g, sight, from, player.creative, eased))
             .collect::<Vec<_>>();
         (list, false)
     })
@@ -687,7 +690,13 @@ fn show_list(host: &mut dyn ServerHost, player: &Traveler, origin: &Key) {
     send(host, player.uuid, store::LIST, store::encode_list(&entries));
 }
 
-fn travel_entry(gap: &Gap, sight: Sight, from: [f64; 3], creative: bool) -> Entry {
+fn travel_entry(
+    gap: &Gap,
+    sight: Sight,
+    from: [f64; 3],
+    creative: bool,
+    eased: bool,
+) -> Entry {
     Entry {
         // Where an unfound Giga Gap is stays on the server: not its place, nor what it would cost.
         key: if sight == Sight::Name {
@@ -703,7 +712,7 @@ fn travel_entry(gap: &Gap, sight: Sight, from: [f64; 3], creative: bool) -> Entr
         hunger: if creative || sight != Sight::Open {
             0
         } else {
-            store::hunger_cost(from, gap.pos)
+            store::trip_cost(from, gap.pos, eased)
         },
     }
 }
@@ -712,7 +721,7 @@ struct Arrival {
     at: [f64; 3],
     dimension: String,
     until: Instant,
-    damage: i32,
+    damage: f32,
     duration: i32,
 }
 
@@ -772,7 +781,7 @@ fn finish_arrivals(host: &mut dyn ServerHost) {
             continue;
         };
         if !creative && health > 1.0 {
-            living.set_health(host, (health - damage as f32).max(1.0));
+            living.set_health(host, (health - damage).max(1.0));
         }
         for id in ["minecraft:nausea", "minecraft:slowness", DIZZINESS] {
             if let Some(key) = host.effect_key(id) {
@@ -832,10 +841,12 @@ fn travel(host: &mut dyn ServerHost, uuid: u128, to: &Key) {
         action_bar(host, uuid, Text::literal(format!("{} {why}", gap.name)));
         return;
     }
+    // A level of Kappa Tech's Virtual Experience halves all a trip does to them.
+    let eased = !player.creative && vexp::levels(host, uuid) > 0;
     let food = if player.creative {
         None
     } else {
-        let cost = store::hunger_cost(from, gap.pos);
+        let cost = store::trip_cost(from, gap.pos, eased);
         let Some(food) = player.handle.food(host).filter(|food| food.level >= cost) else {
             action_bar(
                 host,
@@ -867,6 +878,7 @@ fn travel(host: &mut dyn ServerHost, uuid: u128, to: &Key) {
     if let Some(food) = food {
         player.handle.set_food_level(host, food);
     }
+    let eased = eased && vexp::take(host, uuid, 1);
     if let Ok(mut opened) = OPENED_AT.lock() {
         opened.remove(&uuid);
     }
@@ -886,6 +898,11 @@ fn travel(host: &mut dyn ServerHost, uuid: u128, to: &Key) {
         duration = 20 * random.next_int_between_inclusive(15, 30).unwrap_or(20);
         damage = random.next_int_between_inclusive(3, 10).unwrap_or(6);
         level.set_random(host, random);
+    }
+    let mut damage = damage as f32;
+    if eased {
+        duration /= 2;
+        damage /= 2.0;
     }
     if let Ok(mut arrivals) = ARRIVALS.lock() {
         arrivals.insert(

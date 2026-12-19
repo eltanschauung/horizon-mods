@@ -17,6 +17,12 @@ pub fn hunger_cost(from: [f64; 3], to: [i32; 3]) -> i32 {
     ((distance.min(5000.0) * 15.0 / 5000.0) as i32).clamp(1, 15)
 }
 
+/// What a trip costs in hunger: half, rounded up, when Virtual Experience eases it.
+pub fn trip_cost(from: [f64; 3], to: [i32; 3], eased: bool) -> i32 {
+    let cost = hunger_cost(from, to);
+    if eased { (cost + 1) / 2 } else { cost }
+}
+
 pub fn block_origin(pos: [i32; 3]) -> [f64; 3] {
     pos.map(f64::from)
 }
@@ -501,6 +507,14 @@ mod tests {
             known: Vec::new(),
             shared: Vec::new(),
         }
+    }
+
+    #[test]
+    fn virtual_experience_halves_a_trips_hunger() {
+        assert_eq!(trip_cost([0.0; 3], [3000, 0, 4000], false), 15);
+        assert_eq!(trip_cost([0.0; 3], [3000, 0, 4000], true), 8);
+        assert_eq!(trip_cost([0.0; 3], [0, 2500, 1600], true), 4);
+        assert_eq!(trip_cost([0.0; 3], [30, 0, 40], true), 0);
     }
 
     #[test]

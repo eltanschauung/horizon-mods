@@ -30,6 +30,14 @@ categories = ["transportation", "utility"]
 tags = ["teleport", "waypoints", "touhou", "multiplayer"]
 
 [[versions]]
+version = "0.11.0"
+published = "2026-12-20"
+game = "26.3"
+file = "yukari_gap_native-0.11.0.hmod"
+sha256 = "88ad4bbe65caff050726cbfab76782f0d05910cb096f7b7f79951b747d358c3d"
+changelog = "With Kappa Tech's Virtual Experience, a trip spends 1 level of it to halve everything the gap does to you: hunger, damage and how long the dizziness, nausea and slowness last. Without any, trips are as before."
+
+[[versions]]
 version = "0.10.0"
 published = "2026-12-20"
 game = "26.3"
