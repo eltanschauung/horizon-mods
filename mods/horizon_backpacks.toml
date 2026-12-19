@@ -1,0 +1,28 @@
+id = "horizon_backpacks"
+kind = "native-mod"
+name = "Backpacks"
+summary = "A simple backpack: 54 slots, in your hand or worn on your back."
+description = """
+One basic backpack with 54 slots, like a double chest, and no upgrade slots. Craft it from string, leather and a chest.
+
+- **In your hand:** right-click it to open it.
+- **On your back:** wear it in one of [Curios Horizon](https://github.com/eltanschauung/horizon-mods/tree/main/native/curios-horizon)'s back slots. It shows on your back, and N opens it (Sneak + N for the second back slot).
+
+Its items stay in it, and it doesn't go inside another backpack or a shulker box. For tiers and upgrades, see [Sophisticated Backpacks and Storage](https://playhorizon.dev/mods/sophisticatedcore).
+
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. It looks like boxes in vanilla's own textures; no Minecraft code or assets are included."""
+authors = ["mxpbxb"]
+owners = ["mxpbxb"]
+owner_ids = [73505523]
+license = "MIT"
+source = "https://github.com/mxpbxb/horizon-backpacks"
+categories = ["storage", "equipment"]
+tags = ["backpacks", "storage"]
+
+[[versions]]
+version = "0.1.0"
+published = "2026-12-20"
+game = "26.3"
+file = "horizon_backpacks-0.1.0.hmod"
+sha256 = "4cf07f3d71d161050eab62706e9b75693147554bc30d4a3dbd3843112ba1075d"
+changelog = "First release: one basic backpack with 54 slots and no upgrade slots. Right-click it to open it, or wear it in one of Curios Horizon's back slots, where it shows on your back, and press N (Sneak + N for the second back slot)."

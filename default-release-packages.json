@@ -103,5 +103,10 @@
     "kind": "native",
     "url": "https://github.com/mxpbxb/horizon-mods/releases/download/forestry-0.1.1/forestry-0.1.1.hmod",
     "sha256": "0ddcc132628b24934be650c5da7ec43b897fa66624b9e6303b3879cac1f0030c"
+  },
+  {
+    "kind": "native",
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/horizon_backpacks-0.1.0/horizon_backpacks-0.1.0.hmod",
+    "sha256": "4cf07f3d71d161050eab62706e9b75693147554bc30d4a3dbd3843112ba1075d"
   }
 ]
