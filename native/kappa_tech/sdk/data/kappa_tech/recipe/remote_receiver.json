@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " E ",
+    "RAR",
+    " A "
+  ],
+  "key": {
+    "E": "minecraft:ender_pearl",
+    "A": "kappa_tech:kappa_alloy",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "kappa_tech:remote_receiver",
+    "count": 1
+  }
+}

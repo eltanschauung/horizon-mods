@@ -200,6 +200,7 @@ impl Hooks for Curios {
                 && let Some(stack) = cell
                     .as_ref()
                     .and_then(|(item, count)| item.to_stack(*count))
+                && !api::bound(host, &stack)
             {
                 *cell = None;
                 drops.push(ItemDrop::new(stack, at, [0.0, 0.18, 0.0], 40).with_thrower(Some(uuid)));
@@ -249,6 +250,9 @@ impl Hooks for Curios {
                 else {
                     continue;
                 };
+                if api::bound(host, &stack) {
+                    continue;
+                }
                 if level
                     .spawn_item_with_motion(host, x, y + 0.25, z, stack, [0.0, 0.18, 0.0], 40)
                     .map_err(|_| ())?
@@ -408,7 +412,8 @@ fn submenu_empty_slots(
     let [x, y, _, _] = screen.rect;
     for (i, slot) in menu::slots(u16::from_le_bytes(data)).enumerate() {
         if matches!(menu.slot(host, i), Some(None)) {
-            visit(slot, [x + 8.0 + 18.0 * i as f32, y + 18.0, 16.0, 16.0]);
+            let [sx, sy] = submenu_cell(i);
+            visit(slot, [x + sx, y + sy, 16.0, 16.0]);
         }
     }
 }
@@ -441,19 +446,23 @@ impl MenuPart for SlotRules {
     }
 }
 
+/// Where the Accessories screen's slot `i` is: rows of nine.
+fn submenu_cell(i: usize) -> [f32; 2] {
+    [8.0 + 18.0 * (i % 9) as f32, 18.0 + 18.0 * (i / 9) as f32]
+}
+
 pub fn screen_layout(menu_id: &str) -> Option<Screen> {
     let count = menu_id.strip_prefix(menu::PREFIX)?.parse::<usize>().ok()?;
     if !(1..=Slot::ALL.len()).contains(&count) {
         return None;
     }
+    let more_rows = 18.0 * ((count - 1) / 9) as f32;
     Some(Screen {
         width: 176.0,
-        height: 132.0,
+        height: 132.0 + more_rows,
         inventory_x: 8.0,
-        inventory_y: 50.0,
-        slots: (0..count)
-            .map(|i| Some([8.0 + i as f32 * 18.0, 18.0]))
-            .collect(),
+        inventory_y: 50.0 + more_rows,
+        slots: (0..count).map(|i| Some(submenu_cell(i))).collect(),
         ..Screen::default()
     })
 }
@@ -477,5 +486,30 @@ impl InlineTooltipWidth {
 impl Drop for InlineTooltipWidth {
     fn drop(&mut self) {
         INLINE_TOOLTIP_WIDTH.set(self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn configs_from_before_the_new_slots_still_read() {
+        assert_eq!(parse_slots(CONFIG), Some(ALL_SLOTS));
+        let old = "[slots]\nhead = false\ncharm = true\n";
+        assert_eq!(parse_slots(old), Some(ALL_SLOTS & !(1 << Slot::Head as u8)));
+        let off = "[slots]\nheart = false\nback_2 = false\n";
+        assert_eq!(parse_slots(off), Some(511));
+    }
+
+    #[test]
+    fn the_screen_has_rows_of_nine() {
+        let nine = screen_layout("curios_horizon:accessories_9").unwrap();
+        assert_eq!((nine.height, nine.inventory_y), (132.0, 50.0));
+        let all = screen_layout("curios_horizon:accessories_11").unwrap();
+        assert_eq!((all.height, all.inventory_y, all.slots.len()), (150.0, 68.0, 11));
+        assert_eq!(all.slots[8], Some([152.0, 18.0]));
+        assert_eq!(all.slots[10], Some([26.0, 36.0]));
+        assert!(screen_layout("curios_horizon:accessories_12").is_none());
     }
 }

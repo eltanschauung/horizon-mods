@@ -1,0 +1,905 @@
+//! The Kappa Server: a rack three blocks tall that keeps Kappa Cells on its four shelves, behind
+//! glass. Its power is its cells' own: what goes in fills them in order and what comes out empties
+//! them, each at its cell's rate, so more cells move more.
+//!
+//! Racks side by side that face the same way join as one server: the walls between them go, their
+//! power is one store reached from any side of any of their blocks, and the screen goes from rack to
+//! rack. Each holds 20 cells, and every fifth rack 10 more.
+//!
+//! The lowest block (`kappa_server`) has the block entity and the cells; the two over it are
+//! `kappa_server_upper`. The blocks' look is `art/server.py`'s; the cells are drawn here.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{LazyLock, Mutex};
+
+use mod_api::{
+    BlockEntityPart, BlockEntityRef, BlockEntityRenderBoundingBoxEvent, BlockEntitySubmitEvent, BlockEntityTickEvent,
+    BlockEntityTicksEvent, BlockEntityUpdateTagEvent, BlockPart, BlockState, BlockUpdateFlags, ClientHost, Compound,
+    CubeFace, Direction, Hand, Host, HostBlockStates, HostTransaction, ItemStack, LevelHost, LevelRef, LevelTicksHost,
+    ModContainer, Screen, ScreenDrawEvent, ScreenEvent, ServerHost, SoundSource, StateForPlacementEvent, Tag,
+    UpdateShapeEvent,
+};
+
+use crate::cell::{self, Tier};
+use crate::gui_kit::{self, Gui, Slot};
+
+pub const SERVER: &str = "kappa_tech:kappa_server";
+pub const UPPER: &str = "kappa_tech:kappa_server_upper";
+/// The cells a rack holds, and those every fifth rack holds besides.
+pub const SLOTS: usize = 20;
+pub const BONUS: usize = 10;
+pub const BONUS_EVERY: usize = 5;
+/// The most racks that join.
+pub const MAX_RACKS: usize = 100;
+
+const LOOK: &str = "cells";
+
+// ---- Racks beside one another ----
+
+/// The way to the rack on the left, as seen from the front of one facing `facing`.
+pub fn left_of(facing: &str) -> [i32; 3] {
+    match facing {
+        "east" => [0, 0, 1],
+        "south" => [-1, 0, 0],
+        "west" => [0, 0, -1],
+        _ => [1, 0, 0],
+    }
+}
+
+fn add(p: [i32; 3], d: [i32; 3], n: i32) -> [i32; 3] {
+    [p[0] + d[0] * n, p[1] + d[1] * n, p[2] + d[2] * n]
+}
+
+/// The racks joined with the one at `pos`, left to right, and which it is. `facing_at` gives the way
+/// the rack at a place faces, if one stands there.
+pub fn joined(pos: [i32; 3], facing_at: &mut dyn FnMut([i32; 3]) -> Option<String>) -> Option<(Vec<[i32; 3]>, usize)> {
+    let facing = facing_at(pos)?;
+    let d = left_of(&facing);
+    let mut reach = |way: i32, room: usize| {
+        (1..=room as i32).take_while(|n| facing_at(add(pos, d, way * n)).as_deref() == Some(facing.as_str())).count()
+    };
+    let left = reach(1, MAX_RACKS - 1);
+    let right = reach(-1, MAX_RACKS - 1 - left);
+    Some(((0..=left + right).map(|i| add(pos, d, left as i32 - i as i32)).collect(), left))
+}
+
+/// How many cells the rack at `index` (from the left) holds.
+pub fn slots_at(index: usize) -> usize {
+    if index % BONUS_EVERY == BONUS_EVERY - 1 { SLOTS + BONUS } else { SLOTS }
+}
+
+/// How many cells `racks` joined racks hold.
+pub fn slots_of(racks: usize) -> usize {
+    racks * SLOTS + racks / BONUS_EVERY * BONUS
+}
+
+fn facing_at(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option<String> {
+    if level.block(host, pos)?.id(host) != SERVER {
+        return None;
+    }
+    level.block_property(host, pos, "facing")
+}
+
+fn group(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option<(Vec<[i32; 3]>, usize)> {
+    joined(pos, &mut |p| facing_at(host, level, p))
+}
+
+/// The lowest block of the server whose block at `pos` is `block`.
+fn base_of(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], block: &str) -> Option<[i32; 3]> {
+    let down = match block {
+        SERVER => 0,
+        UPPER if level.block_property(host, pos, "part").as_deref() == Some("top") => 2,
+        UPPER => 1,
+        _ => return None,
+    };
+    let base = [pos[0], pos[1] - down, pos[2]];
+    facing_at(host, level, base).map(|_| base)
+}
+
+// ---- Its power: the cells' ----
+
+/// A rack's cell in `slot`: its stack, tier and energy.
+fn cell_in(host: &dyn ServerHost, rack: BlockEntityRef, slot: usize) -> Option<(ItemStack, &'static Tier, u32)> {
+    let stack = rack.item_slot(host, slot as u32).ok().flatten()?;
+    let (tier, energy) = cell::stack_energy(host, &stack)?;
+    Some((stack, tier, energy))
+}
+
+/// The power a server holds, the most it can, and how many cells it has.
+fn totals(host: &dyn ServerHost, level: LevelRef, racks: &[[i32; 3]]) -> (u64, u64, usize) {
+    let (mut have, mut max, mut n) = (0, 0, 0);
+    for (i, pos) in racks.iter().enumerate() {
+        let Some(rack) = host.block_entity(level, *pos) else { continue };
+        for slot in 0..slots_at(i) {
+            if let Some((_, tier, energy)) = cell_in(host, rack, slot) {
+                have += u64::from(energy);
+                max += u64::from(tier.capacity);
+                n += 1;
+            }
+        }
+    }
+    (have, max, n)
+}
+
+/// `have` of `max` as the game's 32-bit amounts: past what they hold, both scaled down alike, so it
+/// never looks full (or empty) when it isn't.
+pub fn narrow(have: u64, max: u64) -> (u32, u32) {
+    let top = i32::MAX as u64;
+    if max <= top {
+        return (have as u32, max as u32);
+    }
+    let mut shown = (u128::from(have) * u128::from(top) / u128::from(max)) as u64;
+    if shown == 0 && have > 0 {
+        shown = 1;
+    }
+    (shown as u32, top as u32)
+}
+
+/// The server's energy, as the game's: any side of any of its blocks.
+pub struct ServerEnergy {
+    level: LevelRef,
+    pos: [i32; 3],
+}
+
+impl ServerEnergy {
+    pub fn new(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option<Self> {
+        let block = level.block(host, pos)?.id(host);
+        Some(Self { level, pos: base_of(host, level, pos, &block)? })
+    }
+
+    fn shown(&self, host: &dyn ServerHost) -> (u32, u32) {
+        let Some((racks, _)) = group(host, self.level, self.pos) else { return (0, 0) };
+        let (have, max, _) = totals(host, self.level, &racks);
+        narrow(have, max)
+    }
+
+    /// Moves up to `amount` into (`fill`) or out of the cells, in order.
+    fn shift(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, amount: u32, fill: bool) -> u32 {
+        let Some((racks, _)) = group(host, self.level, self.pos) else { return 0 };
+        let mut left = amount;
+        for (i, pos) in racks.iter().enumerate() {
+            if left == 0 {
+                break;
+            }
+            let Some(rack) = host.block_entity(self.level, *pos) else { continue };
+            let mut wrote = false;
+            for slot in 0..slots_at(i) {
+                if left == 0 {
+                    break;
+                }
+                let Some((stack, tier, energy)) = cell_in(host, rack, slot) else { continue };
+                let n = left.min(tier.rate).min(if fill { tier.capacity.saturating_sub(energy) } else { energy });
+                if n == 0 {
+                    continue;
+                }
+                let Some(stack) = cell::with_energy(stack, if fill { energy + n } else { energy - n }) else { continue };
+                if matches!(rack.set_item_slot(host, tx, slot as u32, Some(stack)), Ok(true)) {
+                    left -= n;
+                    wrote = true;
+                }
+            }
+            if wrote {
+                let _ = rack.set_changed(host);
+            }
+        }
+        amount - left
+    }
+}
+
+impl mod_api::EnergyHandler for ServerEnergy {
+    fn amount(&self, host: &mut dyn ServerHost) -> u32 {
+        self.shown(host).0
+    }
+    fn capacity(&self, host: &mut dyn ServerHost) -> u32 {
+        self.shown(host).1
+    }
+    fn insert(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, amount: u32) -> u32 {
+        self.shift(host, tx, amount, true)
+    }
+    fn extract(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, amount: u32) -> u32 {
+        self.shift(host, tx, amount, false)
+    }
+}
+
+/// Its slots: no side reaches them (hoppers and item pipes leave the cells alone).
+pub fn container() -> ModContainer {
+    ModContainer {
+        slots: SLOTS + BONUS,
+        faces: Default::default(),
+        inputs: Vec::new(),
+        outputs: Vec::new(),
+        menu: Some(SERVER.to_owned()),
+    }
+}
+
+// ---- Setting it down, joining, and taking it away ----
+
+/// `state` (its text) with `property` set to `value`.
+pub fn with_property(state: &str, property: &str, value: &str) -> Option<String> {
+    let (block, props) = state.split_once('[')?;
+    let mut found = false;
+    let props: Vec<String> = props
+        .strip_suffix(']')?
+        .split(',')
+        .map(|kv| match kv.split_once('=') {
+            Some((k, _)) if k == property => {
+                found = true;
+                format!("{k}={value}")
+            }
+            _ => kv.to_owned(),
+        })
+        .collect();
+    found.then(|| format!("{block}[{}]", props.join(",")))
+}
+
+/// The rack at `pos` made to show what stands beside it (its walls), and its cells past what it now
+/// holds moved to free slots of its server, or dropped.
+fn settle(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) {
+    let Some((racks, index)) = group(host, level, pos) else { return };
+    let quiet = BlockUpdateFlags::CLIENTS | BlockUpdateFlags::KNOWN_SHAPE;
+    let side = |there: bool| if there { "true" } else { "false" };
+    for dy in 0..3 {
+        let at = [pos[0], pos[1] + dy, pos[2]];
+        let Some(now) = level.block_state(host, at).and_then(|s| host.block_state_string(s)) else { continue };
+        if !now.starts_with(SERVER) {
+            continue;
+        }
+        let Some(next) = with_property(&now, "left", side(index > 0))
+            .and_then(|s| with_property(&s, "right", side(index + 1 < racks.len())))
+        else {
+            continue;
+        };
+        if next != now
+            && let Some(state) = host.block_state_id(&next)
+        {
+            let _ = level.set_block(host, at, state, quiet);
+        }
+    }
+    if slots_at(index) > SLOTS {
+        return;
+    }
+    let Some(rack) = host.block_entity(level, pos) else { return };
+    for slot in SLOTS..SLOTS + BONUS {
+        let Ok(Some(stack)) = rack.item_slot(host, slot as u32) else { continue };
+        let free = racks.iter().enumerate().find_map(|(i, p)| {
+            let r = host.block_entity(level, *p)?;
+            (0..slots_at(i)).find(|s| matches!(r.item_slot(&*host, *s as u32), Ok(None))).map(|s| (r, s))
+        });
+        let out = stack.clone();
+        let moved = host
+            .transaction(|host, tx| {
+                if !rack.set_item_slot(host, tx, slot as u32, None).map_err(|_| ())? {
+                    return Err(());
+                }
+                if let Some((to, s)) = free
+                    && !to.set_item_slot(host, tx, s as u32, Some(out)).map_err(|_| ())?
+                {
+                    return Err(());
+                }
+                Ok(())
+            })
+            .is_ok();
+        if !moved {
+            continue;
+        }
+        let _ = rack.set_changed(host);
+        match free {
+            Some((to, _)) => {
+                let _ = to.set_changed(host);
+            }
+            None => crate::drop_stack(host, level, pos, stack),
+        }
+    }
+}
+
+/// The blocks a click opens or works, so a server in hand is not set down on them.
+fn works(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], block: &str) -> bool {
+    const WORDS: [&str; 12] = [
+        "door", "button", "lever", "crafting_table", "anvil", "stonecutter", "grindstone", "loom", "fence_gate", "_bed",
+        "cartography", "smithing",
+    ];
+    host.block_entity(level, pos).is_some() || WORDS.iter().any(|w| block.contains(w))
+}
+
+/// Who has a server's screen open: the rack, its dimension, and the power it held last look.
+struct Open {
+    dimension: String,
+    pos: [i32; 3],
+    before: Option<u64>,
+}
+
+static OPEN: LazyLock<Mutex<HashMap<u128, Open>>> = LazyLock::new(Default::default);
+/// The arrows pressed: who, the rack they go on from, and whether to the right.
+static TURNS: LazyLock<Mutex<Vec<(u128, [i32; 3], bool)>>> = LazyLock::new(Default::default);
+/// The racks whose block entity ticked lately, to look at their neighbours (no level is given there).
+static LIVE: LazyLock<Mutex<HashSet<[i32; 3]>>> = LazyLock::new(Default::default);
+
+fn open(host: &mut dyn ServerHost, player: u128, level: LevelRef, pos: [i32; 3]) {
+    settle(host, level, pos);
+    show(host, level, pos, None);
+    let Some(entity) = host.block_entity(level, pos) else { return };
+    let Some(p) = host.player(player) else { return };
+    if !matches!(p.open_menu(host, entity), Ok(true)) {
+        return;
+    }
+    let dimension = level.dimension_id().to_owned();
+    if let Ok(mut o) = OPEN.lock() {
+        o.insert(player, Open { dimension, pos, before: None });
+    }
+}
+
+/// A right-click: a server opens its screen, and one in hand is set down, if there is room.
+pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -> Option<()> {
+    let player = host.player(click.player)?;
+    let level = player.level(host)?;
+    let here = level.block(host, click.pos)?.id(host);
+    let sneaking = player.is_secondary_use_active(host) == Some(true);
+    let holding = click.stack.is_some_and(|s| s.item().id(host) == SERVER);
+    let on_server = here == SERVER || here == UPPER;
+    if on_server && !holding && !(sneaking && click.stack.is_some()) {
+        let base = base_of(host, level, click.pos, &here)?;
+        if crate::fresh_click(click.player) {
+            open(host, click.player, level, base);
+        }
+        return Some(());
+    }
+    if !holding || (!sneaking && !on_server && works(host, level, click.pos, &here)) {
+        return None;
+    }
+    if !crate::fresh_click(click.player) {
+        return Some(());
+    }
+    let free = |host: &dyn ServerHost, pos: [i32; 3]| {
+        level.block_state(host, pos).is_some_and(|s| host.block_states().replaceable(s) == Some(true))
+    };
+    let target = if free(host, click.pos) { click.pos } else { add(click.pos, click.hit.face, 1) };
+    let feet = player.entity().position(host)?;
+    // In the way: a block, or the player.
+    let stands = [0, 2].iter().all(|&axis| {
+        feet[axis] + 0.3 > f64::from(target[axis]) && feet[axis] - 0.3 < f64::from(target[axis] + 1)
+    }) && feet[1] + 1.8 > f64::from(target[1])
+        && feet[1] < f64::from(target[1] + 3);
+    if stands || !(0..3).all(|dy| free(host, [target[0], target[1] + dy, target[2]])) {
+        crate::action_bar(host, click.player, "A Kappa Server needs a space three blocks tall");
+        return Some(());
+    }
+    // Its front to the player.
+    let facing = match crate::gadget::facing(player.entity().rotation(host)?[0]) {
+        [0, _, 1] => "north",
+        [0, _, -1] => "south",
+        [1, _, 0] => "west",
+        _ => "east",
+    };
+    let base = host.block_state_id(&format!("{SERVER}[facing={facing},left=false,right=false]"))?;
+    let middle = host.block_state_id(&format!("{UPPER}[facing={facing},left=false,part=middle,right=false]"))?;
+    let top = host.block_state_id(&format!("{UPPER}[facing={facing},left=false,part=top,right=false]"))?;
+    player.place_block(host, level, target, base, false).ok()?;
+    let quiet = BlockUpdateFlags::CLIENTS | BlockUpdateFlags::KNOWN_SHAPE;
+    for (dy, state) in [(1, middle), (2, top)] {
+        let _ = level.set_block(host, add(target, [0, 1, 0], dy), state, quiet);
+    }
+    (0..3).for_each(|dy| crate::pipes::look_beside(add(target, [0, 1, 0], dy)));
+    if let Some((racks, _)) = group(host, level, target) {
+        for rack in racks {
+            settle(host, level, rack);
+        }
+    }
+    if player.has_infinite_materials(host) != Some(true) {
+        let slot = if click.hand == Hand::Off { 40 } else { player.selected_slot(host)? as u32 };
+        let _ = player.set_inventory_slot(host, slot, click.stack?.clone().shrink(1));
+    }
+    level.play_sound(host, "minecraft:block.metal.place", target.map(|v| f64::from(v) + 0.5), SoundSource::Blocks, 1.0, 1.0);
+    Some(())
+}
+
+/// One of a server's upper blocks broken: its lowest goes too, which drops its cells, and the server
+/// itself but for a creative player.
+pub fn broken(host: &mut dyn ServerHost, pos: [i32; 3], block: &str) {
+    if block != UPPER {
+        return;
+    }
+    let Some(player) = host.players().acting_player() else { return };
+    let Some(level) = player.level(host) else { return };
+    let (Some(base), Some(air)) = (base_of(host, level, pos, block), host.block_state_id("minecraft:air")) else { return };
+    if player.has_infinite_materials(host) != Some(true) {
+        return;
+    }
+    let flags = BlockUpdateFlags::CLIENTS | BlockUpdateFlags::KNOWN_SHAPE | BlockUpdateFlags::SUPPRESS_DROPS;
+    let _ = level.set_block(host, base, air, flags);
+}
+
+// ---- Its screen ----
+
+/// What a rack's screen shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    pub stored: u64,
+    pub capacity: u64,
+    pub racks: usize,
+    pub index: usize,
+    pub cells: usize,
+    /// The change a tick.
+    pub net: i32,
+}
+
+impl Shown {
+    /// In 16-bit halves, as menu data goes.
+    pub fn encode(&self) -> Vec<i32> {
+        let mut out = Vec::with_capacity(15);
+        for v in [self.stored, self.capacity] {
+            out.extend((0..4).map(|i| ((v >> (16 * i)) & 0xFFFF) as i32));
+        }
+        out.extend([self.racks as i32, self.index as i32, self.cells as i32]);
+        let net = self.net as u32;
+        out.extend([(net & 0xFFFF) as i32, (net >> 16) as i32]);
+        out.resize(15, 0);
+        out
+    }
+
+    pub fn decode(data: &[i32]) -> Option<Self> {
+        if data.len() < 13 {
+            return None;
+        }
+        let half = |i: usize| u64::from(data[i] as u32 & 0xFFFF);
+        let long = |i: usize| (0..4).map(|k| half(i + k) << (16 * k)).sum::<u64>();
+        Some(Self {
+            stored: long(0),
+            capacity: long(4),
+            racks: half(8) as usize,
+            index: half(9) as usize,
+            cells: half(10) as usize,
+            net: (half(11) | (half(12) << 16)) as u32 as i32,
+        })
+    }
+}
+
+/// How often an open screen's numbers are looked at again, in ticks.
+const EVERY: u64 = 4;
+
+/// The rack's numbers put in its menu: the server's power now.
+fn show(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], before: Option<u64>) -> Option<u64> {
+    let (racks, index) = group(host, level, pos)?;
+    let (stored, capacity, cells) = totals(host, level, &racks);
+    let net = before.map_or(0, |b| (stored as i64 - b as i64) / EVERY as i64);
+    let net = net.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    let data = Shown { stored, capacity, racks: racks.len(), index, cells, net }.encode();
+    let entity = host.block_entity(level, pos)?;
+    if entity.data_slots(host).as_ref() != Some(&data) {
+        let _ = entity.set_data_slots(host, data);
+    }
+    Some(stored)
+}
+
+/// Each tick: the arrows pressed, the open screens' numbers, and (each second) the racks' neighbours.
+pub fn tick(host: &mut dyn ServerHost, tick: u64) {
+    let turns = TURNS.lock().map(|mut t| std::mem::take(&mut *t)).unwrap_or_default();
+    for (player, pos, right) in turns {
+        let Some(level) = host.player(player).and_then(|p| p.level(host)) else { continue };
+        let Some((racks, index)) = group(host, level, pos) else { continue };
+        let to = if right { index + 1 } else { index.wrapping_sub(1) };
+        if let Some(to) = racks.get(to).copied() {
+            open(host, player, level, to);
+        }
+    }
+    if tick % EVERY == 0 {
+        let open: Vec<(u128, String, [i32; 3], Option<u64>)> = OPEN
+            .lock()
+            .map(|o| o.iter().map(|(p, o)| (*p, o.dimension.clone(), o.pos, o.before)).collect())
+            .unwrap_or_default();
+        for (player, dimension, pos, before) in open {
+            let now = host.level(&dimension).and_then(|level| show(host, level, pos, before));
+            if let Ok(mut o) = OPEN.lock() {
+                match (now, o.get_mut(&player)) {
+                    (Some(now), Some(o)) if o.pos == pos => o.before = Some(now),
+                    (None, Some(_)) => {
+                        o.remove(&player);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    if tick % 20 == 0 {
+        let live = LIVE.lock().map(|mut l| std::mem::take(&mut *l)).unwrap_or_default();
+        if live.is_empty() {
+            return;
+        }
+        let levels = crate::levels_played(host);
+        for pos in live {
+            for level in &levels {
+                if crate::is_loaded_at(host, *level, pos) && facing_at(host, *level, pos).is_some() {
+                    settle(host, *level, pos);
+                }
+            }
+        }
+    }
+}
+
+pub fn menu_closed(event: &mod_api::MenuClosedEvent) {
+    if let Ok(mut o) = OPEN.lock() {
+        o.remove(&event.uuid);
+    }
+}
+
+pub struct SlotRules;
+
+impl mod_api::MenuPart for SlotRules {
+    fn menu_subscribed(&self) -> &'static [Option<mod_api::HookId>] {
+        &[mod_api::hook_ids::menu_slot_rules]
+    }
+
+    fn menu_slot_rules(&self, host: &dyn Host, event: &mut mod_api::MenuSlotRulesEvent<'_>) {
+        slot_rules(host, event);
+    }
+}
+
+/// Which slots take a stack: Kappa Cells, one each, and the last ten only on every fifth rack.
+pub fn slot_rules(host: &dyn Host, event: &mut mod_api::MenuSlotRulesEvent<'_>) {
+    if event.menu != SERVER || event.container != mod_api::MenuContainer::Main {
+        return;
+    }
+    event.max_stack = 1;
+    if cell::tier(&event.stack.item().id(host)).is_none() {
+        event.may_place = false;
+    }
+    if event.slot < SLOTS {
+        return;
+    }
+    let index = event.context.player.zip(event.context.pos).and_then(|(player, pos)| {
+        let level = host.player(player)?.level(host)?;
+        Shown::decode(&host.block_entity(level, pos)?.data_slots(host)?).map(|s| s.index)
+    });
+    if index.is_some_and(|i| slots_at(i) == SLOTS) {
+        event.may_place = false;
+    }
+}
+
+const WIDTH: f32 = 194.0;
+const HEIGHT: f32 = 214.0;
+const NUMBERS: [f32; 4] = [8.0, 18.0, 166.0, 38.0];
+const BAR: [f32; 4] = [180.0, 18.0, 6.0, 38.0];
+const PREV: [f32; 4] = [8.0, 4.0, 12.0, 12.0];
+const NEXT: [f32; 4] = [174.0, 4.0, 12.0, 12.0];
+const ROWS: [f32; 3] = [61.0, 79.0, 101.0];
+const INVENTORY: [f32; 2] = [17.0, 132.0];
+
+fn slot_at(i: usize) -> [f32; 2] {
+    [8.0 + 18.0 * (i % 10) as f32, ROWS[i / 10]]
+}
+
+/// Whether the server's block `me` still has the piece it needs in `direction`, where `there` is.
+pub fn whole(me: &str, direction: Direction, there: &str) -> bool {
+    let part = |s: &str| {
+        if s.starts_with(UPPER) {
+            if s.contains("part=top") { 2 } else { 1 }
+        } else if s.starts_with(SERVER) {
+            0
+        } else {
+            9
+        }
+    };
+    match (part(me), direction) {
+        (0, Direction::Up) => part(there) == 1,
+        (1, Direction::Up) => part(there) == 2,
+        (1, Direction::Down) => part(there) == 0,
+        (2, Direction::Down) => part(there) == 1,
+        _ => true,
+    }
+}
+
+/// The cells a rack shows, a letter a slot: `k`, `u`, `g`, or `.` for none.
+fn look(host: &dyn Host, items: &[Option<ItemStack>]) -> String {
+    (0..SLOTS + BONUS)
+        .map(|i| {
+            let id = items.get(i).and_then(|s| s.as_ref()).map(|s| s.item().id(host));
+            match id.and_then(|id| cell::TIERS.iter().position(|t| t.block == id)) {
+                Some(0) => 'k',
+                Some(1) => 'u',
+                Some(_) => 'g',
+                None => '.',
+            }
+        })
+        .collect()
+}
+
+fn look_in(nbt: &Compound) -> Option<String> {
+    crate::cell::text_in(nbt, LOOK)
+}
+
+/// How wide a cell on the shelves is, and the shelves' tops (`SHELVES` in art/server.py), in pixels.
+const CELL: f32 = 3.6;
+const SHELVES: [f32; 4] = [3.0, 14.0, 25.0, 36.0];
+
+/// Where the cell in `slot` stands, facing north: its west, bottom and north corner, in pixels.
+/// Five to a shelf, from the viewer's left along the top shelf down: three in front and two behind,
+/// the fifth rack's ten more on top of them.
+pub fn stand(slot: usize) -> [f32; 3] {
+    const SPOTS: [[f32; 2]; 5] = [[12.0, 4.0], [8.0, 4.0], [4.0, 4.0], [10.0, 9.0], [6.0, 9.0]];
+    let (shelf, spot, up) = if slot < SLOTS {
+        (slot / 5, slot % 5, 0.0)
+    } else {
+        let n = slot - SLOTS;
+        (n % 4, n / 4, CELL)
+    };
+    let [x, z] = SPOTS[spot];
+    [x - CELL / 2.0, SHELVES[3 - shelf] + up, z]
+}
+
+pub struct ServerPart;
+
+#[mod_api::horizon_part]
+impl BlockPart for ServerPart {
+    /// Any of its three blocks gone takes the rest: the lowest drops it, and its cells.
+    fn update_shape(&self, level: &mut dyn LevelTicksHost, event: &mut UpdateShapeEvent) -> Option<BlockState> {
+        let level: &dyn LevelHost = &*level;
+        let me = level.state_string(event.state)?;
+        let there = level.state_string(event.neighbour).unwrap_or_default();
+        if whole(&me, event.direction, &there) { Some(event.state) } else { level.block_state_id("minecraft:air") }
+    }
+
+    /// Only set down whole, by [`click_block`].
+    fn state_for_placement(&self, _: &dyn LevelHost, _: &mut StateForPlacementEvent<'_>) -> Option<Option<BlockState>> {
+        Some(None)
+    }
+}
+
+#[mod_api::horizon_part]
+impl BlockEntityPart for ServerPart {
+    fn block_entity_ticks(&self, _: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
+        if event.block == SERVER {
+            event.ticks = true;
+        }
+    }
+
+    /// Clients told which cells stand on the shelves, when that changes (a cell's power doesn't show).
+    fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
+        *event.reply = mod_api::BlockEntityTickReply::Unchanged;
+        if crate::ticks() % 5 != 0 {
+            return;
+        }
+        if let Ok(mut l) = LIVE.lock() {
+            l.insert(event.pos);
+        }
+        let now = look(&*host, &event.entity.items);
+        if look_in(&event.entity.nbt).as_deref() != Some(now.as_str()) {
+            event.entity.nbt.insert(LOOK.into(), Tag::String(now.as_str().into()));
+            *event.reply = mod_api::BlockEntityTickReply::Changed;
+            host.block_entity_sync(event.pos);
+        }
+    }
+
+    fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
+        let mut tag = Compound::new();
+        tag.insert(LOOK.into(), Tag::String(look_in(&event.entity.nbt).unwrap_or_default().as_str().into()));
+        Some(tag)
+    }
+
+    fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
+        let Some(cells) = look_in(&event.entity.nbt) else { return };
+        let facing = host
+            .block_state_string(event.state)
+            .and_then(|s| s.split("facing=").nth(1).map(|f| f.split([',', ']']).next().unwrap_or_default().to_owned()))
+            .unwrap_or_default();
+        let draw = &mut *event.draw;
+        draw.push();
+        draw.rotate_about([0.0, 1.0, 0.0], crate::wind::facing_degrees(&facing), [0.5, 0.5, 0.5]);
+        for (slot, c) in cells.chars().enumerate().take(SLOTS + BONUS) {
+            let sprite = match c {
+                'k' => "kappa_tech:block/kappa_cell",
+                'u' => "kappa_tech:block/upgraded_kappa_cell",
+                'g' => "kappa_tech:block/giga_kappa_cell",
+                _ => continue,
+            };
+            let from = stand(slot);
+            let face = || Some(CubeFace::new(sprite).with_uv([0.0, 0.0, 16.0, 16.0]));
+            draw.cube(from, from.map(|v| v + CELL), [None, face(), face(), face(), face(), face()], 0xFF_FFFF);
+        }
+        draw.pop();
+        draw.keep();
+    }
+
+    fn block_entity_render_bounding_box(&self, _: &dyn ClientHost, event: &mut BlockEntityRenderBoundingBoxEvent<'_>) {
+        *event.bounds = [0.0, 0.0, 0.0, 1.0, 3.0, 1.0];
+    }
+
+    fn menu_button(&self, _: &mut dyn ServerHost, event: &mut mod_api::MenuButtonEvent<'_>) {
+        if let Ok(mut t) = TURNS.lock()
+            && t.len() < 64
+        {
+            t.push((event.context.player, event.context.pos, event.context.id == 1));
+        }
+    }
+
+    fn screen_click(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenClickEvent<'_>) -> Option<i32> {
+        let s = Shown::decode(event.data)?;
+        if event.right {
+            None
+        } else if s.index > 0 && gui_kit::over(event.at, PREV) {
+            Some(0)
+        } else if s.index + 1 < s.racks && gui_kit::over(event.at, NEXT) {
+            Some(1)
+        } else {
+            None
+        }
+    }
+
+    fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
+        (event.block == SERVER).then(|| Screen {
+            width: WIDTH,
+            height: HEIGHT,
+            slots: (0..SLOTS + BONUS).map(|i| Some(slot_at(i))).collect(),
+            inventory_y: INVENTORY[1],
+            inventory_x: INVENTORY[0],
+            own_labels: true,
+            own_background: true,
+            recipe_book: None,
+            recipe_book_toggle: None,
+        })
+    }
+
+    fn screen_draw(&self, _: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+        let s = Shown::decode(event.data).unwrap_or_default();
+        let mut gui = Gui::new(&mut *event.draw, event.origin);
+        gui.panel(WIDTH, HEIGHT);
+        let racks = s.racks.max(1);
+        if racks > 1 {
+            gui.title(&format!("Kappa Server: rack {} of {racks}", s.index + 1), WIDTH);
+        } else {
+            gui.title("Kappa Server", WIDTH);
+        }
+        for (rect, arrow, on) in [(PREV, "<", s.index > 0), (NEXT, ">", s.index + 1 < racks)] {
+            if on {
+                gui.panel_at(rect[0], rect[1], rect[2], rect[3]);
+                gui.label(arrow, rect[0] + 4.0, rect[1] + 2.0);
+            }
+        }
+        gui.inner_screen(NUMBERS[0], NUMBERS[1], NUMBERS[2], NUMBERS[3]);
+        for (i, line) in lines(&s).iter().enumerate() {
+            gui.screen_text(line, NUMBERS[0] + 4.0, NUMBERS[1] + 4.0 + 11.0 * i as f32);
+        }
+        let fill = if s.capacity == 0 { 0.0 } else { (s.stored as f64 / s.capacity as f64) as f32 };
+        gui.power_bar(BAR[0], BAR[1], BAR[3] - 2.0, fill);
+        let here = slots_at(s.index);
+        for i in 0..SLOTS + BONUS {
+            let [x, y] = slot_at(i);
+            gui.slot(if i < SLOTS { Slot::Power } else { Slot::Extra }, x, y);
+            if i >= here {
+                let (gx, gy) = (gui.x, gui.y);
+                gui.draw.fill([gx + x, gy + y, 16.0, 16.0], 0xA020_2020);
+            }
+        }
+        gui.label("Inventory", INVENTORY[0], INVENTORY[1] - 11.0);
+        gui.inventory_slots(INVENTORY[0], INVENTORY[1]);
+    }
+
+    fn screen_tooltip(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenTooltipEvent<'_>) {
+        let s = Shown::decode(event.data).unwrap_or_default();
+        if gui_kit::over(event.at, BAR) {
+            event.lines.extend(gui_kit::power_lines(s.stored, s.capacity));
+        } else if s.index > 0 && gui_kit::over(event.at, PREV) {
+            event.lines.push("The rack to the left".to_owned());
+        } else if s.index + 1 < s.racks && gui_kit::over(event.at, NEXT) {
+            event.lines.push("The rack to the right".to_owned());
+        } else if slots_at(s.index) == SLOTS && gui_kit::over(event.at, [8.0, ROWS[2], 180.0, 18.0]) {
+            event.lines.push("§7Every fifth rack joined holds 10 more cells".to_owned());
+        }
+    }
+}
+
+/// The screen's lines.
+pub fn lines(s: &Shown) -> [String; 3] {
+    let fe = gui_kit::fe;
+    let net = u64::from(s.net.unsigned_abs());
+    [
+        format!("{} / {}", fe(s.stored), fe(s.capacity)),
+        format!("Cells: {} / {}", s.cells, slots_of(s.racks.max(1))),
+        match s.net {
+            0 => "Idle".to_owned(),
+            n if n > 0 => format!("Filling: +{}/t", fe(net)),
+            _ => format!("Emptying: -{}/t", fe(net)),
+        },
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(facing: &'static str, at: &'static [i32]) -> impl FnMut([i32; 3]) -> Option<String> {
+        let d = left_of(facing);
+        move |p| at.iter().any(|n| add([5, 64, 5], d, *n) == p).then(|| facing.to_owned())
+    }
+
+    #[test]
+    fn racks_side_by_side_join_left_to_right() {
+        for facing in ["north", "east", "south", "west"] {
+            let d = left_of(facing);
+            let (racks, index) = joined([5, 64, 5], &mut row(facing, &[2, 1, 0, -1, -3])).unwrap();
+            assert_eq!(racks, [2, 1, 0, -1].map(|n| add([5, 64, 5], d, n)));
+            assert_eq!(index, 2);
+        }
+        assert!(joined([0, 0, 0], &mut row("north", &[0])).is_none());
+    }
+
+    #[test]
+    fn racks_facing_another_way_do_not_join() {
+        let mut at = |p: [i32; 3]| match p {
+            [0, 0, 0] => Some("north".to_owned()),
+            [1, 0, 0] | [-1, 0, 0] => Some("south".to_owned()),
+            _ => None,
+        };
+        assert_eq!(joined([0, 0, 0], &mut at), Some((vec![[0, 0, 0]], 0)));
+    }
+
+    #[test]
+    fn a_long_row_joins_no_more_than_the_most() {
+        let (racks, _) = joined([0, 0, 0], &mut |_| Some("north".to_owned())).unwrap();
+        assert_eq!(racks.len(), MAX_RACKS);
+    }
+
+    #[test]
+    fn every_fifth_rack_holds_ten_more() {
+        assert_eq!([1, 4, 5, 9, 10].map(slots_of), [20, 80, 110, 190, 220]);
+        for racks in 1..=MAX_RACKS {
+            assert_eq!((0..racks).map(slots_at).sum::<usize>(), slots_of(racks));
+        }
+    }
+
+    #[test]
+    fn the_screen_numbers_cross_in_16_bits() {
+        for net in [0, 5, -70_000, i32::MIN, i32::MAX] {
+            let s = Shown { stored: 225_280_000_123, capacity: 225_280_000_999, racks: 100, index: 99, cells: 2200, net };
+            let mut data = s.encode();
+            assert_eq!(data.len(), 15);
+            assert!(data.iter().all(|d| (0..=0xFFFF).contains(d)));
+            assert_eq!(Shown::decode(&data), Some(s));
+            data.iter_mut().for_each(|d| *d = i32::from(*d as u16 as i16));
+            assert_eq!(Shown::decode(&data), Some(s));
+        }
+        assert_eq!(Shown::decode(&[]), None);
+    }
+
+    #[test]
+    fn big_servers_fit_the_games_numbers() {
+        assert_eq!(narrow(5, 10), (5, 10));
+        let max = 225_280_000_000;
+        assert_eq!(narrow(max, max), (i32::MAX as u32, i32::MAX as u32));
+        assert!(narrow(max - 1_000_000, max).0 < i32::MAX as u32);
+        assert_eq!(narrow(1, max).0, 1);
+        assert_eq!(narrow(0, max).0, 0);
+    }
+
+    #[test]
+    fn a_property_is_set_and_the_rest_kept() {
+        let s = format!("{UPPER}[facing=east,left=false,part=top,right=false]");
+        assert_eq!(with_property(&s, "left", "true"), Some(format!("{UPPER}[facing=east,left=true,part=top,right=false]")));
+        assert_eq!(with_property(&s, "half", "true"), None);
+        assert_eq!(with_property("minecraft:air", "left", "true"), None);
+    }
+
+    #[test]
+    fn a_piece_missing_takes_the_rest() {
+        let (a, b, c) = (format!("{SERVER}[facing=north]"), format!("{UPPER}[part=middle]"), format!("{UPPER}[part=top]"));
+        assert!(whole(&a, Direction::Up, &b) && whole(&b, Direction::Up, &c));
+        assert!(whole(&b, Direction::Down, &a) && whole(&c, Direction::Down, &b));
+        for (me, way) in [(&a, Direction::Up), (&b, Direction::Up), (&b, Direction::Down), (&c, Direction::Down)] {
+            assert!(!whole(me, way, "minecraft:air"));
+        }
+        assert!(whole(&a, Direction::Down, "minecraft:air") && whole(&c, Direction::Up, "minecraft:air"));
+        assert!(whole(&b, Direction::East, "minecraft:air"));
+    }
+
+    #[test]
+    fn the_cells_stand_inside_and_apart() {
+        let spots: Vec<[f32; 3]> = (0..SLOTS + BONUS).map(stand).collect();
+        for (i, a) in spots.iter().enumerate() {
+            assert!(a[0] >= 2.0 && a[0] + CELL <= 14.0 && a[2] >= 3.0 && a[2] + CELL <= 14.0, "{i} {a:?}");
+            // Under the next shelf's board, or the roof.
+            let top = SHELVES.iter().map(|s| s - 1.0).chain([46.0]).find(|t| *t > a[1]).unwrap();
+            assert!(a[1] + CELL <= top, "{i}");
+            for b in &spots[i + 1..] {
+                assert!((0..3).any(|k| (a[k] - b[k]).abs() >= CELL - 0.01), "{a:?} {b:?}");
+            }
+        }
+    }
+}

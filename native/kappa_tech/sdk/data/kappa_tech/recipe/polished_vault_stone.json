@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "kappa_tech:vault_stone",
+  "result": {
+    "id": "kappa_tech:polished_vault_stone",
+    "count": 1
+  }
+}

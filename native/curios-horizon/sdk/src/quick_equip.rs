@@ -30,7 +30,12 @@ fn destination(host: &mut dyn Host, player: PlayerRef, stack: &ItemStack) -> Opt
             .and_then(|tag| tags.is_in_tag(stack.item(), tag))
             == Some(true)
     })?;
-    (wanted.enabled(enabled) && api::equipped(host, player, wanted).is_none()).then_some(wanted)
+    // With one Back slot full, a Back item goes to the other.
+    Slot::ALL.into_iter().find(|slot| {
+        slot.tag() == wanted.tag()
+            && slot.enabled(enabled)
+            && api::equipped(host, player, *slot).is_none()
+    })
 }
 
 pub fn can_equip(host: &mut dyn Host, player: PlayerRef, stack: &ItemStack) -> bool {

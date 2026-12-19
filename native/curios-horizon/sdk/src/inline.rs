@@ -162,8 +162,23 @@ pub fn draw(draw: &mut dyn DrawContext, rect: [f32; 4], mask: u16, mouse: [f32; 
 }
 
 pub fn draw_icon(draw: &mut dyn DrawContext, slot: Slot, bounds: [f32; 4]) {
+    let name = match slot {
+        // The game's own empty heart.
+        Slot::Heart => {
+            let [x, y, _, _] = bounds;
+            draw.sprite(
+                "gui/sprites/hud/heart/container",
+                [0.0, 0.0, 9.0, 9.0],
+                [x + 3.0, y + 4.0, 9.0, 9.0],
+                None,
+            );
+            return;
+        }
+        Slot::Back2 => Slot::Back.name(),
+        _ => slot.name(),
+    };
     draw.sprite(
-        &format!("curios_horizon:gui/sprites/curios/{}", slot.name()),
+        &format!("curios_horizon:gui/sprites/curios/{name}"),
         [0.0, 0.0, 16.0, 16.0],
         bounds,
         None,
@@ -171,11 +186,8 @@ pub fn draw_icon(draw: &mut dyn DrawContext, slot: Slot, bounds: [f32; 4]) {
 }
 
 pub fn slot_title(slot: Slot) -> Text {
-    Text::literal(format!(
-        "{}{}",
-        slot.name()[..1].to_ascii_uppercase(),
-        &slot.name()[1..]
-    ))
+    let name = if slot == Slot::Back2 { Slot::Back.name() } else { slot.name() };
+    Text::literal(format!("{}{}", name[..1].to_ascii_uppercase(), &name[1..]))
 }
 
 fn hovered_slot(rect: [f32; 4], mask: u16, mouse: [f32; 2]) -> Option<Slot> {

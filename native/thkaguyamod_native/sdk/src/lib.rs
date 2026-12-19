@@ -9,6 +9,7 @@
 //! The Giga Torch (`torch.rs`) is Torchmaster's Mega Torch, by Xalcon (MIT), brought in here.
 
 mod cards;
+pub mod eye;
 mod gen_info;
 #[cfg(test)]
 mod gen_test;
@@ -22,6 +23,7 @@ mod sdk;
 mod shot;
 mod torch;
 mod vec;
+mod vexp;
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -1018,14 +1020,21 @@ impl ItemPart for TouhouItem {
             return Some(InteractionResult::Consume);
         };
         if !creative {
-            if player.xp_level < need_level {
+            // Kappa Tech's Virtual Experience goes first, and experience pays what it lacks.
+            let virtual_levels = vexp::levels(host, player.uuid).min(need_level);
+            if player.xp_level < need_level - virtual_levels {
                 host.action_bar(
                     player.uuid,
                     Text::literal(format!("{name} needs {need_level} levels")),
                 );
                 return Some(InteractionResult::Consume);
             }
-            let level = player.xp_level - need_level;
+            let paid = if virtual_levels > 0 && vexp::take(host, player.uuid, virtual_levels) {
+                virtual_levels
+            } else {
+                0
+            };
+            let level = (player.xp_level - (need_level - paid)).max(0);
             let progress = player.xp_progress;
             if let Some(p) = host.player(player.uuid) {
                 p.set_experience_levels(host, level);
@@ -1237,10 +1246,12 @@ impl Hooks for Mod {
     }
 
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
+        eye::tick(host);
         torch::server_tick(host, event);
     }
 
     fn server_stopped(&self, _: &mut dyn ServerHost, _: &mut mod_api::ServerStoppedEvent) {
+        eye::forget();
         torch::clear();
     }
 

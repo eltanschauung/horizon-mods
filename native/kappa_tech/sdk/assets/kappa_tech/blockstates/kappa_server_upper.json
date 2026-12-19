@@ -1,0 +1,254 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "facing": "north",
+        "part": "middle"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_core"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "part": "middle",
+        "left": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_left"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "part": "middle",
+        "right": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_right"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "part": "middle"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_core",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "part": "middle",
+        "left": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_left",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "part": "middle",
+        "right": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_right",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "part": "middle"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_core",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "part": "middle",
+        "left": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_left",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "part": "middle",
+        "right": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_right",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "part": "middle"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_core",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "part": "middle",
+        "left": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_left",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "part": "middle",
+        "right": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_middle_right",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "part": "top"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_core"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "part": "top",
+        "left": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_left"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "part": "top",
+        "right": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_right"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "part": "top"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_core",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "part": "top",
+        "left": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_left",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "part": "top",
+        "right": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_right",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "part": "top"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_core",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "part": "top",
+        "left": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_left",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "part": "top",
+        "right": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_right",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "part": "top"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_core",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "part": "top",
+        "left": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_left",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "part": "top",
+        "right": "false"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_right",
+        "y": 270
+      }
+    }
+  ]
+}

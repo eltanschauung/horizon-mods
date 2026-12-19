@@ -1,0 +1,42 @@
+{
+  "item": true,
+  "template": "minecraft:iron_block",
+  "shapes": {
+    "default": [
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    ]
+  },
+  "collision_shapes": {
+    "default": [
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    ]
+  },
+  "state_properties": {
+    "lit": {
+      "type": "boolean"
+    }
+  },
+  "default_state": {
+    "lit": "false"
+  },
+  "properties": {
+    "hardness": -1.0,
+    "explosion_resistance": 3600000.0,
+    "sounds": "minecraft:stone",
+    "light": 9
+  }
+}

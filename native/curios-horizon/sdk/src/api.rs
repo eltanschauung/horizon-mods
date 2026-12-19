@@ -19,10 +19,13 @@ pub enum Slot {
     Belt,
     Feet,
     Charm,
+    Heart,
+    /// A second Back slot: it takes the same `curios:back` items as `Back`.
+    Back2,
 }
 
 impl Slot {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Curio,
         Self::Head,
         Self::Necklace,
@@ -32,11 +35,15 @@ impl Slot {
         Self::Belt,
         Self::Feet,
         Self::Charm,
+        Self::Heart,
+        Self::Back2,
     ];
 
+    /// The slot's key in slots.toml.
     pub fn name(self) -> &'static str {
         [
             "curio", "head", "necklace", "back", "bracelet", "ring", "belt", "feet", "charm",
+            "heart", "back_2",
         ][self as usize]
     }
 
@@ -51,6 +58,8 @@ impl Slot {
             "curios:belt",
             "curios:feet",
             "curios:charm",
+            "curios:heart",
+            "curios:back",
         ][self as usize]
     }
 
@@ -61,15 +70,31 @@ impl Slot {
 
 pub(super) const ALL_SLOTS: u16 = (1 << Slot::ALL.len()) - 1;
 
+/// The slots `enabled` holds. Mods with their own copy of this schema (Lunatic) refuse any
+/// greater mask, so the slots added since are kept beside it, in `enabled_more`.
+const FIRST_SLOTS: u32 = 9;
+
 fn encode_mask(mask: &u16) -> Result<Compound, AttachmentError> {
-    Ok([("enabled".into(), Tag::Int(i32::from(*mask)))].into())
+    Ok([
+        ("enabled".into(), Tag::Int(i32::from(mask & ((1 << FIRST_SLOTS) - 1)))),
+        ("enabled_more".into(), Tag::Int(i32::from(mask >> FIRST_SLOTS))),
+    ]
+    .into())
 }
 
 fn decode_mask(data: &Compound) -> Result<u16, AttachmentError> {
-    match data.get(&"enabled".into()) {
-        Some(Tag::Int(mask)) if (0..=i32::from(ALL_SLOTS)).contains(mask) => Ok(*mask as u16),
-        _ => Err(AttachmentError::Decode),
-    }
+    let first = match data.get(&"enabled".into()) {
+        Some(Tag::Int(mask)) if (0..1 << FIRST_SLOTS).contains(mask) => *mask as u16,
+        _ => return Err(AttachmentError::Decode),
+    };
+    let all = ALL_SLOTS >> FIRST_SLOTS;
+    let more = match data.get(&"enabled_more".into()) {
+        Some(Tag::Int(mask)) if (0..=i32::from(all)).contains(mask) => *mask as u16,
+        // Saved before there were more slots: they start enabled.
+        None => all,
+        _ => return Err(AttachmentError::Decode),
+    };
+    Ok(first | more << FIRST_SLOTS)
 }
 
 pub(super) static ENABLED: AttachmentType<u16> = AttachmentType {
@@ -132,5 +157,38 @@ pub(super) fn accepts(host: &dyn Host, slot: Slot, stack: &ItemStack) -> bool {
         Slot::ALL.into_iter().any(contains)
     } else {
         contains(slot) || contains(Slot::Curio)
+    }
+}
+
+/// Items tagged `curios:bound` are part of whoever wears them: no one takes them out of their
+/// slot, and they stay in it through death. The mod they come from puts them in.
+pub fn bound(host: &dyn Host, stack: &ItemStack) -> bool {
+    let tags = host.tags();
+    let id = mod_api::Identifier::parse("curios:bound").expect("valid Curios tag");
+    tags.key(&id).and_then(|key| tags.is_in_tag(stack.item(), key)) == Some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_nine_slots_keep_their_own_mask() {
+        for mask in [0, 0b10, 511, 512, ALL_SLOTS, ALL_SLOTS & !0b10] {
+            let saved = encode_mask(&mask).unwrap();
+            assert!(matches!(saved.get(&"enabled".into()), Some(Tag::Int(m)) if (0..512).contains(m)));
+            assert_eq!(decode_mask(&saved).unwrap(), mask);
+        }
+        let old: Compound = [("enabled".into(), Tag::Int(0b101))].into();
+        assert_eq!(decode_mask(&old).unwrap(), 0b101 | 0b11 << 9);
+    }
+
+    #[test]
+    fn slots_keep_their_order() {
+        for (i, slot) in Slot::ALL.into_iter().enumerate() {
+            assert_eq!(slot as usize, i);
+        }
+        assert_eq!(Slot::Charm as u8, 8);
+        assert_eq!(Slot::Back2.tag(), Slot::Back.tag());
     }
 }

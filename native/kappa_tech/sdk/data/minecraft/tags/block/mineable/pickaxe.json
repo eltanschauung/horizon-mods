@@ -5,8 +5,11 @@
     "kappa_tech:kappa_boiler",
     "kappa_tech:moisture_turbine",
     "kappa_tech:metallurgic_infuser",
+    "kappa_tech:vexp_converter",
     "kappa_tech:kappa_terminal",
     "kappa_tech:doll_charger",
+    "kappa_tech:kappa_server",
+    "kappa_tech:kappa_server_upper",
     "kappa_tech:kappa_cell",
     "kappa_tech:upgraded_kappa_cell",
     "kappa_tech:giga_kappa_cell",
@@ -20,6 +23,20 @@
     "kappa_tech:gold_chest",
     "kappa_tech:diamond_chest",
     "kappa_tech:obsidian_chest",
-    "kappa_tech:netherite_chest"
+    "kappa_tech:netherite_chest",
+    "kappa_tech:faith_shrine",
+    "kappa_tech:vault_stone",
+    "kappa_tech:vault_cobblestone",
+    "kappa_tech:polished_vault_stone",
+    "kappa_tech:chiseled_vault_stone",
+    "kappa_tech:vault_stone_bricks",
+    "kappa_tech:vault_rock_ore",
+    "kappa_tech:vault_altar",
+    "kappa_tech:vault_obelisk",
+    "kappa_tech:wooden_vault_chest",
+    "kappa_tech:gilded_vault_chest",
+    "kappa_tech:living_vault_chest",
+    "kappa_tech:ornate_vault_chest",
+    "kappa_tech:vault_crate"
   ]
 }

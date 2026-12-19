@@ -1,0 +1,52 @@
+{
+  "item": false,
+  "template": "minecraft:glass",
+  "state_properties": {
+    "axis": {
+      "type": "enum",
+      "values": [
+        "x",
+        "z"
+      ]
+    }
+  },
+  "default_state": {
+    "axis": "x"
+  },
+  "properties": {
+    "hardness": -1.0,
+    "explosion_resistance": 3600000.0,
+    "sounds": "minecraft:glass",
+    "light": 11
+  },
+  "shapes": {
+    "properties": [
+      "axis"
+    ],
+    "values": {
+      "x": [
+        [
+          0.0,
+          0.0,
+          0.375,
+          1.0,
+          1.0,
+          0.625
+        ]
+      ],
+      "z": [
+        [
+          0.375,
+          0.0,
+          0.0,
+          0.625,
+          1.0,
+          1.0
+        ]
+      ]
+    }
+  },
+  "collision_shapes": {
+    "default": []
+  }
+}

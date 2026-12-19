@@ -30,6 +30,14 @@ categories = ["adventure", "equipment"]
 tags = ["touhou", "weapons", "danmaku", "spell-cards"]
 
 [[versions]]
+version = "0.8.0"
+published = "2026-12-20"
+game = "26.3"
+file = "thkaguyamod_native-0.8.0.hmod"
+sha256 = "72759120a10a134d0817dfff4de1887dbec6911b40786b172d0b0ac2b5c90526"
+changelog = "The 3rd Eye's effects: its wearer is hidden on the locator bar, and their deaths are not told in chat. Spell cards spend Kappa Tech's Virtual Experience before your levels, if you have any. Needs thkaguyamod 0.9.0."
+
+[[versions]]
 version = "0.6.1"
 published = "2026-11-20"
 game = "26.3"

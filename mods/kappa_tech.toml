@@ -9,15 +9,20 @@ Kappa machines that make power (FE) out of fairies and flowers, for the Touhou m
 - **Kappa Boiler:** boils Fairy Milk into steam and a little power, and Bloom Nectar into a lot of power. It is heated free by burning furnaces on Kappa Gas Pipes, by lava or fire charges, or by its own power. A Fairy Jar on top is milked straight into it.
 - **Moisture Turbine:** turns steam into power, and each side in water gives a little more.
 - **Kappa Cell:** holds 6,400,000 FE, like Mekanism's Advanced Energy Cube.
+- **Kappa Server:** a glass-fronted rack three blocks tall for 20 Kappa Cells. Racks side by side join as one store, and every fifth holds 10 more.
 - **Doll Charger:** spends power to look after [Alice Dolls Restringed](https://playhorizon.dev/mods/alice_dolls_native)' dolls nearby.
 - **Metallurgic Infuser:** works like Mekanism's. Kappa Alloy (iron and gold) infused with diamond becomes Upgraded Kappa Alloy.
-- **Kappa pipes**, with Pipez's models: energy, item and gas pipes. The Kappa Wrench (Pipez's, in Kappa teal) tells them what to pull from.
-- **Pipe upgrades**, after Pipez's: basic, improved, advanced and ultimate (and a creative-only infinity). Used on a block the pipes pull from, one speeds what they pull from it, up to 131,072 FE and 64 items a tick.
+- **Kappa pipes**, with Pipez's models: energy, item and gas pipes. The Kappa Wrench (Pipez's, in Kappa teal) sets each pipe end to giving, pulling or disconnected.
+- **Pipe upgrades**, after Pipez's: basic, improved, advanced and ultimate (and a creative-only infinity). Used on a pulling pipe end, one speeds it, up to 131,072 FE and 64 items a tick.
 - **Iron Chests:** iron (54 slots), gold (81), diamond, obsidian and netherite (108). A chest upgrade (8 of the tier's material around an Upgraded Kappa Alloy) turns a chest into the next tier in place, with its items kept: wood, iron, gold, diamond, obsidian, netherite.
 - **Kappa Terminal and Network Cable:** every container the cables reach shows as one store you can search, sort, take from and put away into. Its crafting grid crafts from the store, and JEI's "+" fills the grid from it.
+- **Vaults**, after Vault Hunters (Iskall85's, used with permission): a Vault Rock on a Vault Altar asks for four things and becomes a one-use crystal. Used on a frame, it opens a vault of its own for 25 minutes: light the obelisks, beat the boss, loot its crate.
+- **Your heart**, in the Heart slot of Curios Horizon: soulbound, named for who you play, and home to your Virtual Experience (VEXP). A kappa's holds power for their tools too.
+- **VEXP Converter:** 500,000 FE, or a max point and a power item, make 1 VEXP. Magic brooms, spells, Touhou Items' spell cards and Yukari's gaps spend it.
+- **Remote Controller, Remote Receiver and Camera Extension:** drive Alice Dolls' Nitori to walk, mine and build, and see through her eyes.
 
-Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. The code is MIT. The Iron Chests textures are GPL-3.0 (progwml6 and contributors). The pipes, wrench and upgrades are Pipez's (henkelmax, used with permission). The Gensokyo Bloom is Botania's Daybloom, and Fairy Milk and Bloom Nectar its mana bottle recoloured (Vazkii, Botania License). The Doll Charger is Mekanism's Chargepad (MIT, model by CyanideX). The Touhou Items star and Touhou Mobs fairies are used with their creators' permission. Touhou Project by ZUN: a non-commercial fan work. No Minecraft code or assets are included."""
-authors = ["mxpbxb", "progwml6 and contributors (Iron Chests textures, GPL-3.0)", "CyanideX (Mekanism Chargepad model, MIT)", "henkelmax (Pipez pipes, wrench and upgrades, with permission)", "Vazkii (Botania Daybloom and mana bottle, Botania License)"]
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. The code is MIT. The Iron Chests textures are GPL-3.0 (progwml6 and contributors). The pipes, wrench and upgrades are Pipez's (henkelmax, used with permission). The Gensokyo Bloom is Botania's Daybloom, and Fairy Milk and Bloom Nectar its mana bottle recoloured (Vazkii, Botania License). The Doll Charger is Mekanism's Chargepad (MIT, model by CyanideX). The vaults and the heart are Vault Hunters' (Iskall85 and the Vault Hunters team, used with permission). The Remote Controller's picture is PneumaticCraft's (GPL-3.0), the Remote Receiver's Applied Energistics 2's (CC BY-NC-SA 3.0) and the Camera Extension's Touhou Little Maid's (CC BY-NC-SA 4.0). The Touhou Items star and Touhou Mobs fairies are used with their creators' permission. Touhou Project by ZUN: a non-commercial fan work. No Minecraft code or assets are included."""
+authors = ["mxpbxb", "progwml6 and contributors (Iron Chests textures, GPL-3.0)", "CyanideX (Mekanism Chargepad model, MIT)", "henkelmax (Pipez pipes, wrench and upgrades, with permission)", "Vazkii (Botania Daybloom and mana bottle, Botania License)", "Iskall85 and the Vault Hunters team (vaults and heart, with permission)", "PneumaticCraft, Applied Energistics 2 and Touhou Little Maid (remote control item art)"]
 owners = ["mxpbxb"]
 owner_ids = [73505523]
 license = "MIT AND GPL-3.0-only"
@@ -65,3 +70,19 @@ game = "26.3"
 file = "kappa_tech-0.7.1.hmod"
 sha256 = "1f67f4e7ae5f0c675974523c4eccc81ccd3c9ae23f12e388e15cce5295236f7a"
 changelog = "The Kappa Guide is its own item, so JEI lists it by name with its recipe (book + Kappa Alloy); in your inventory it turns into the readable book. The Faith Altar's six posts are each two Arcadian Dream Onbashira Pillars with an Onbashira on top, in place of three Holy Stone (altars formed before need rebuilding and forming again). The guide puts the core machines first and the tie-ins after."
+
+[[versions]]
+version = "0.8.1"
+published = "2026-12-20"
+game = "26.3"
+file = "kappa_tech-0.8.1.hmod"
+sha256 = "f86123222fe95055d8aa58938e2af2600106b055363454b4f3246d56904da90a"
+changelog = "The Kappa Server: a glass-fronted rack three blocks tall that holds 20 Kappa Cells on its shelves. Racks side by side join as one energy store, and every fifth holds 10 more. Each pipe end has its own mode, set with the Kappa Wrench on that end: giving (plain arm), pulling (wide plate) or disconnected (no arm); pipes join any block they can use, pipe upgrades go on a pulling end, and older worlds' settings carry over. Every tech block is mineable with a pickaxe."
+
+[[versions]]
+version = "0.13.0"
+published = "2026-12-20"
+game = "26.3"
+file = "kappa_tech-0.13.0.hmod"
+sha256 = "8a03481fabee268957009ac1c823f1859e7a0826a6801107f115a96a0dae7ae7"
+changelog = "Vaults after Vault Hunters: a Vault Rock on a Vault Altar becomes a one-use crystal that opens a vault of its own, with obelisks, a boss and loot. A soulbound heart named for who you play, in the Heart slot of Curios Horizon 0.1.3, holds Virtual Experience (VEXP) and Point Energy, and 5,000,000 FE for a kappa, whose tools use 10% less. The VEXP Converter makes 1 VEXP from 500,000 FE, or from a max point and a power item; magic brooms and spells spend it in place of experience until it runs out. A Remote Controller, Remote Receiver and Camera Extension drive Alice Dolls' Nitori (native 0.50.0): walk, mine and build as her, and see through her eyes."

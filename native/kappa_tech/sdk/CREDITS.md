@@ -32,7 +32,21 @@
   upstream's LICENSE and `recolour.py`).
 - The Faith Shrine's wireless energy network works as XNet's controller and energy channel (McJty,
   MIT, https://github.com/McJtyMods/XNet).
+- The Remote Controller's icon is PneumaticCraft: Repressurized's Remote (MineMaarten, desht and others,
+  GPL-3.0, https://github.com/TeamPneumatic/pnc-repressurized), the Remote Receiver's is Applied
+  Energistics 2's Wireless Receiver (AlgorithmX2 and the AE2 team, CC BY-NC-SA 3.0,
+  https://github.com/AppliedEnergistics/Applied-Energistics-2), and the Camera Extension's is Touhou
+  Little Maid's camera (CC BY-NC-SA 4.0), all unchanged (`art/remote/`).
 
 ## Screens
 
 The machine screens use Mekanism's GUI elements (panel, slots, bars, gauges, progress arrows and tabs; MIT, `art/gui_kit/LICENSE-MEKANISM`, shipped as `assets/kappa_tech/licenses/mekanism-gui.txt`) through [Horizon GUI Kit](https://github.com/mxpbxb/horizon-gui-kit).
+
+## Vault Hunters
+
+The vaults (`mod/src/vault/`, `art/vault/`) come from **Vault Hunters** by Iskall85 and the Vault
+Hunters team, used with Iskall85's permission: the rooms, tunnels and themes (`rooms.bin`,
+`themes.bin`), the chests' loot and the altar's list (`loot.txt`, `altar.txt`), and the textures and
+models of the altar, obelisk, chests, crate, vault stones, rock and crystal, and the heart (its Giant's Heart), are converted from the
+3rd Edition by `tools/vault_data.py` and `tools/vault_art.py`. How a vault runs follows the mod's
+public Season 1 source, which is GPL-3.0; the code here is written anew for Horizon.

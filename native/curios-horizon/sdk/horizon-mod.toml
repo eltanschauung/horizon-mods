@@ -1,7 +1,7 @@
 id = "curios_horizon"
 name = "Curios Horizon"
-version = "0.1.1"
-description = "Nine configurable accessory slots and a tag-based API for Horizon."
+version = "0.1.3"
+description = "Eleven configurable accessory slots and a tag-based API for Horizon."
 authors = ["TheIllusiveC4 and Curios contributors (original)", "eltanschauung (Horizon port)"]
 api = "0.2"
 side = "both"

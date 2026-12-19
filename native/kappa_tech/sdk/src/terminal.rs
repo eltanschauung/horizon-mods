@@ -215,11 +215,11 @@ pub fn storages(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<([
     for &(d, dir) in &SIDES {
         let q = add(pos, d);
         match crate::block_at(host, level, q).as_deref() {
-            Some(CABLE) => starts.push(q),
             Some(b) if !is_air(b) && Pipe::of_block(b).is_none() => found.push((q, pipes::opposite(dir))),
             _ => {}
         }
     }
+    starts.extend(pipes::pipes_beside(host, level, Pipe::Cable, pos).into_iter().map(|(q, _)| q));
     found.extend(pipes::network(host, level, Pipe::Cable, &starts));
     let mut seen = HashSet::new();
     let mut out = Vec::new();

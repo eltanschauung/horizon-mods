@@ -1,14 +1,63 @@
 id = "kappa_tech"
 name = "Kappa Tech Beta"
-version = "0.7.1"
-description = "Touhou power and storage (beta): fairy-powered Kappa machines, Kappa Cells in three tiers, Solar and Wind Generators and a Metallurgic Infuser after Mekanism, Pipez's pipes, wrench and upgrades, Iron Chests' iron to netherite chests upgraded in place, a Kappa Terminal that searches, sorts and crafts from every chest its cables reach, with JEI, and a Faith Shrine that gathers Faith Energy (☆E)."
+version = "0.13.0"
+description = "Touhou power and storage (beta): fairy-powered Kappa machines, Kappa Cells in three tiers, Solar and Wind Generators and a Metallurgic Infuser after Mekanism, Pipez's pipes, wrench and upgrades, Iron Chests' iron to netherite chests upgraded in place, a Kappa Terminal that searches, sorts and crafts from every chest its cables reach, with JEI. One-use vaults after Vault Hunters, a soulbound heart named for who you are, and a Faith Shrine that gathers Faith Energy (☆E)."
 license = "MIT AND GPL-3.0-only"
 authors = ["mxpbxb"]
 api = "0.2"
 side = "both"
 capabilities = ["registries"]
+namespaces = ["curios"]
 
 [native]
 game = "26.3"
 horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.mixin]]
+id = "race-of-the-player"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game::native_player_tick_post"
+helper = "src/mixins/race.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "vexp-keeps-a-broom-up"
+kind = "HEAD"
+target = "horizon_client::game::magic_brooms::Game::tick_broom_flight"
+helper = "src/mixins/broom_spark.rs"
+bindings = [
+    { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "vexp-pays-for-a-broom"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::magic_brooms::Game::spend_broom_xp"
+helper = "src/mixins/broom_pay.rs"
+bindings = [
+    { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "vexp-allows-a-spell"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::magic::Game::magic_cost_error"
+helper = "src/mixins/magic_cost.rs"
+bindings = [
+    { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+    { name = "cost", ty = "horizon_client::magic::Cost", value = "spell.price()" },
+]
+
+[[native.mixin]]
+id = "vexp-pays-for-a-spell"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::magic::Game::magic_pay"
+helper = "src/mixins/magic_pay.rs"
+bindings = [
+    { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+    { name = "cost", ty = "horizon_client::magic::Cost", value = "cost" },
+]

@@ -39,7 +39,7 @@ pub fn register(reg: &mut dyn Registrar) {
                     1,
                     |_| true,
                 )
-                .expect("nine attachment slots");
+                .expect("the accessory slots");
                 Box::new(Inventory {
                     inner,
                     mask: session.mask,
@@ -215,6 +215,9 @@ impl ResourceHandler<ItemResource> for Inventory {
         let Some(slot) = self.index(index) else {
             return 0;
         };
+        if crate::api::bound(host, item.as_stack()) {
+            return 0;
+        }
         self.inner.extract(host, tx, slot as usize, item, count)
     }
 }

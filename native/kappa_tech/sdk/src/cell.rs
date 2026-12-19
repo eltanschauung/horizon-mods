@@ -204,6 +204,33 @@ pub fn cell_stack(host: &dyn Host, tier: &Tier, energy: u32) -> Option<ItemStack
     Some(stack)
 }
 
+/// The text under `name` in `nbt`.
+pub fn text_in(nbt: &Compound, name: &'static str) -> Option<String> {
+    match nbt.get(&key(nbt, name)) {
+        Some(Tag::String(s)) => Some(s.to_string_lossy()),
+        _ => None,
+    }
+}
+
+/// A cell stack with its energy set to `energy`, all else of it kept.
+pub fn with_energy(mut stack: ItemStack, energy: u32) -> Option<ItemStack> {
+    let mut data = stack
+        .components()
+        .and_then(|c| {
+            let n = c.as_nbt();
+            match n.get(&key(&n, "minecraft:custom_data")).cloned() {
+                Some(Tag::Compound(data)) => Some(data),
+                _ => None,
+            }
+        })
+        .unwrap_or_default();
+    data.insert(ENERGY.into(), Tag::Int(energy.min(i32::MAX as u32) as i32));
+    let mut patch = Compound::new();
+    patch.insert("minecraft:custom_data".into(), Tag::Compound(data));
+    stack.apply_components(&patch).ok()?;
+    Some(stack)
+}
+
 /// A cell stack's tooltip.
 pub fn item_lines(tier: &Tier, energy: u32) -> Vec<String> {
     vec![
