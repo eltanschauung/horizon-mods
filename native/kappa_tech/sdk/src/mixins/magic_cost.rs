@@ -1,9 +1,9 @@
 // A spell may be cast when Virtual Experience covers the levels its caster lacks.
 fn magic_cost(
     game: &crate::game::Game<'_>,
-    cost: horizon_client::magic::Cost,
+    spell: &horizon_client::magic::Spell,
 ) -> ::core::ops::ControlFlow<Option<String>> {
-    if let horizon_client::magic::Cost::Levels(levels) = cost
+    if let horizon_client::magic::Cost::Levels(levels) = spell.price()
         && game.remote.is_none()
         && game.experience.level < levels
     {

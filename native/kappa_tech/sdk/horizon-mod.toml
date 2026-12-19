@@ -48,7 +48,7 @@ target = "horizon_client::game::magic::Game::magic_cost_error"
 helper = "src/mixins/magic_cost.rs"
 bindings = [
     { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
-    { name = "cost", ty = "horizon_client::magic::Cost", value = "spell.price()" },
+    { name = "spell", ty = "&horizon_client::magic::Spell", value = "spell" },
 ]
 
 [[native.mixin]]
