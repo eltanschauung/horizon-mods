@@ -68,9 +68,9 @@ sha256 = "1f67f4e7ae5f0c675974523c4eccc81ccd3c9ae23f12e388e15cce5295236f7a"
 changelog = "The Kappa Guide is its own item, so JEI lists it by name with its recipe (book + Kappa Alloy); in your inventory it turns into the readable book. The Faith Altar's six posts are each two Arcadian Dream Onbashira Pillars with an Onbashira on top, in place of three Holy Stone (altars formed before need rebuilding and forming again). The guide puts the core machines first and the tie-ins after."
 
 [[versions]]
-version = "0.8.0"
+version = "0.8.1"
 published = "2026-12-20"
 game = "26.3"
-file = "kappa_tech-0.8.0.hmod"
-sha256 = "2d542b431b22a79c06438bce4cd83df067d4520fec0d9214c9fa9e5e230251f1"
+file = "kappa_tech-0.8.1.hmod"
+sha256 = "f86123222fe95055d8aa58938e2af2600106b055363454b4f3246d56904da90a"
 changelog = "The Kappa Server: a glass-fronted rack three blocks tall that holds 20 Kappa Cells on its shelves. Racks side by side join as one energy store, and every fifth holds 10 more. Each pipe end has its own mode, set with the Kappa Wrench on that end: giving (plain arm), pulling (wide plate) or disconnected (no arm); pipes join any block they can use, pipe upgrades go on a pulling end, and older worlds' settings carry over. Every tech block is mineable with a pickaxe."
