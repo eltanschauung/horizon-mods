@@ -16,7 +16,7 @@ mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 id = "eye-off-the-locator-bar"
 kind = "HEAD"
 cancellable = true
-target = "horizon_client::game::lan_waypoints::Game<'_>::lan_update_waypoints"
+target = "horizon_client::game::lan_waypoints::Game::lan_update_waypoints"
 helper = "src/mixins/eye_locator.rs"
 bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
 
@@ -37,6 +37,6 @@ bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *s
 [[native.mixin]]
 id = "eye-nothing-left-held"
 kind = "HEAD"
-target = "horizon_client::game::lan_waypoints::Game<'_>::lan_update_waypoints"
+target = "horizon_client::game::lan_waypoints::Game::lan_update_waypoints"
 helper = "src/mixins/eye_after.rs"
 bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
