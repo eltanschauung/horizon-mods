@@ -18,6 +18,14 @@ categories = ["transportation", "library"]
 tags = ["teleport", "waypoints", "touhou", "assets"]
 
 [[versions]]
+version = "0.7.1"
+published = "2026-12-20"
+game = "26.3"
+file = "yukari_gap-0.7.1.hmod"
+sha256 = "7eb24b1b9924b7a61648abd899af3b1f60e18193aa85ade9a7d4c85f82b13534"
+changelog = "The Yukari Umbrella has the Gap Folding Umbrella's model and texture."
+
+[[versions]]
 version = "0.7.0"
 published = "2026-11-18"
 game = "26.3"

@@ -17,6 +17,12 @@ pub fn hunger_cost(from: [f64; 3], to: [i32; 3]) -> i32 {
     ((distance.min(5000.0) * 15.0 / 5000.0) as i32).clamp(1, 15)
 }
 
+/// What a trip costs in hunger: half, rounded up, when Virtual Experience eases it.
+pub fn trip_cost(from: [f64; 3], to: [i32; 3], eased: bool) -> i32 {
+    let cost = hunger_cost(from, to);
+    if eased { (cost + 1) / 2 } else { cost }
+}
+
 pub fn block_origin(pos: [i32; 3]) -> [f64; 3] {
     pos.map(f64::from)
 }
@@ -26,9 +32,11 @@ pub fn block_origin(pos: [i32; 3]) -> [f64; 3] {
 ///
 /// Who may go through a gap (to it, from another gap):
 /// - its owner, always;
-/// - locked: only the players its owner shared it with;
-/// - not locked: everyone when its owner made it global with a Yukari umbrella, else only the
-///   players who have found it, by right-clicking it once.
+/// - locked: only the players its owner shared it with, once they have found it;
+/// - not locked: the players who have found it, by right-clicking it once.
+///
+/// Who sees one they have not found (see [`Sight`]): everyone a global one (made with a Yukari
+/// umbrella), without where it is; those a locked one is shared with, with its coordinates.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gap {
     pub dimension: String,
@@ -38,7 +46,7 @@ pub struct Gap {
     /// The player who placed it; 0 for one nobody owns (from before gaps had owners), open to all.
     pub owner: u128,
     pub locked: bool,
-    /// Usable by everyone without finding it first (still not while locked).
+    /// On everyone's list before they find it (not while locked).
     pub global: bool,
     pub color: u32,
     /// The players who have found it.
@@ -60,10 +68,18 @@ impl Gap {
         if self.owner == player {
             return true;
         }
-        if self.locked {
-            return self.is_shared_with(player);
+        self.known.contains(&player) && (!self.locked || self.is_shared_with(player))
+    }
+
+    /// How `player` sees it in the travel screen; `None` when they don't.
+    pub fn sight(&self, player: u128) -> Option<Sight> {
+        if self.usable_by(player) {
+            Some(Sight::Open)
+        } else if self.locked {
+            self.is_shared_with(player).then_some(Sight::Place)
+        } else {
+            self.global.then_some(Sight::Name)
         }
-        self.global || self.known.contains(&player)
     }
 
     pub fn is_shared_with(&self, player: u128) -> bool {
@@ -97,6 +113,17 @@ impl Gap {
             false
         }
     }
+}
+
+/// What a player is shown of a gap: one they haven't found can't be travelled to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sight {
+    /// Found: they can go there.
+    Open,
+    /// Shared with them privately, not found yet: its name and coordinates.
+    Place,
+    /// Shared with everyone, not found yet: its name alone.
+    Name,
 }
 
 /// Every gap of the world, kept in its folder (`yukari_gap/gaps.tsv`).
@@ -156,14 +183,16 @@ impl Store {
             .unwrap_or_else(|| wanted.to_owned())
     }
 
-    /// The gaps `player` may go to from `origin`, in name order.
-    pub fn destinations(&self, player: u128, origin: Option<&Key>) -> Vec<&Gap> {
-        let mut list: Vec<&Gap> = self
+    /// The gaps `player` sees from `origin`: those they may go to, then those they have yet to
+    /// find, each in name order.
+    pub fn destinations(&self, player: u128, origin: Option<&Key>) -> Vec<(&Gap, Sight)> {
+        let mut list: Vec<(&Gap, Sight)> = self
             .gaps
             .iter()
-            .filter(|g| g.usable_by(player) && Some(&g.key()) != origin)
+            .filter(|g| Some(&g.key()) != origin)
+            .filter_map(|g| Some((g, g.sight(player)?)))
             .collect();
-        list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        list.sort_by_key(|(g, sight)| (*sight != Sight::Open, g.name.to_lowercase()));
         list
     }
 
@@ -395,6 +424,8 @@ pub struct Entry {
     pub global: bool,
     pub color: u32,
     pub hunger: i32,
+    /// With `Sight::Name` the key's position is not the gap's: where it is is not sent.
+    pub sight: Sight,
 }
 
 /// The most gaps one list carries, well within a message's 30 000 bytes.
@@ -405,13 +436,18 @@ pub fn encode_list(entries: &[Entry]) -> Vec<u8> {
     let mut out = String::new();
     for e in entries.iter().take(LIST_MAX) {
         let line = format!(
-            "{}\t{}\t{}\t{}\t{:06x}\t{}\n",
+            "{}\t{}\t{}\t{}\t{:06x}\t{}\t{}\n",
             key_fields(&e.key),
             u8::from(e.locked),
             u8::from(e.global),
             clean(&e.name),
             e.color,
-            e.hunger
+            e.hunger,
+            match e.sight {
+                Sight::Open => 0,
+                Sight::Place => 1,
+                Sight::Name => 2,
+            }
         );
         if out.len() + line.len() > LIST_BYTES {
             break;
@@ -435,6 +471,11 @@ pub fn decode_list(data: &[u8]) -> Vec<Entry> {
                 name: f.get(6)?.to_string(),
                 color: f.get(7).and_then(|s| parse_color(s)).unwrap_or(DEFAULT_BOW),
                 hunger: f.get(8).and_then(|s| s.parse().ok()).unwrap_or(0),
+                sight: match f.get(9).copied() {
+                    Some("1") => Sight::Place,
+                    Some("2") => Sight::Name,
+                    _ => Sight::Open,
+                },
             })
         })
         .collect()
@@ -466,6 +507,14 @@ mod tests {
             known: Vec::new(),
             shared: Vec::new(),
         }
+    }
+
+    #[test]
+    fn virtual_experience_halves_a_trips_hunger() {
+        assert_eq!(trip_cost([0.0; 3], [3000, 0, 4000], false), 15);
+        assert_eq!(trip_cost([0.0; 3], [3000, 0, 4000], true), 8);
+        assert_eq!(trip_cost([0.0; 3], [0, 2500, 1600], true), 4);
+        assert_eq!(trip_cost([0.0; 3], [30, 0, 40], true), 0);
     }
 
     #[test]
@@ -550,12 +599,17 @@ mod tests {
     }
 
     #[test]
-    fn a_global_gap_is_everyones_until_it_is_locked() {
+    fn a_global_gap_is_seen_by_everyone_and_used_once_found() {
         let mut g = gap("Square", 0, 1, false);
+        assert_eq!(g.sight(3), None);
         g.global = true;
-        assert!(g.usable_by(3));
-        g.locked = true;
         assert!(!g.usable_by(3));
+        assert_eq!(g.sight(3), Some(Sight::Name));
+        g.discover(3);
+        assert!(g.usable_by(3));
+        assert_eq!(g.sight(3), Some(Sight::Open));
+        g.locked = true;
+        assert_eq!(g.sight(3), None);
         assert!(g.usable_by(1));
     }
 
@@ -568,6 +622,11 @@ mod tests {
         assert!(!g.share(2, "Bob", true));
         assert!(!g.share(1, "Owner", true), "not with its owner");
         assert!(g.usable_by(2));
+        assert!(g.share(3, "Cara", true));
+        assert!(!g.usable_by(3), "shared, but not found yet");
+        assert_eq!(g.sight(3), Some(Sight::Place));
+        g.discover(3);
+        assert!(g.usable_by(3));
         assert!(g.share(2, "Bob", false));
         assert!(!g.usable_by(2), "until revoked");
         assert!(!g.breakable_by(2) && g.breakable_by(1));
@@ -594,10 +653,10 @@ mod tests {
             store
                 .destinations(p, None)
                 .iter()
-                .map(|g| g.name.clone())
+                .map(|(g, _)| g.name.clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names(1), ["Mine", "Square", "Theirs"]);
+        assert_eq!(names(1), ["Mine", "Theirs", "Square"], "the unfound one last");
         assert_eq!(names(2), ["Square", "Theirs", "Unfound"]);
         assert_eq!(names(3), ["Square"]);
     }
@@ -649,8 +708,12 @@ mod tests {
             global: true,
             color: DEFAULT_BOW,
             hunger: 1,
+            sight: Sight::Open,
         }];
-        assert_eq!(decode_list(&encode_list(&list)), list);
+        for sight in [Sight::Open, Sight::Place, Sight::Name] {
+            let list = vec![Entry { sight, ..list[0].clone() }];
+            assert_eq!(decode_list(&encode_list(&list)), list);
+        }
         assert_eq!(decode_go(&encode_go(&key)), Some(key.clone()));
         let s = Share {
             key,
