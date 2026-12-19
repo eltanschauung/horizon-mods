@@ -7,6 +7,8 @@
     "kappa_tech:metallurgic_infuser",
     "kappa_tech:kappa_terminal",
     "kappa_tech:doll_charger",
+    "kappa_tech:kappa_server",
+    "kappa_tech:kappa_server_upper",
     "kappa_tech:kappa_cell",
     "kappa_tech:upgraded_kappa_cell",
     "kappa_tech:giga_kappa_cell",
@@ -20,6 +22,7 @@
     "kappa_tech:gold_chest",
     "kappa_tech:diamond_chest",
     "kappa_tech:obsidian_chest",
-    "kappa_tech:netherite_chest"
+    "kappa_tech:netherite_chest",
+    "kappa_tech:faith_shrine"
   ]
 }

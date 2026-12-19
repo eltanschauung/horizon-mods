@@ -1,25 +1,25 @@
-//! Kappa pipes, after Pipez: an energy pipe and an item pipe that join to one another and to the
-//! blocks beside them.
+//! Kappa pipes, after Pipez: they join to one another and to any block they can use beside them.
 //!
-//! As in Pipez, pipes pull only from the blocks they are told to. Right-click a block beside a
-//! pipe with the Kappa Wrench and the pipes there pull from it; again, and they are disconnected
-//! from it (their arm to it goes, and nothing goes in or out there); again, and they are back to
-//! normal. What a pipe pulls goes to every other block its network touches, turn about. A pipe
-//! end that pulls shows it: sparks or swirls while something moves, a wisp of smoke while it
-//! waits for something to pull.
+//! As in Pipez, each end of a pipe has its own mode, kept with the pipe and not with the block it
+//! touches. Right-click the end with the Kappa Wrench and it goes on to the next:
 //!
-//! - The energy pipe moves up to 6,400 FE a tick from each block it pulls from (a Kappa Cell's
-//!   rate), through the game's energy: Kappa Cells and other mods' energy blocks. A Kappa Boiler
-//!   can be pulled from too, and Doll Chargers take what reaches them.
-//! - The item pipe moves up to 8 items each half second from each container it pulls from, into
-//!   other containers, and into the Kappa Extractor and Boiler what they take. A Kappa Extractor
-//!   with an item pipe beside it sends what it makes down the pipe instead of dropping it.
+//! - Giving, as it is set down: what the network carries goes into the block. A plain arm.
+//! - Pulling: the pipe takes from the block. The arm has Pipez's wide plate, and puffs sparks or
+//!   swirls while something moves, or smoke while it waits for something to pull.
+//! - Disconnected: no arm, and nothing goes in or out there.
 //!
-//! - Pipe upgrades, after Pipez's: used on a block the pipes pull from, one speeds what they pull
-//!   from it (the energy and the item pipes alike). A better one swaps in and gives the old back;
-//!   the last pipe told to stop pulling from the block gives it back too.
+//! The wrench on a joint between two pipes parts them, or joins them again.
 //!
-//! The blocks pipes pull from, and their upgrades, are kept in `<world>/kappa_tech/pipes.tsv`.
+//! - The energy pipe's pulling end moves up to 6,400 FE a tick (a Kappa Cell's rate), through the
+//!   game's energy: Kappa Cells and other mods' energy blocks, and the Kappa machines.
+//! - The item pipe's moves up to 8 items each half second into other containers, and into the Kappa
+//!   Extractor and Boiler what they take. A Kappa Extractor with an item pipe joined to it sends
+//!   what it makes down the pipe instead of dropping it.
+//! - Gas pipes and network cables have no way to carry: their ends are joined or disconnected.
+//! - Pipe upgrades, after Pipez's, go on a pulling end and speed it. A better one swaps in and
+//!   gives the old back; an end that stops pulling gives it back too.
+//!
+//! The ends not simply giving, and their upgrades, are kept in `<world>/kappa_tech/pipes.tsv`.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -132,7 +132,7 @@ pub fn upgrade_line(upgrade: Option<Upgrade>) -> String {
 /// The most pipes one network reaches.
 pub const MAX_PIPES: usize = 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Pipe {
     Energy,
     Item,
@@ -215,135 +215,162 @@ fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-// ---- The blocks pipes pull from ----
+// ---- The pipes' ends ----
+
+/// What a pipe's end does with the block it touches.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum End {
+    #[default]
+    Giving,
+    Pulling,
+    Disconnected,
+}
+
+impl End {
+    /// The wrench's turn. Gas pipes and cables carry no way, so theirs only part and join.
+    pub fn next(self, pipe: Pipe) -> Self {
+        match self {
+            Self::Giving if matches!(pipe, Pipe::Energy | Pipe::Item) => Self::Pulling,
+            Self::Giving | Self::Pulling => Self::Disconnected,
+            Self::Disconnected => Self::Giving,
+        }
+    }
+
+    /// Its side's value in the pipe's block state.
+    pub fn arm(self) -> &'static str {
+        match self {
+            Self::Giving => "true",
+            Self::Pulling => "pulling",
+            Self::Disconnected => "false",
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Self::Giving => "g",
+            Self::Pulling => "p",
+            Self::Disconnected => "x",
+        }
+    }
+
+    fn from_code(code: &str) -> Option<Self> {
+        [Self::Giving, Self::Pulling, Self::Disconnected].into_iter().find(|e| e.code() == code)
+    }
+}
+
+/// One end: its pipe's kind, dimension and place, and which of [`SIDES`] it is on.
+pub type At = (Pipe, String, [i32; 3], usize);
+
+/// A setting from before ends had their own: for every pipe of a kind beside a block.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Old {
+    pub pipe: Pipe,
+    pub dimension: String,
+    pub block: [i32; 3],
+    pub end: End,
+    pub upgrade: Option<Upgrade>,
+}
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Marks {
-    pub marks: Vec<(Pipe, String, [i32; 3])>,
-    /// The blocks pipes are disconnected from, by the wrench.
-    pub cuts: Vec<(Pipe, String, [i32; 3])>,
-    /// The upgrades on blocks the pipes pull from, shared by every kind of pipe pulling there.
-    pub upgrades: Vec<(String, [i32; 3], Upgrade)>,
+    /// The ends not simply giving; only a pulling one has an upgrade.
+    pub ends: HashMap<At, (End, Option<Upgrade>)>,
+    /// Settings by block, from an older save, not yet given to the pipes there.
+    pub old: Vec<Old>,
 }
 
 impl Marks {
-    pub fn has(&self, pipe: Pipe, dimension: &str, pos: [i32; 3]) -> bool {
-        self.marks.iter().any(|(p, d, q)| *p == pipe && d == dimension && *q == pos)
+    pub fn end(&self, at: &At) -> End {
+        self.ends.get(at).map_or(End::Giving, |(e, _)| *e)
     }
 
-    /// Pipes of `pipe` pull from the block at `pos` now, or stop: whether they pull now.
-    pub fn toggle(&mut self, pipe: Pipe, dimension: &str, pos: [i32; 3]) -> bool {
-        let before = self.marks.len();
-        self.marks.retain(|(p, d, q)| !(*p == pipe && d == dimension && *q == pos));
-        if self.marks.len() < before {
-            return false;
-        }
-        self.marks.push((pipe, dimension.to_owned(), pos));
-        true
-    }
-
-    pub fn is_cut(&self, pipe: Pipe, dimension: &str, pos: [i32; 3]) -> bool {
-        self.cuts.iter().any(|(p, d, q)| *p == pipe && d == dimension && *q == pos)
-    }
-
-    /// The wrench's turn, as Pipez's: normal, then pulling, then disconnected, then normal.
-    pub fn cycle(&mut self, pipe: Pipe, dimension: &str, pos: [i32; 3]) -> End {
-        if self.has(pipe, dimension, pos) {
-            self.remove(pipe, dimension, pos);
-            self.cuts.push((pipe, dimension.to_owned(), pos));
-            End::Disconnected
-        } else if self.is_cut(pipe, dimension, pos) {
-            self.cuts.retain(|(p, d, q)| !(*p == pipe && d == dimension && *q == pos));
-            End::Normal
-        } else {
-            self.marks.push((pipe, dimension.to_owned(), pos));
-            End::Pulling
+    /// Sets an end: the upgrade it gives back, when it stops pulling.
+    pub fn set(&mut self, at: At, end: End) -> Option<Upgrade> {
+        let upgrade = self.ends.remove(&at).and_then(|(_, u)| u);
+        match end {
+            End::Giving => upgrade,
+            End::Pulling => {
+                self.ends.insert(at, (end, upgrade));
+                None
+            }
+            End::Disconnected => {
+                self.ends.insert(at, (end, None));
+                upgrade
+            }
         }
     }
 
-    pub fn cuts_of(&self, pipe: Pipe, dimension: &str) -> HashSet<[i32; 3]> {
-        self.cuts.iter().filter(|(p, d, _)| *p == pipe && d == dimension).map(|&(_, _, q)| q).collect()
+    /// The ends of `pipe` in `dimension` that are `end`: their pipe's place and side.
+    pub fn which(&self, pipe: Pipe, dimension: &str, end: End) -> HashSet<([i32; 3], usize)> {
+        self.ends.iter().filter(|((p, d, _, _), (e, _))| *p == pipe && d == dimension && *e == end).map(|((_, _, q, i), _)| (*q, *i)).collect()
     }
 
-    pub fn remove(&mut self, pipe: Pipe, dimension: &str, pos: [i32; 3]) {
-        self.marks.retain(|(p, d, q)| !(*p == pipe && d == dimension && *q == pos));
+    /// Every pulling end of `pipe`, in an order that holds.
+    pub fn pulling(&self, pipe: Pipe) -> Vec<(String, [i32; 3], usize, Option<Upgrade>)> {
+        let mut out: Vec<_> = self
+            .ends
+            .iter()
+            .filter(|((p, _, _, _), (e, _))| *p == pipe && *e == End::Pulling)
+            .map(|((_, d, q, i), (_, u))| (d.clone(), *q, *i, *u))
+            .collect();
+        out.sort_unstable();
+        out
     }
 
-    pub fn of(&self, pipe: Pipe) -> Vec<(String, [i32; 3])> {
-        self.marks.iter().filter(|(p, _, _)| *p == pipe).map(|(_, d, q)| (d.clone(), *q)).collect()
-    }
-
-    /// The blocks pipes of `pipe` pull from, with their upgrades.
-    pub fn of_upgraded(&self, pipe: Pipe) -> Vec<(String, [i32; 3], Option<Upgrade>)> {
-        self.of(pipe).into_iter().map(|(d, q)| { let u = self.upgrade(&d, q); (d, q, u) }).collect()
-    }
-
-    pub fn upgrade(&self, dimension: &str, pos: [i32; 3]) -> Option<Upgrade> {
-        self.upgrades.iter().find(|(d, q, _)| d == dimension && *q == pos).map(|&(_, _, u)| u)
-    }
-
-    /// Puts `upgrade` on the block at `pos`: the one it had before.
-    pub fn set_upgrade(&mut self, dimension: &str, pos: [i32; 3], upgrade: Upgrade) -> Option<Upgrade> {
-        let old = self.take_upgrade(dimension, pos);
-        self.upgrades.push((dimension.to_owned(), pos, upgrade));
-        old
-    }
-
-    fn take_upgrade(&mut self, dimension: &str, pos: [i32; 3]) -> Option<Upgrade> {
-        let i = self.upgrades.iter().position(|(d, q, _)| d == dimension && *q == pos)?;
-        Some(self.upgrades.remove(i).2)
-    }
-
-    /// The upgrade of a block no pipe pulls from any more, taken off it to give back.
-    pub fn orphan_upgrade(&mut self, dimension: &str, pos: [i32; 3]) -> Option<Upgrade> {
-        if self.marks.iter().any(|(_, d, q)| d == dimension && *q == pos) {
-            return None;
-        }
-        self.take_upgrade(dimension, pos)
-    }
-
-    /// `pipe dimension x y z` a line, tab-separated; an upgrade `U dimension x y z level`.
+    /// An end a line, tab-separated: `end pipe dimension x y z side mode upgrade`; then the older
+    /// lines not given to pipes yet, as `old`.
     pub fn encode(&self) -> String {
-        let marks = self.marks.iter().map(|(p, d, q)| format!("{}\t{d}\t{}\t{}\t{}\n", p.code(), q[0], q[1], q[2]));
-        let upgrades = self.upgrades.iter().map(|(d, q, u)| format!("U\t{d}\t{}\t{}\t{}\t{}\n", q[0], q[1], q[2], u.code()));
-        let cuts = self.cuts.iter().map(|(p, d, q)| format!("X\t{}\t{d}\t{}\t{}\t{}\n", p.code(), q[0], q[1], q[2]));
-        marks.chain(upgrades).chain(cuts).collect()
+        let up = |u: &Option<Upgrade>| u.map_or("0", Upgrade::code);
+        let mut lines: Vec<String> = self
+            .ends
+            .iter()
+            .map(|((p, d, q, i), (e, u))| format!("end\t{}\t{d}\t{}\t{}\t{}\t{i}\t{}\t{}\n", p.code(), q[0], q[1], q[2], e.code(), up(u)))
+            .collect();
+        lines.sort_unstable();
+        lines.extend(self.old.iter().map(|o| {
+            let q = o.block;
+            format!("old\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", o.pipe.code(), o.dimension, q[0], q[1], q[2], o.end.code(), up(&o.upgrade))
+        }));
+        lines.concat()
     }
 
     pub fn decode(text: &str) -> Self {
         let mut out = Self::default();
+        let mut upgrades: Vec<(String, [i32; 3], Upgrade)> = Vec::new();
         for line in text.lines() {
             let f: Vec<&str> = line.split('\t').collect();
             let pos = |x: &str, y: &str, z: &str| Some([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]);
+            let mut old = |p: &str, d: &str, q: Option<[i32; 3]>, end: Option<End>, upgrade: Option<Upgrade>| {
+                if let (Some(pipe), Some(block), Some(end)) = (Pipe::from_code(p), q, end) {
+                    out.old.push(Old { pipe, dimension: d.to_owned(), block, end, upgrade });
+                }
+            };
             match f.as_slice() {
-                [p, d, x, y, z] => {
-                    if let (Some(pipe), Some(q)) = (Pipe::from_code(p), pos(x, y, z)) {
-                        out.marks.push((pipe, (*d).to_owned(), q));
+                ["end", p, d, x, y, z, i, e, u] => {
+                    if let (Some(pipe), Some(q), Ok(i @ 0..=5), Some(e)) = (Pipe::from_code(p), pos(x, y, z), i.parse::<usize>(), End::from_code(e)) {
+                        out.ends.insert((pipe, (*d).to_owned(), q, i), (e, Upgrade::from_code(u)));
                     }
                 }
-                ["X", p, d, x, y, z] => {
-                    if let (Some(pipe), Some(q)) = (Pipe::from_code(p), pos(x, y, z)) {
-                        out.cuts.push((pipe, (*d).to_owned(), q));
-                    }
-                }
+                ["old", p, d, x, y, z, e, u] => old(p, d, pos(x, y, z), End::from_code(e), Upgrade::from_code(u)),
+                // Before 0.8.0: the blocks pulled from, those cut off, and the blocks' upgrades.
+                [p, d, x, y, z] => old(p, d, pos(x, y, z), Some(End::Pulling), None),
+                ["X", p, d, x, y, z] => old(p, d, pos(x, y, z), Some(End::Disconnected), None),
                 ["U", d, x, y, z, u] => {
                     if let (Some(q), Some(u)) = (pos(x, y, z), Upgrade::from_code(u)) {
-                        out.upgrades.push(((*d).to_owned(), q, u));
+                        upgrades.push(((*d).to_owned(), q, u));
                     }
                 }
                 _ => {}
             }
         }
+        // A block's one upgrade goes with the first kind of pipe that pulls there.
+        for (d, q, u) in upgrades {
+            if let Some(o) = out.old.iter_mut().find(|o| o.dimension == d && o.block == q && o.end == End::Pulling) {
+                o.upgrade = Some(u);
+            }
+        }
         out
     }
-}
-
-/// What a pipe end does with the block it touches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum End {
-    Normal,
-    Pulling,
-    Disconnected,
 }
 
 static MARKS: LazyLock<Mutex<Option<(PathBuf, Marks)>>> = LazyLock::new(Default::default);
@@ -397,26 +424,25 @@ pub fn network(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, starts: &[[i3
     ends
 }
 
-/// A network's ends, walked now.
+/// A network's ends, walked now: none of them disconnected.
 pub fn network_now(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, starts: &[[i32; 3]]) -> Vec<([i32; 3], Direction)> {
     let mut seen: HashSet<[i32; 3]> = starts.iter().copied().collect();
     let mut queue: VecDeque<[i32; 3]> = starts.iter().copied().collect();
     let mut ends = Vec::new();
-    let mut found: HashSet<([i32; 3], Direction)> = HashSet::new();
-    let cut = with_marks(host, |m| (m.cuts_of(pipe, level.dimension_id()), false)).unwrap_or_default();
+    let cut = which(host, level, pipe, End::Disconnected);
     while let Some(p) = queue.pop_front() {
-        for (d, dir) in SIDES {
+        for (i, (d, dir)) in SIDES.into_iter().enumerate() {
             let q = add(p, d);
-            if seen.contains(&q) || !crate::is_loaded_at(host, level, q) {
+            if cut.contains(&(p, i)) || seen.contains(&q) || !crate::is_loaded_at(host, level, q) {
                 continue;
             }
             let Some(block) = crate::block_at(host, level, q) else { continue };
             if block == pipe.block() {
-                if seen.len() < MAX_PIPES {
+                if seen.len() < MAX_PIPES && !cut.contains(&(q, across(i))) {
                     seen.insert(q);
                     queue.push_back(q);
                 }
-            } else if !is_air(&block) && Pipe::of_block(&block).is_none() && !cut.contains(&q) && found.insert((q, opposite(dir))) {
+            } else if !is_air(&block) && Pipe::of_block(&block).is_none() {
                 ends.push((q, opposite(dir)));
             }
         }
@@ -424,17 +450,44 @@ pub fn network_now(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, starts: &
     ends
 }
 
+/// The side facing side `i` of [`SIDES`].
+pub fn across(i: usize) -> usize {
+    i ^ 1
+}
+
+fn which(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, end: End) -> HashSet<([i32; 3], usize)> {
+    with_marks(host, |m| (m.which(pipe, level.dimension_id(), end), false)).unwrap_or_default()
+}
+
+/// The pipe's end that touches the block at `q` on its side `side`.
+fn end_of(q: [i32; 3], side: Direction) -> ([i32; 3], usize) {
+    let i = SIDES.iter().position(|(_, d)| *d == side).unwrap_or(0);
+    (add(q, SIDES[i].0), across(i))
+}
+
+/// The walked networks forgotten, so a change shows at once.
+fn look_again() {
+    if let Ok(mut cache) = NETWORKS.lock() {
+        cache.1.clear();
+    }
+}
+
 fn is_air(block: &str) -> bool {
     matches!(block, "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
 }
 
-/// The pipes of `pipe` beside `pos`, and the side of `pos` each is on.
-fn pipes_beside(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, pos: [i32; 3]) -> Vec<([i32; 3], Direction)> {
-    SIDES
+/// The pipes of `pipe` joined to the block at `pos`, and the side of `pos` each is on.
+pub fn pipes_beside(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, pos: [i32; 3]) -> Vec<([i32; 3], Direction)> {
+    let beside: Vec<_> = SIDES
         .iter()
         .map(|&(d, dir)| (add(pos, d), dir))
         .filter(|&(q, _)| crate::block_at(host, level, q).as_deref() == Some(pipe.block()))
-        .collect()
+        .collect();
+    if beside.is_empty() {
+        return beside;
+    }
+    let cut = which(host, level, pipe, End::Disconnected);
+    beside.into_iter().filter(|&(_, side)| !cut.contains(&end_of(pos, side))).collect()
 }
 
 // ---- What pipe ends show ----
@@ -468,34 +521,165 @@ fn show_end(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], side: Dir
     let _ = level.send_particles(host, &options, None, at, [0.15, 0.15, 0.15], speed, count);
 }
 
-/// The arms of the pipes beside blocks they are disconnected from, taken off (the game puts
-/// them back when a neighbour changes; this, each second, takes them off again).
-pub fn cut_arms(host: &mut dyn ServerHost) {
-    let cuts = with_marks(host, |m| (m.cuts.clone(), false)).unwrap_or_default();
-    for (pipe, dimension, pos) in cuts {
-        let Some(level) = host.level(&dimension) else { continue };
-        if !crate::is_loaded_at(host, level, pos) {
+/// The pipes whose arms are to be looked at again: set down, or with a neighbour changed. Their
+/// level isn't given there, so it is looked for.
+static LOOK: LazyLock<Mutex<HashSet<[i32; 3]>>> = LazyLock::new(Default::default);
+
+/// The pipes beside `pos` are to look again (a block set down without telling its neighbours).
+pub fn look_beside(pos: [i32; 3]) {
+    if let Ok(mut l) = LOOK.lock() {
+        l.extend(SIDES.iter().map(|(d, _)| add(pos, *d)));
+    }
+}
+
+/// Pipes looked at in one tick, so a huge paste spreads over a few.
+const LOOKS: usize = 512;
+
+pub struct PipePart;
+
+#[mod_api::horizon_part]
+impl mod_api::BlockPart for PipePart {
+    fn update_shape(&self, _: &mut dyn mod_api::LevelTicksHost, event: &mut mod_api::UpdateShapeEvent) -> Option<mod_api::BlockState> {
+        if let Ok(mut l) = LOOK.lock() {
+            l.insert([event.pos.x, event.pos.y, event.pos.z]);
+        }
+        Some(event.state)
+    }
+
+    fn state_for_placement(
+        &self,
+        _: &dyn mod_api::LevelHost,
+        event: &mut mod_api::StateForPlacementEvent<'_>,
+    ) -> Option<Option<mod_api::BlockState>> {
+        let p = event.context.pos;
+        if let Ok(mut l) = LOOK.lock() {
+            l.insert([p.x, p.y, p.z]);
+        }
+        None
+    }
+}
+
+/// Whether `pipe` has a use for the block at `q`, reached from its side `side`.
+fn joins(host: &mut dyn ServerHost, level: LevelRef, pipe: Pipe, q: [i32; 3], side: Direction, block: &str) -> bool {
+    if is_air(block) || Pipe::of_block(block).is_some() {
+        return false;
+    }
+    let items = |host: &mut dyn ServerHost| level.capability(host, &ITEMS, q, Some(side)).is_some_and(|c| c.size(host) > 0);
+    match pipe {
+        Pipe::Energy => energy_end(host, level, q, side, block).is_some(),
+        Pipe::Item => matches!(Kind::of_block(block), Some(Kind::Extractor | Kind::Boiler)) || (Kind::of_block(block).is_none() && items(host)),
+        Pipe::Gas => block == BOILER || block == TURBINE || FURNACES.contains(&block),
+        Pipe::Cable => block == crate::terminal::TERMINAL || items(host),
+    }
+}
+
+/// The arms of the pipe at `pos` made to show its ends.
+fn settle(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) {
+    let Some(pipe) = crate::block_at(host, level, pos).and_then(|b| Pipe::of_block(&b)) else { return };
+    let dimension = level.dimension_id().to_owned();
+    let Some(before) = level.block_state(host, pos).and_then(|s| host.block_state_string(s)) else { return };
+    let mut now = before.clone();
+    for (i, (d, dir)) in SIDES.into_iter().enumerate() {
+        let q = add(pos, d);
+        if !crate::is_loaded_at(host, level, q) {
             continue;
         }
-        if crate::block_at(host, level, pos).is_none_or(|b| is_air(&b)) {
-            with_marks(host, |m| {
-                m.cuts.retain(|(p, d, q)| !(*p == pipe && *d == dimension && *q == pos));
-                ((), true)
-            });
+        let block = crate::block_at(host, level, q).unwrap_or_default();
+        let (end, other) = with_marks(host, |m| {
+            let of = |p, i| m.end(&(pipe, dimension.clone(), p, i));
+            ((of(pos, i), of(q, across(i))), false)
+        })
+        .unwrap_or_default();
+        let arm = if block == pipe.block() {
+            if end == End::Disconnected || other == End::Disconnected { "false" } else { "true" }
+        } else if end != End::Disconnected && joins(host, level, pipe, q, opposite(dir), &block) {
+            end.arm()
+        } else {
+            "false"
+        };
+        if let Some(next) = crate::server::with_property(&now, direction_name(dir), arm) {
+            now = next;
+        }
+    }
+    if now != before
+        && let Some(state) = host.block_state_id(&now)
+    {
+        let _ = level.set_block(host, pos, state, mod_api::BlockUpdateFlags::CLIENTS | mod_api::BlockUpdateFlags::KNOWN_SHAPE);
+    }
+}
+
+/// Each tick: the arms of the pipes set down or changed beside.
+pub fn arms_tick(host: &mut dyn ServerHost) {
+    let look: Vec<[i32; 3]> = {
+        let Ok(mut l) = LOOK.lock() else { return };
+        if l.is_empty() {
+            return;
+        }
+        let some: Vec<_> = l.iter().copied().take(LOOKS).collect();
+        some.iter().for_each(|p| {
+            l.remove(p);
+        });
+        some
+    };
+    look_again();
+    for level in crate::levels_played(host) {
+        for &pos in &look {
+            if crate::is_loaded_at(host, level, pos) {
+                settle(host, level, pos);
+            }
+        }
+    }
+}
+
+/// Each second: an older save's settings given to the pipes there, and the ends of pipes that are
+/// gone forgotten, their upgrades dropped.
+pub fn sweep(host: &mut dyn ServerHost) {
+    let old = with_marks(host, |m| (m.old.clone(), false)).unwrap_or_default();
+    for o in old {
+        let Some(level) = host.level(&o.dimension) else { continue };
+        if !crate::is_loaded_at(host, level, o.block) || SIDES.iter().any(|(d, _)| !crate::is_loaded_at(host, level, add(o.block, *d))) {
             continue;
         }
-        for (q, side) in pipes_beside(host, level, pipe, pos) {
-            let arm = direction_name(opposite(side));
-            let Some(state) = level.block_state(host, q) else { continue };
-            let cut = {
-                let states = mod_api::HostBlockStates::block_states(&*host);
-                if state.property(&states, arm).ok().flatten() != Some("true") {
-                    continue;
+        let beside = pipes_beside(host, level, o.pipe, o.block);
+        let left = with_marks(host, |m| {
+            m.old.retain(|x| *x != o);
+            let mut upgrade = o.upgrade;
+            for &(_, side) in &beside {
+                let (p, i) = end_of(o.block, side);
+                let at = (o.pipe, o.dimension.clone(), p, i);
+                m.set(at.clone(), o.end);
+                if o.end == End::Pulling
+                    && let Some(e) = m.ends.get_mut(&at)
+                {
+                    e.1 = upgrade.take();
                 }
-                let Ok(cut) = state.with(&states, arm, "false") else { continue };
-                cut
-            };
-            let _ = level.set_block(host, q, cut, mod_api::BlockUpdateFlags::CLIENTS);
+            }
+            (upgrade, true)
+        })
+        .flatten();
+        if let Some(stack) = left.and_then(|u| crate::stack_of(host, u.item())) {
+            crate::drop_stack(host, level, o.block, stack);
+        }
+        look_again();
+        for (q, _) in beside {
+            settle(host, level, q);
+        }
+    }
+    let ends: HashSet<(Pipe, String, [i32; 3])> =
+        with_marks(host, |m| (m.ends.keys().map(|(p, d, q, _)| (*p, d.clone(), *q)).collect(), false)).unwrap_or_default();
+    for (pipe, dimension, pos) in ends {
+        let Some(level) = host.level(&dimension) else { continue };
+        if !crate::is_loaded_at(host, level, pos) || crate::block_at(host, level, pos).is_none_or(|b| b == pipe.block()) {
+            continue;
+        }
+        let upgrades: Vec<Upgrade> = with_marks(host, |m| {
+            ((0..6).filter_map(|i| m.ends.remove(&(pipe, dimension.clone(), pos, i))?.1).collect(), true)
+        })
+        .unwrap_or_default();
+        for u in upgrades {
+            if let Some(stack) = crate::stack_of(host, u.item()) {
+                crate::drop_stack(host, level, pos, stack);
+            }
         }
     }
 }
@@ -598,31 +782,40 @@ fn move_between(
     }
 }
 
-/// A tick of the energy pipes: each block they pull from gives up to its [`energy_rate`] to the
-/// other blocks of its networks.
+/// Where a network's power or items go from the pulling end (`pipe`, side `i`) at `from`: its ends
+/// that give, but to the block pulled from.
+fn givers(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, start: [i32; 3], from: [i32; 3]) -> Vec<([i32; 3], Direction)> {
+    let pulled = which(host, level, pipe, End::Pulling);
+    network(host, level, pipe, &[start]).into_iter().filter(|&(q, side)| q != from && !pulled.contains(&end_of(q, side))).collect()
+}
+
+/// The block a pulling end pulls from now, and its side there; `None` if either isn't there.
+fn pulled_block(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, at: [i32; 3], i: usize) -> Option<([i32; 3], Direction, String)> {
+    let pos = add(at, SIDES[i].0);
+    if !crate::is_loaded_at(host, level, at) || !crate::is_loaded_at(host, level, pos) {
+        return None;
+    }
+    if crate::block_at(host, level, at)? != pipe.block() {
+        return None;
+    }
+    let block = crate::block_at(host, level, pos)?;
+    (!is_air(&block) && Pipe::of_block(&block).is_none()).then(|| (pos, opposite(SIDES[i].1), block))
+}
+
+/// A tick of the energy pipes: each pulling end takes up to its [`energy_rate`] from its block to
+/// the giving ends of its network.
 pub fn energy_tick(host: &mut dyn ServerHost) {
-    let upgraded = with_marks(host, |m| (m.of_upgraded(Pipe::Energy), false)).unwrap_or_default();
-    let marks: Vec<(String, [i32; 3])> = upgraded.iter().map(|(d, q, _)| (d.clone(), *q)).collect();
+    let pulling = with_marks(host, |m| (m.pulling(Pipe::Energy), false)).unwrap_or_default();
     let turn_now = TURN.fetch_add(1, Ordering::Relaxed);
-    for (dimension, pos, upgrade) in &upgraded {
+    for (dimension, at, i, upgrade) in &pulling {
         let Some(level) = host.level(dimension) else { continue };
-        if !crate::is_loaded_at(host, level, *pos) {
-            continue;
-        }
-        let Some(block) = crate::block_at(host, level, *pos) else { continue };
-        if is_air(&block) {
-            forget(host, level, Pipe::Energy, dimension, *pos);
-            continue;
-        }
-        let beside = pipes_beside(host, level, Pipe::Energy, *pos);
-        let Some(&(_, side)) = beside.first() else { continue };
+        let Some((pos, side, block)) = pulled_block(host, level, Pipe::Energy, *at, *i) else { continue };
+        let pos = &pos;
         let Some(from) = energy_end(host, level, *pos, side, &block) else { continue };
         if Kind::of_block(&block) == Some(Kind::Charger) {
             continue;
         }
-        let starts: Vec<[i32; 3]> = beside.iter().map(|&(q, _)| q).collect();
-        let pulled: HashSet<[i32; 3]> = marks.iter().filter(|(d, _)| d == dimension).map(|&(_, q)| q).collect();
-        let ends: Vec<_> = network(host, level, Pipe::Energy, &starts).into_iter().filter(|(q, _)| !pulled.contains(q)).collect();
+        let ends = givers(host, level, Pipe::Energy, *at, *pos);
         let mut left = energy_rate(*upgrade);
         let rate = left;
         for (q, qside) in turn(ends, turn_now) {
@@ -761,32 +954,21 @@ fn into_machine(host: &mut dyn ServerHost, dimension: &str, pos: [i32; 3], kind:
     .unwrap_or(0)
 }
 
-/// A tick of the item pipes: each container they pull from whose turn it is (by its upgrade,
-/// [`item_rate`]) gives up to its items to the other blocks of its networks.
+/// A tick of the item pipes: each pulling end whose turn it is (by its upgrade, [`item_rate`])
+/// takes up to its items from its block to the giving ends of its network.
 pub fn item_tick(host: &mut dyn ServerHost, tick: u64) {
-    let upgraded = with_marks(host, |m| (m.of_upgraded(Pipe::Item), false)).unwrap_or_default();
-    let marks: Vec<(String, [i32; 3])> = upgraded.iter().map(|(d, q, _)| (d.clone(), *q)).collect();
+    let pulling = with_marks(host, |m| (m.pulling(Pipe::Item), false)).unwrap_or_default();
     let turn_now = TURN.load(Ordering::Relaxed);
-    for (dimension, pos, upgrade) in &upgraded {
+    for (dimension, at, i, upgrade) in &pulling {
         let (rate, every) = item_rate(*upgrade);
         if tick % every != 0 {
             continue;
         }
         let Some(level) = host.level(dimension) else { continue };
-        if !crate::is_loaded_at(host, level, *pos) {
-            continue;
-        }
-        let Some(block) = crate::block_at(host, level, *pos) else { continue };
-        if is_air(&block) {
-            forget(host, level, Pipe::Item, dimension, *pos);
-            continue;
-        }
-        let beside = pipes_beside(host, level, Pipe::Item, *pos);
-        let Some(&(_, side)) = beside.first() else { continue };
+        let Some((pos, side, _)) = pulled_block(host, level, Pipe::Item, *at, *i) else { continue };
+        let pos = &pos;
         let Some(from) = level.capability(host, &ITEMS, *pos, Some(side)) else { continue };
-        let starts: Vec<[i32; 3]> = beside.iter().map(|&(q, _)| q).collect();
-        let pulled: HashSet<[i32; 3]> = marks.iter().filter(|(d, _)| d == dimension).map(|&(_, q)| q).collect();
-        let ends: Vec<_> = network(host, level, Pipe::Item, &starts).into_iter().filter(|(q, _)| !pulled.contains(q)).collect();
+        let ends = givers(host, level, Pipe::Item, *at, *pos);
         let mut left = rate;
         for (q, qside) in turn(ends, turn_now) {
             if left == 0 {
@@ -841,13 +1023,12 @@ pub fn deliver(host: &mut dyn ServerHost, level: LevelRef, dimension: &str, pos:
         return Some(stack);
     }
     let starts: Vec<[i32; 3]> = beside.iter().map(|&(q, _)| q).collect();
-    let pulled: HashSet<[i32; 3]> =
-        with_marks(host, |m| (m.of(Pipe::Item), false)).unwrap_or_default().into_iter().filter(|(d, _)| d == dimension).map(|(_, q)| q).collect();
+    let pulled = which(host, level, Pipe::Item, End::Pulling);
     let resource = ItemResource::of(&stack);
     let item = machine_item(host, &resource);
     let mut left = stack.count();
     for (q, qside) in turn(network(host, level, Pipe::Item, &starts), TURN.load(Ordering::Relaxed)) {
-        if left == 0 || q == pos || pulled.contains(&q) {
+        if left == 0 || q == pos || pulled.contains(&end_of(q, qside)) {
             continue;
         }
         let Some(qblock) = crate::block_at(host, level, q) else { continue };
@@ -864,23 +1045,39 @@ pub fn deliver(host: &mut dyn ServerHost, level: LevelRef, dimension: &str, pos:
     if left == 0 { None } else { resource.to_stack(left) }
 }
 
-/// The pipes stop pulling from a block that is gone; its upgrade, if no pipe pulls from it now,
-/// drops where it stood.
-fn forget(host: &mut dyn ServerHost, level: LevelRef, pipe: Pipe, dimension: &str, pos: [i32; 3]) {
-    let upgrade = with_marks(host, |m| {
-        m.remove(pipe, dimension, pos);
-        (m.orphan_upgrade(dimension, pos), true)
-    })
-    .flatten();
-    if let Some(stack) = upgrade.and_then(|u| crate::stack_of(host, u.item())) {
-        crate::drop_stack(host, level, pos, stack);
+// ---- The wrench and the upgrades ----
+
+/// The side of the pipe at `pos` a click at `point` is on: the arm, or on its middle the face.
+pub fn side_clicked(pos: [i32; 3], point: [f64; 3], face: [i32; 3]) -> usize {
+    let off = [0, 1, 2].map(|k| point[k] - f64::from(pos[k]) - 0.5);
+    let far = (0..3).max_by(|&a, &b| off[a].abs().total_cmp(&off[b].abs())).unwrap_or(0);
+    let mut way = face;
+    // Past the middle, which is 6 pixels across.
+    if off[far].abs() > 3.0 / 16.0 + 0.005 {
+        way = [0; 3];
+        way[far] = if off[far] > 0.0 { 1 } else { -1 };
+    }
+    SIDES.iter().position(|(d, _)| *d == way).unwrap_or(0)
+}
+
+/// A block's id as a name: `minecraft:blast_furnace` is `Blast Furnace`.
+pub fn title(block: &str) -> String {
+    let words = block.rsplit(':').next().unwrap_or(block).split(['_', '/']);
+    let cap = |w: &str| w.chars().next().map(|c| c.to_uppercase().collect::<String>() + &w[c.len_utf8()..]).unwrap_or_default();
+    words.map(cap).collect::<Vec<_>>().join(" ")
+}
+
+fn one(pipe: Pipe) -> &'static str {
+    match pipe {
+        Pipe::Energy => "Energy pipe",
+        Pipe::Item => "Item pipe",
+        Pipe::Gas => "Gas pipe",
+        Pipe::Cable => "Network cable",
     }
 }
 
-// ---- Upgrades ----
-
-/// A right-click with a pipe upgrade on a block the pipes pull from: it goes on the block (a
-/// better or worse one swaps, the old one given back). `None` when the hand holds no upgrade.
+/// A right-click with a pipe upgrade on a pulling end: it goes there (another swaps, the old one
+/// given back). `None` when the hand holds no upgrade.
 pub fn upgrade_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -> Option<()> {
     let upgrade = Upgrade::of_item(&click.stack?.item().id(host))?;
     let player = host.player(click.player)?;
@@ -888,23 +1085,21 @@ pub fn upgrade_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>)
     if !crate::fresh_click(click.player) {
         return Some(());
     }
-    let dimension = level.dimension_id().to_owned();
     let here = crate::block_at(host, level, click.pos)?;
     let say = |host: &mut dyn ServerHost, line: String| {
         let _ = player.action_bar(host, mod_api::Text::literal(line));
     };
-    if Pipe::of_block(&here).is_some() {
-        say(host, "Use the upgrade on the block the pipes pull from, not on the pipe".to_owned());
+    let Some(pipe @ (Pipe::Energy | Pipe::Item)) = Pipe::of_block(&here) else {
+        say(host, "Use the upgrade on the pulling end of an energy or item pipe".to_owned());
         return Some(());
-    }
-    let (pulled, now) = with_marks(host, |m| {
-        let pulled = [Pipe::Energy, Pipe::Item].into_iter().any(|p| m.has(p, &dimension, click.pos));
-        ((pulled, m.upgrade(&dimension, click.pos)), false)
-    })?;
-    if !pulled {
-        say(host, "Tell the energy or item pipes to pull from it with the Kappa Wrench first".to_owned());
+    };
+    let i = side_clicked(click.pos, click.hit.point, click.hit.face);
+    let at = (pipe, level.dimension_id().to_owned(), click.pos, i);
+    let now = with_marks(host, |m| (m.ends.get(&at).copied(), false)).flatten();
+    let Some((End::Pulling, now)) = now else {
+        say(host, "This end isn't pulling: set it to Pulling with the Kappa Wrench first".to_owned());
         return Some(());
-    }
+    };
     if now == Some(upgrade) {
         say(host, format!("It has a {} Pipe Upgrade already", upgrade.name()));
         return Some(());
@@ -912,19 +1107,17 @@ pub fn upgrade_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>)
     if !crate::take_from_hand(host, click.player, click.hand) {
         return Some(());
     }
-    let old = with_marks(host, |m| (m.set_upgrade(&dimension, click.pos, upgrade), true)).flatten();
-    if let Some(old) = old {
+    with_marks(host, |m| (m.ends.insert(at, (End::Pulling, Some(upgrade))), true));
+    if let Some(old) = now {
         crate::give(host, click.player, old.item());
     }
-    say(host, format!("{} Pipe Upgrade: the pipes pull {}", upgrade.name(), upgrade_line(Some(upgrade))));
+    say(host, format!("{} Pipe Upgrade: this end pulls {}", upgrade.name(), upgrade_line(Some(upgrade))));
     level.play_sound(host, "minecraft:block.smithing_table.use", click.pos.map(|v| f64::from(v) + 0.5), mod_api::SoundSource::Blocks, 0.6, 1.4);
     Some(())
 }
 
-// ---- The wrench ----
-
-/// A right-click with the Kappa Wrench: on a block beside pipes, the pipes there pull from it (or
-/// stop); on a pipe, what its network reaches. `None` when the hand holds no wrench.
+/// A right-click with the Kappa Wrench on a pipe: the end clicked goes on to its next mode, or
+/// with nothing there, what its network reaches. `None` when the hand holds no wrench.
 pub fn wrench_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -> Option<()> {
     if click.stack?.item().id(host) != WRENCH {
         return None;
@@ -939,115 +1132,159 @@ pub fn wrench_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) 
     let say = |host: &mut dyn ServerHost, line: String| {
         let _ = player.action_bar(host, mod_api::Text::literal(line));
     };
-    if here == GAS_PIPE {
-        let (lit, boilers) = gas(host, level, &[click.pos]);
-        let s = |n: u32| if n == 1 { "" } else { "s" };
-        say(host, format!("Gas pipes: {lit} burning furnace{} heating {boilers} boiler{}, {} heat a second each", s(lit), s(boilers), warmth(lit, boilers)));
+    let Some(pipe) = Pipe::of_block(&here) else {
+        say(host, "Use the wrench on a pipe's end, not on the block".to_owned());
         return Some(());
-    }
-    if let Some(pipe) = Pipe::of_block(&here) {
-        let ends = network_now(host, level, pipe, &[click.pos]);
-        let pulled = with_marks(host, |m| (ends.iter().filter(|(q, _)| m.has(pipe, &dimension, *q)).count(), false)).unwrap_or(0);
-        if pipe == Pipe::Cable {
-            say(host, format!("{}: {} block{} joined", pipe.name(), ends.len(), if ends.len() == 1 { "" } else { "s" }));
-            return Some(());
+    };
+    let i = side_clicked(click.pos, click.hit.point, click.hit.face);
+    let q = add(click.pos, SIDES[i].0);
+    let at = (pipe, dimension.clone(), click.pos, i);
+    let there = crate::block_at(host, level, q).unwrap_or_default();
+    let line = if there == pipe.block() {
+        let other = (pipe, dimension.clone(), q, across(i));
+        let joined = with_marks(host, |m| {
+            let part = m.end(&at) != End::Disconnected && m.end(&other) != End::Disconnected;
+            m.set(at, if part { End::Disconnected } else { End::Giving });
+            m.set(other, End::Giving);
+            (!part, true)
+        })?;
+        format!("{}s: {}", one(pipe), if joined { "joined again" } else { "parted" })
+    } else if joins(host, level, pipe, q, opposite(SIDES[i].1), &there) {
+        let (end, back) = with_marks(host, |m| {
+            let end = m.end(&at).next(pipe);
+            ((end, m.set(at, end)), true)
+        })?;
+        if let Some(back) = back {
+            crate::give(host, click.player, back.item());
         }
-        say(host, format!("{}: {} block{} joined, pulling from {pulled}", pipe.name(), ends.len(), if ends.len() == 1 { "" } else { "s" }));
-        return Some(());
-    }
-    let kinds: Vec<Pipe> =
-        [Pipe::Energy, Pipe::Item].into_iter().filter(|&p| !pipes_beside(host, level, p, click.pos).is_empty()).collect();
-    if kinds.is_empty() {
-        say(host, "Put a Kappa pipe beside it first, then use the wrench on it".to_owned());
-        return Some(());
-    }
-    let name = crate::machines::Kind::of_block(&here).map_or_else(|| "this block".to_owned(), |k| format!("the {}", k.name()));
-    let mut said = Vec::new();
-    let mut cut = false;
-    for pipe in kinds {
-        let end = with_marks(host, |m| (m.cycle(pipe, &dimension, click.pos), true)).unwrap_or(End::Normal);
-        cut |= end == End::Disconnected;
-        said.push(format!("{} {name}", match end {
-            End::Pulling => format!("{} now pull from", pipe.name()),
-            End::Disconnected => format!("{} are disconnected from", pipe.name()),
-            End::Normal => format!("{} are back to normal with", pipe.name()),
-        }));
-    }
-    if cut {
-        cut_arms(host);
+        let name = title(&there);
+        let carries = matches!(pipe, Pipe::Energy | Pipe::Item);
+        let mut line = match end {
+            End::Pulling => format!("{}: §6Pulling§r from {name}, {}", one(pipe), upgrade_line(None)),
+            End::Giving if carries => format!("{}: §aGiving§r to {name}", one(pipe)),
+            End::Giving => format!("{}: §aConnected§r to {name}", one(pipe)),
+            End::Disconnected => format!("{}: §cDisconnected§r from {name}", one(pipe)),
+        };
+        if let Some(back) = back {
+            line.push_str(&format!("; its {} Pipe Upgrade comes back", back.name()));
+        }
+        line
     } else {
-        // The arms come back: a shape update from the block makes the pipes look again.
-        let beside: Vec<_> = [Pipe::Energy, Pipe::Item].into_iter().flat_map(|p| pipes_beside(host, level, p, click.pos)).collect();
-        for (q, _) in beside {
-            if let Some(state) = level.block_state(host, q) {
-                let _ = level.set_block(host, q, state, mod_api::BlockUpdateFlags::CLIENTS | mod_api::BlockUpdateFlags::NEIGHBORS);
-            }
-        }
-    }
-    let (upgrade, back) = with_marks(host, |m| {
-        let back = m.orphan_upgrade(&dimension, click.pos);
-        ((m.upgrade(&dimension, click.pos), back), back.is_some())
-    })
-    .unwrap_or((None, None));
-    if let Some(back) = back {
-        crate::give(host, click.player, back.item());
-        said.push(format!("its {} Pipe Upgrade comes back", back.name()));
-    } else if upgrade.is_some() || said.iter().any(|s| s.contains("now pull")) {
-        said.push(upgrade_line(upgrade));
-    }
-    say(host, said.join("; "));
+        reach_line(host, level, pipe, click.pos)
+    };
+    look_again();
+    settle(host, level, click.pos);
+    settle(host, level, q);
+    say(host, line);
     Some(())
+}
+
+/// What the network of the pipe at `pos` reaches.
+fn reach_line(host: &mut dyn ServerHost, level: LevelRef, pipe: Pipe, pos: [i32; 3]) -> String {
+    let s = |n: usize| if n == 1 { "" } else { "s" };
+    if pipe == Pipe::Gas {
+        let (lit, boilers) = gas(host, level, &[pos]);
+        let (l, b) = (s(lit as usize), s(boilers as usize));
+        return format!("Gas pipes: {lit} burning furnace{l} heating {boilers} boiler{b}, {} heat a second each", warmth(lit, boilers));
+    }
+    let pulled = which(host, level, pipe, End::Pulling);
+    let (mut pulls, mut gives) = (0, 0);
+    for (q, side) in network_now(host, level, pipe, &[pos]) {
+        let Some(block) = crate::block_at(host, level, q) else { continue };
+        if !joins(host, level, pipe, q, side, &block) {
+            continue;
+        }
+        if pulled.contains(&end_of(q, side)) { pulls += 1 } else { gives += 1 }
+    }
+    match pipe {
+        Pipe::Cable => format!("{}: {gives} end{} joined", pipe.name(), s(gives)),
+        _ => format!("{}: {pulls} end{} pulling, {gives} giving", pipe.name(), s(pulls)),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const OW: &str = "minecraft:overworld";
+
+    fn at(pipe: Pipe, pos: [i32; 3], i: usize) -> At {
+        (pipe, OW.to_owned(), pos, i)
+    }
+
     #[test]
-    fn the_wrench_turns_pulling_disconnected_normal_and_it_is_kept() {
+    fn an_end_goes_giving_pulling_disconnected_and_round() {
+        for pipe in [Pipe::Energy, Pipe::Item] {
+            assert_eq!(End::default().next(pipe), End::Pulling);
+            assert_eq!(End::Pulling.next(pipe), End::Disconnected);
+            assert_eq!(End::Disconnected.next(pipe), End::Giving);
+        }
+        for pipe in [Pipe::Gas, Pipe::Cable] {
+            assert_eq!(End::Giving.next(pipe), End::Disconnected);
+            assert_eq!(End::Disconnected.next(pipe), End::Giving);
+        }
+    }
+
+    #[test]
+    fn each_end_of_a_pipe_has_its_own_mode_and_it_is_kept() {
         let mut m = Marks::default();
-        let (w, q) = ("minecraft:overworld", [1, 2, 3]);
-        assert_eq!(m.cycle(Pipe::Item, w, q), End::Pulling);
-        assert!(m.has(Pipe::Item, w, q));
-        assert_eq!(m.cycle(Pipe::Item, w, q), End::Disconnected);
-        assert!(!m.has(Pipe::Item, w, q) && m.is_cut(Pipe::Item, w, q));
-        assert!(!m.is_cut(Pipe::Energy, w, q));
+        m.set(at(Pipe::Item, [1, -2, 3], 0), End::Pulling);
+        m.set(at(Pipe::Item, [1, -2, 3], 4), End::Disconnected);
+        assert_eq!(m.end(&at(Pipe::Item, [1, -2, 3], 1)), End::Giving);
+        assert_eq!(m.end(&at(Pipe::Energy, [1, -2, 3], 0)), End::Giving);
+        assert_eq!(m.which(Pipe::Item, OW, End::Disconnected), HashSet::from([([1, -2, 3], 4)]));
+        assert_eq!(m.pulling(Pipe::Item), [(OW.to_owned(), [1, -2, 3], 0, None)]);
         assert_eq!(Marks::decode(&m.encode()), m);
-        assert_eq!(m.cycle(Pipe::Item, w, q), End::Normal);
+        m.set(at(Pipe::Item, [1, -2, 3], 0), End::Giving);
+        m.set(at(Pipe::Item, [1, -2, 3], 4), End::Giving);
         assert_eq!(m, Marks::default());
     }
 
     #[test]
-    fn the_wrench_marks_and_unmarks_and_the_marks_are_kept() {
+    fn an_end_that_stops_pulling_gives_its_upgrade_back() {
+        let a = at(Pipe::Energy, [1, 2, 3], 2);
         let mut m = Marks::default();
-        assert!(m.toggle(Pipe::Energy, "minecraft:overworld", [1, 2, 3]));
-        assert!(m.toggle(Pipe::Item, "minecraft:overworld", [1, 2, 3]));
-        assert!(m.toggle(Pipe::Energy, "minecraft:the_nether", [-4, 5, 6]));
-        assert!(m.has(Pipe::Energy, "minecraft:overworld", [1, 2, 3]));
+        m.ends.insert(a.clone(), (End::Pulling, Some(Upgrade::Advanced)));
         assert_eq!(Marks::decode(&m.encode()), m);
-        assert!(!m.toggle(Pipe::Energy, "minecraft:overworld", [1, 2, 3]));
-        assert!(!m.has(Pipe::Energy, "minecraft:overworld", [1, 2, 3]));
-        assert_eq!(m.of(Pipe::Item), vec![("minecraft:overworld".to_owned(), [1, 2, 3])]);
-        assert!(Marks::decode("junk\nX\tw\t1\t2\t3\n").marks.is_empty());
+        assert_eq!(m.set(a.clone(), End::Pulling), None);
+        assert_eq!(m.ends[&a].1, Some(Upgrade::Advanced));
+        assert_eq!(m.set(a.clone(), End::Disconnected), Some(Upgrade::Advanced));
+        assert_eq!(m.set(a, End::Giving), None);
     }
 
     #[test]
-    fn upgrades_go_on_blocks_swap_and_come_back_with_the_last_pipe() {
-        let ow = "minecraft:overworld";
-        let mut m = Marks::default();
-        m.toggle(Pipe::Energy, ow, [1, 2, 3]);
-        m.toggle(Pipe::Item, ow, [1, 2, 3]);
-        assert_eq!(m.set_upgrade(ow, [1, 2, 3], Upgrade::Basic), None);
-        assert_eq!(m.set_upgrade(ow, [1, 2, 3], Upgrade::Advanced), Some(Upgrade::Basic));
-        assert_eq!(m.of_upgraded(Pipe::Item), vec![(ow.to_owned(), [1, 2, 3], Some(Upgrade::Advanced))]);
+    fn an_older_save_keeps_its_settings_until_its_pipes_take_them() {
+        let m = Marks::decode("E\tminecraft:overworld\t1\t2\t3\nI\tminecraft:overworld\t1\t2\t3\nU\tminecraft:overworld\t1\t2\t3\t3\nX\tI\tminecraft:the_nether\t-4\t5\t6\njunk\n");
+        assert!(m.ends.is_empty());
+        let old = |pipe, d: &str, block, end, upgrade| Old { pipe, dimension: d.to_owned(), block, end, upgrade };
+        assert_eq!(m.old, [
+            old(Pipe::Energy, OW, [1, 2, 3], End::Pulling, Some(Upgrade::Advanced)),
+            old(Pipe::Item, OW, [1, 2, 3], End::Pulling, None),
+            old(Pipe::Item, "minecraft:the_nether", [-4, 5, 6], End::Disconnected, None),
+        ]);
         assert_eq!(Marks::decode(&m.encode()), m);
-        // A marks file from before upgrades still reads.
-        assert_eq!(Marks::decode("E\tminecraft:overworld\t1\t2\t3\n").marks.len(), 1);
-        m.toggle(Pipe::Energy, ow, [1, 2, 3]);
-        assert_eq!(m.orphan_upgrade(ow, [1, 2, 3]), None, "the item pipes still pull from it");
-        m.toggle(Pipe::Item, ow, [1, 2, 3]);
-        assert_eq!(m.orphan_upgrade(ow, [1, 2, 3]), Some(Upgrade::Advanced));
-        assert_eq!(m.upgrade(ow, [1, 2, 3]), None);
+    }
+
+    #[test]
+    fn a_click_finds_the_end_it_is_on() {
+        let p = [10, -5, 3];
+        let hit = |x: f64, y: f64, z: f64, face| side_clicked(p, [10.0 + x / 16.0, -5.0 + y / 16.0, 3.0 + z / 16.0], face);
+        // The top of the arm to the north, the rim of its plate, and the middle's own faces.
+        assert_eq!(SIDES[hit(8.0, 11.0, 2.0, [0, 1, 0])].1, Direction::North);
+        assert_eq!(SIDES[hit(4.0, 8.0, 0.5, [-1, 0, 0])].1, Direction::North);
+        assert_eq!(SIDES[hit(14.0, 5.0, 8.0, [0, -1, 0])].1, Direction::East);
+        assert_eq!(SIDES[hit(8.0, 1.0, 5.0, [0, 0, -1])].1, Direction::Down);
+        assert_eq!(SIDES[hit(6.0, 11.0, 7.0, [0, 1, 0])].1, Direction::Up);
+        assert_eq!(SIDES[hit(8.0, 9.0, 11.0, [0, 0, 1])].1, Direction::South);
+    }
+
+    #[test]
+    fn a_blocks_side_and_its_pipes_end_meet() {
+        for (i, (d, dir)) in SIDES.into_iter().enumerate() {
+            assert_eq!(SIDES[across(i)].1, opposite(dir));
+            assert_eq!(end_of(add([7, 8, 9], d), opposite(dir)), ([7, 8, 9], i));
+        }
+        assert_eq!(title("minecraft:blast_furnace"), "Blast Furnace");
     }
 
     #[test]

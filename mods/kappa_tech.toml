@@ -9,10 +9,11 @@ Kappa machines that make power (FE) out of fairies and flowers, for the Touhou m
 - **Kappa Boiler:** boils Fairy Milk into steam and a little power, and Bloom Nectar into a lot of power. It is heated free by burning furnaces on Kappa Gas Pipes, by lava or fire charges, or by its own power. A Fairy Jar on top is milked straight into it.
 - **Moisture Turbine:** turns steam into power, and each side in water gives a little more.
 - **Kappa Cell:** holds 6,400,000 FE, like Mekanism's Advanced Energy Cube.
+- **Kappa Server:** a glass-fronted rack three blocks tall for 20 Kappa Cells. Racks side by side join as one store, and every fifth holds 10 more.
 - **Doll Charger:** spends power to look after [Alice Dolls Restringed](https://playhorizon.dev/mods/alice_dolls_native)' dolls nearby.
 - **Metallurgic Infuser:** works like Mekanism's. Kappa Alloy (iron and gold) infused with diamond becomes Upgraded Kappa Alloy.
-- **Kappa pipes**, with Pipez's models: energy, item and gas pipes. The Kappa Wrench (Pipez's, in Kappa teal) tells them what to pull from.
-- **Pipe upgrades**, after Pipez's: basic, improved, advanced and ultimate (and a creative-only infinity). Used on a block the pipes pull from, one speeds what they pull from it, up to 131,072 FE and 64 items a tick.
+- **Kappa pipes**, with Pipez's models: energy, item and gas pipes. The Kappa Wrench (Pipez's, in Kappa teal) sets each pipe end to giving, pulling or disconnected.
+- **Pipe upgrades**, after Pipez's: basic, improved, advanced and ultimate (and a creative-only infinity). Used on a pulling pipe end, one speeds it, up to 131,072 FE and 64 items a tick.
 - **Iron Chests:** iron (54 slots), gold (81), diamond, obsidian and netherite (108). A chest upgrade (8 of the tier's material around an Upgraded Kappa Alloy) turns a chest into the next tier in place, with its items kept: wood, iron, gold, diamond, obsidian, netherite.
 - **Kappa Terminal and Network Cable:** every container the cables reach shows as one store you can search, sort, take from and put away into. Its crafting grid crafts from the store, and JEI's "+" fills the grid from it.
 
@@ -65,3 +66,11 @@ game = "26.3"
 file = "kappa_tech-0.7.1.hmod"
 sha256 = "1f67f4e7ae5f0c675974523c4eccc81ccd3c9ae23f12e388e15cce5295236f7a"
 changelog = "The Kappa Guide is its own item, so JEI lists it by name with its recipe (book + Kappa Alloy); in your inventory it turns into the readable book. The Faith Altar's six posts are each two Arcadian Dream Onbashira Pillars with an Onbashira on top, in place of three Holy Stone (altars formed before need rebuilding and forming again). The guide puts the core machines first and the tie-ins after."
+
+[[versions]]
+version = "0.8.0"
+published = "2026-12-20"
+game = "26.3"
+file = "kappa_tech-0.8.0.hmod"
+sha256 = "2d542b431b22a79c06438bce4cd83df067d4520fec0d9214c9fa9e5e230251f1"
+changelog = "The Kappa Server: a glass-fronted rack three blocks tall that holds 20 Kappa Cells on its shelves. Racks side by side join as one energy store, and every fifth holds 10 more. Each pipe end has its own mode, set with the Kappa Wrench on that end: giving (plain arm), pulling (wide plate) or disconnected (no arm); pipes join any block they can use, pipe upgrades go on a pulling end, and older worlds' settings carry over. Every tech block is mineable with a pickaxe."

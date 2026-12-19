@@ -15,10 +15,44 @@
     },
     {
       "when": {
+        "north": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_side"
+      }
+    },
+    {
+      "when": {
+        "north": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_pull"
+      }
+    },
+    {
+      "when": {
         "east": "true"
       },
       "apply": {
         "model": "kappa_tech:block/kappa_energy_pipe_side",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "east": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_side",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "east": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_pull",
         "y": 90
       }
     },
@@ -33,10 +67,46 @@
     },
     {
       "when": {
+        "south": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_side",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "south": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_pull",
+        "y": 180
+      }
+    },
+    {
+      "when": {
         "west": "true"
       },
       "apply": {
         "model": "kappa_tech:block/kappa_energy_pipe_side",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "west": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_side",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "west": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_pull",
         "y": 270
       }
     },
@@ -51,10 +121,46 @@
     },
     {
       "when": {
+        "up": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_side",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "up": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_pull",
+        "x": 270
+      }
+    },
+    {
+      "when": {
         "down": "true"
       },
       "apply": {
         "model": "kappa_tech:block/kappa_energy_pipe_side",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_side",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "pulling"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_energy_pipe_pull",
         "x": 90
       }
     }

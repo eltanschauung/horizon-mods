@@ -1,0 +1,78 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "side": "kappa_tech:block/kappa_casing_side",
+    "below": "kappa_tech:block/kappa_casing_bottom",
+    "above": "kappa_tech:block/kappa_casing_top",
+    "inside": "minecraft:block/quartz_block_side",
+    "glass": "minecraft:block/glass",
+    "particle": "kappa_tech:block/kappa_casing_side",
+    "front": "kappa_tech:block/kappa_server_middle"
+  },
+  "elements": [
+    {
+      "from": [
+        14,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        14
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            2,
+            16
+          ],
+          "texture": "#front"
+        },
+        "east": {
+          "uv": [
+            2,
+            0,
+            16,
+            16
+          ],
+          "texture": "#side"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            14,
+            16
+          ],
+          "texture": "#inside"
+        }
+      }
+    },
+    {
+      "from": [
+        14,
+        0,
+        14
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            2,
+            16
+          ],
+          "texture": "#side"
+        }
+      }
+    }
+  ]
+}
