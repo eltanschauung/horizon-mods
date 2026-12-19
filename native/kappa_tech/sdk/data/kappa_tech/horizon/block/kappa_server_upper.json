@@ -4,8 +4,7 @@
     "hardness": 3.5,
     "explosion_resistance": 6.0,
     "sounds": "minecraft:iron_block",
-    "requires_tool": false,
-    "occludes": false
+    "requires_tool": false
   },
   "state_properties": {
     "facing": {

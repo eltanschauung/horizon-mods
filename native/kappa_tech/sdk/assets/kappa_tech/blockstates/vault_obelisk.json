@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "kappa_tech:block/vault_obelisk"
+    },
+    "lit=true": {
+      "model": "kappa_tech:block/vault_obelisk_lit"
+    }
+  }
+}

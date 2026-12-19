@@ -22,7 +22,9 @@
 mod cell;
 mod chests;
 mod terminal;
+mod converter;
 mod infuser;
+pub mod vexp;
 pub mod fairies;
 mod jars;
 pub mod machines;
@@ -39,6 +41,8 @@ mod shrine_net;
 mod guide;
 mod guide_pages;
 mod server;
+mod vault;
+pub mod hearts;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -79,6 +83,7 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         WIND => "Makes 24 FE a tick at Y 24, rising to 192 FE a tick at Y 255. Needs 4 blocks of open air above it",
         GIGA_ALLOY => "Upgraded Kappa Alloy with gold blocks and netherite. Crafts the Giga Kappa Cell",
         infuser::INFUSER => "Infuses items, as Mekanism's: Kappa Alloy and diamonds make Upgraded Kappa Alloy. 20 FE a tick",
+        converter::CONVERTER => "Makes Virtual Experience: 1 level from 500,000 FE, or from a max point and a power item. Brooms, spells and gaps spend it",
         infuser::KAPPA_ALLOY => "Crafted from iron and gold. Infuse it with diamond for Upgraded Kappa Alloy",
         infuser::UPGRADED_ALLOY => "Kappa Alloy infused with diamond. Crafts the Nitori Doll, the Upgraded Kappa Cell and the generators",
         CHARGER => "Spends power to look after the Alice dolls within 8 blocks: they heal and their love grows",
@@ -105,13 +110,41 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         "kappa_tech:gold_to_diamond_chest_upgrade" => "Use it on a Gold Chest: it becomes a Diamond Chest, its items kept",
         "kappa_tech:diamond_to_obsidian_chest_upgrade" => "Use it on a Diamond Chest: it becomes an Obsidian Chest, its items kept",
         "kappa_tech:netherite_chest_upgrade" => "Use it on an Obsidian Chest: it becomes a Netherite Chest, its items kept",
+        hearts::HEART => "Your heart holds your Virtual Experience and Point Energy",
+        vault::ALTAR => "Use a Vault Rock on it, give it the four things it asks for, then redstone: it makes a Vault Crystal",
+        vault::ROCK => "Begins a Vault Crystal on a Vault Altar, or brings back what you lost in a vault",
+        vault::CRYSTAL => "Use it on a frame of blackstone or vault stone (2 by 3 inside or more): it opens one vault, once",
+        vault::OBELISK => "Light three of them in a vault to wake its guardian",
+        vault::CRATE => "The vault guardian's loot",
+        "kappa_tech:vault_rock_ore" => "Found deep in the overworld's stone",
+        "kappa_tech:wooden_vault_chest" => "Found in vaults: building things, food and saplings",
+        "kappa_tech:gilded_vault_chest" => "Found in vaults: gold, gems and enchanted books",
+        "kappa_tech:living_vault_chest" => "Found in vaults: food and what mobs drop",
+        "kappa_tech:ornate_vault_chest" => "Found in vaults: tools, armor and, rarely, netherite",
+        "kappa_tech:remote_controller" => "Use it on your Nitori Doll, or anywhere within 64 blocks of her: you drive her. Sneak to let go",
+        "kappa_tech:remote_receiver" => "Goes in a Nitori Doll's extension row: she answers your Remote Controller",
+        "kappa_tech:camera_extension" => "Goes beside her Remote Receiver: you see through her eyes while you drive her",
         gadget::GADGET => "Builds the block you pick in many shapes at once, as far as 32 blocks away",
         _ => return None,
     })
 }
 
 const TOOLTIP_ITEMS: &[&str] = &[
+    hearts::HEART,
+    vault::ALTAR,
+    vault::ROCK,
+    vault::CRYSTAL,
+    vault::OBELISK,
+    vault::CRATE,
+    "kappa_tech:vault_rock_ore",
+    "kappa_tech:wooden_vault_chest",
+    "kappa_tech:gilded_vault_chest",
+    "kappa_tech:living_vault_chest",
+    "kappa_tech:ornate_vault_chest",
     gadget::GADGET,
+    "kappa_tech:remote_controller",
+    "kappa_tech:remote_receiver",
+    "kappa_tech:camera_extension",
     guide::GUIDE,
     server::SERVER,
     shrine::SHRINE,
@@ -140,6 +173,7 @@ const TOOLTIP_ITEMS: &[&str] = &[
     "kappa_tech:ultimate_pipe_upgrade",
     "kappa_tech:infinity_pipe_upgrade",
     infuser::INFUSER,
+    converter::CONVERTER,
     infuser::KAPPA_ALLOY,
     infuser::UPGRADED_ALLOY,
     terminal::TERMINAL,
@@ -815,6 +849,12 @@ impl mod_api::Hooks for Mod {
         let infuser_block = r.block_key(infuser::INFUSER);
         r.block_energy(&infuser_block, infuser::buffer());
         r.block_container(&infuser_block, infuser::container());
+        // The VEXP Converter: likewise.
+        let converter_type = r.block_entity_type("vexp_converter").blocks(&[converter::CONVERTER]).build();
+        let _ = r.block_entity_part(&converter_type, converter::ConverterPart);
+        let converter_block = r.block_key(converter::CONVERTER);
+        r.block_energy(&converter_block, converter::buffer());
+        r.block_container(&converter_block, converter::container());
         // Iron Chests' chests: the game's own slots, and a screen of their rows.
         for tier in chests::TIERS {
             let name = tier.block().trim_start_matches("kappa_tech:");
@@ -823,6 +863,7 @@ impl mod_api::Hooks for Mod {
             let block = r.block_key(tier.block());
             r.block_container(&block, chests::container(tier));
         }
+        vault::register(r);
         // The Kappa Terminal: a crafting grid of the game's own, and the network's items drawn over
         // its screen, sent both ways by payload.
         let terminal_type = r.block_entity_type("kappa_terminal").blocks(&[terminal::TERMINAL]).build();
@@ -856,12 +897,15 @@ impl mod_api::Hooks for Mod {
             *event.cancellation_result = InteractionResult::SuccessServer;
             return Flow::Cancel;
         }
-        let handled = shrine_net::click_block(host, event.click).is_some()
+        let handled = vault::click_block(host, event.click).is_some()
+            || shrine_net::click_block(host, event.click).is_some()
+            || hearts::click_block(host, event.click).is_some()
             || pipes::wrench_click(host, event.click).is_some()
             || pipes::upgrade_click(host, event.click).is_some()
             || server::click_block(host, event.click).is_some()
             || cell::click_block(host, event.click).is_some()
             || infuser::click_block(host, event.click).is_some()
+            || converter::click_block(host, event.click).is_some()
             || chests::click_block(host, event.click).is_some()
             || terminal::click_block(host, event.click).is_some()
             || shrine::click_block(host, event.click).is_some()
@@ -884,9 +928,33 @@ impl mod_api::Hooks for Mod {
             Some(jars::JAR_BLOCK) => jars::broken(host, event.pos),
             Some(b) if cell::tier(b).is_some() => cell::broken(host, event.pos),
             Some(b @ (server::SERVER | server::UPPER)) => server::broken(host, event.pos, b),
+            Some(b) if b == vault::ALTAR || vault::CHESTS.contains(&b) => vault::broken(host, event.pos, b),
             _ => {}
         }
         Flow::Continue
+    }
+
+    /// Nothing to do here, but the game only ticks players for mods that listen, and the race
+    /// hook (`mixins/race.rs`) is on that tick.
+    fn player_tick_post(&self, _: HostSide<'_>, _: &mut mod_api::PlayerTickPostEvent) {}
+
+    /// No heart is ever on the ground: it stays with its player.
+    fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut mod_api::EntityJoinLevelEvent<'_>) -> Flow {
+        if event.kind == "minecraft:item" && hearts::strays(host, host.entity(event.entity)) {
+            return Flow::Cancel;
+        }
+        Flow::Continue
+    }
+
+    /// A vault's guardian dying wins it.
+    fn living_death(&self, host: &mut dyn ServerHost, event: &mut mod_api::LivingDeathEvent<'_>) -> Flow {
+        vault::died(host, event.entity);
+        Flow::Continue
+    }
+
+    /// What a player drops dying in a vault is kept for them.
+    fn living_drops(&self, host: &mut dyn ServerHost, event: &mut mod_api::LivingDropsEvent<'_>) -> Flow {
+        vault::drops(host, event)
     }
 
     /// The recipes, handed to the server's data load: a native package's own `data/` recipes
@@ -969,7 +1037,7 @@ impl mod_api::Hooks for Mod {
         server::menu_closed(event);
     }
 
-    /// Experience Energy's levels after the experience level over the hotbar.
+    /// Virtual Experience's levels after the experience level over the hotbar.
     fn gui_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::GuiRenderPostEvent<'_>) {
         if !event.gui_hidden {
             energies::draw_hud(host, event.batch);
@@ -993,6 +1061,7 @@ impl mod_api::Hooks for Mod {
         server::tick(host, tick);
         terminal::tick(host, tick);
         pipes::item_tick(host, tick);
+        vault::tick(host, tick);
         if tick % 10 == 0 {
             guide::tick(host);
         }
@@ -1002,6 +1071,7 @@ impl mod_api::Hooks for Mod {
         if tick % 20 == 0 {
             pipes::sweep(host);
             energies::tick(host);
+            hearts::tick(host);
             shrine::tick(host);
             shrine_net::refresh(host);
             second(host);

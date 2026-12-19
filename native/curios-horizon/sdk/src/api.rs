@@ -160,6 +160,14 @@ pub(super) fn accepts(host: &dyn Host, slot: Slot, stack: &ItemStack) -> bool {
     }
 }
 
+/// Items tagged `curios:bound` are part of whoever wears them: no one takes them out of their
+/// slot, and they stay in it through death. The mod they come from puts them in.
+pub fn bound(host: &dyn Host, stack: &ItemStack) -> bool {
+    let tags = host.tags();
+    let id = mod_api::Identifier::parse("curios:bound").expect("valid Curios tag");
+    tags.key(&id).and_then(|key| tags.is_in_tag(stack.item(), key)) == Some(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -216,7 +216,6 @@ pub(crate) const ITEMS: &[&str] = &[
     "thkaguyamod:fuku_no_kami_mask",
     "thkaguyamod:full_power_item",
     "thkaguyamod:gap",
-    "thkaguyamod:gap_folding_umbrella",
     "thkaguyamod:gensokium_dust",
     "thkaguyamod:gensokium_ingot",
     "thkaguyamod:gensokyo_notes_arcane",

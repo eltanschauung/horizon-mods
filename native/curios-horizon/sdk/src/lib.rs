@@ -200,6 +200,7 @@ impl Hooks for Curios {
                 && let Some(stack) = cell
                     .as_ref()
                     .and_then(|(item, count)| item.to_stack(*count))
+                && !api::bound(host, &stack)
             {
                 *cell = None;
                 drops.push(ItemDrop::new(stack, at, [0.0, 0.18, 0.0], 40).with_thrower(Some(uuid)));
@@ -249,6 +250,9 @@ impl Hooks for Curios {
                 else {
                     continue;
                 };
+                if api::bound(host, &stack) {
+                    continue;
+                }
                 if level
                     .spawn_item_with_motion(host, x, y + 0.25, z, stack, [0.0, 0.18, 0.0], 40)
                     .map_err(|_| ())?

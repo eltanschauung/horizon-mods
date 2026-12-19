@@ -4,8 +4,7 @@
     "hardness": 0.5,
     "explosion_resistance": 3.0,
     "sounds": "minecraft:iron_block",
-    "requires_tool": false,
-    "occludes": false
+    "requires_tool": false
   },
   "state_properties": {
     "north": {

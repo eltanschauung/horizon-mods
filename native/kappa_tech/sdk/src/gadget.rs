@@ -657,8 +657,10 @@ pub fn use_gadget(host: &mut dyn ServerHost, player: u128) {
     let creative = p.has_infinite_materials(host) == Some(true);
     let mut placed = Vec::new();
     let mut out_of = None;
+    // A kappa builds for less, and their heart pays once the gadget is empty.
+    let cost = crate::hearts::tool_cost(player, COST);
     for pos in list {
-        if !creative && s.energy < COST {
+        if !creative && s.energy < cost && !crate::hearts::can_pay(host, player, cost) {
             out_of = Some("Gadget out of power!".to_owned());
             break;
         }
@@ -679,7 +681,11 @@ pub fn use_gadget(host: &mut dyn ServerHost, player: u128) {
             if let Some(item) = item {
                 take_one(host, player, item);
             }
-            s.energy -= COST;
+            if s.energy >= cost {
+                s.energy -= cost;
+            } else {
+                crate::hearts::pay(host, player, cost);
+            }
         }
         placed.push(pos);
     }

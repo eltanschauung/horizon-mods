@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "kappa_tech:block/vexp_converter",
+    "south": "kappa_tech:block/vexp_converter",
+    "east": "kappa_tech:block/vexp_converter",
+    "west": "kappa_tech:block/vexp_converter",
+    "up": "kappa_tech:block/vexp_converter",
+    "down": "kappa_tech:block/vexp_converter",
+    "particle": "kappa_tech:block/vexp_converter"
+  }
+}
