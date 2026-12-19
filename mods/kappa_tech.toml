@@ -10,6 +10,7 @@ Kappa machines that make power (FE) out of fairies and flowers, for the Touhou m
 - **Moisture Turbine:** turns steam into power, and each side in water gives a little more.
 - **Kappa Cell:** holds 6,400,000 FE, like Mekanism's Advanced Energy Cube.
 - **Kappa Server:** a glass-fronted rack three blocks tall for 20 Kappa Cells. Racks side by side join as one store, and every fifth holds 10 more.
+- **Backpack:** 54 slots, in your hand or worn on your back with [Curios Horizon](https://playhorizon.dev/mods/curios-horizon).
 - **Doll Charger:** spends power to look after [Alice Dolls Restringed](https://playhorizon.dev/mods/alice_dolls_native)' dolls nearby.
 - **Metallurgic Infuser:** works like Mekanism's. Kappa Alloy (iron and gold) infused with diamond becomes Upgraded Kappa Alloy.
 - **Kappa pipes**, with Pipez's models: energy, item and gas pipes. The Kappa Wrench (Pipez's, in Kappa teal) sets each pipe end to giving, pulling or disconnected.
@@ -74,3 +75,11 @@ game = "26.3"
 file = "kappa_tech-0.8.1.hmod"
 sha256 = "f86123222fe95055d8aa58938e2af2600106b055363454b4f3246d56904da90a"
 changelog = "The Kappa Server: a glass-fronted rack three blocks tall that holds 20 Kappa Cells on its shelves. Racks side by side join as one energy store, and every fifth holds 10 more. Each pipe end has its own mode, set with the Kappa Wrench on that end: giving (plain arm), pulling (wide plate) or disconnected (no arm); pipes join any block they can use, pipe upgrades go on a pulling end, and older worlds' settings carry over. Every tech block is mineable with a pickaxe."
+
+[[versions]]
+version = "0.9.0"
+published = "2026-12-20"
+game = "26.3"
+file = "kappa_tech-0.9.0.hmod"
+sha256 = "f8ae7e7be1d99c0e32b6ba508b26d52738bef08fb3c9fbf7fa145d7b6845ff2f"
+changelog = "The Backpack: 54 slots, like a double chest, with no upgrade slots, crafted from string, leather and a chest. Right-click it to open it, or wear it in one of Curios Horizon's back slots, where it shows on your back, and press N (Sneak + N for the second back slot). It doesn't go inside another backpack or a shulker box."

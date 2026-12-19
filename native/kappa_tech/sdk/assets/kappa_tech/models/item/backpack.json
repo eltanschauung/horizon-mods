@@ -1,0 +1,158 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "wool": "minecraft:block/brown_wool",
+    "leather": "minecraft:block/brown_terracotta",
+    "clasp": "minecraft:block/gold_block",
+    "particle": "minecraft:block/brown_wool"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        3,
+        6
+      ],
+      "to": [
+        12,
+        11,
+        10
+      ],
+      "faces": {
+        "down": {
+          "texture": "#wool"
+        },
+        "up": {
+          "texture": "#wool"
+        },
+        "north": {
+          "texture": "#wool"
+        },
+        "south": {
+          "texture": "#wool"
+        },
+        "west": {
+          "texture": "#wool"
+        },
+        "east": {
+          "texture": "#wool"
+        }
+      }
+    },
+    {
+      "from": [
+        3.5,
+        9.5,
+        5.8
+      ],
+      "to": [
+        12.5,
+        13,
+        10.5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#leather"
+        },
+        "up": {
+          "texture": "#leather"
+        },
+        "north": {
+          "texture": "#leather"
+        },
+        "south": {
+          "texture": "#leather"
+        },
+        "west": {
+          "texture": "#leather"
+        },
+        "east": {
+          "texture": "#leather"
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        3.5,
+        10
+      ],
+      "to": [
+        11,
+        7.5,
+        12
+      ],
+      "faces": {
+        "down": {
+          "texture": "#leather"
+        },
+        "up": {
+          "texture": "#leather"
+        },
+        "north": {
+          "texture": "#leather"
+        },
+        "south": {
+          "texture": "#leather"
+        },
+        "west": {
+          "texture": "#leather"
+        },
+        "east": {
+          "texture": "#leather"
+        }
+      }
+    },
+    {
+      "from": [
+        7,
+        8.5,
+        10
+      ],
+      "to": [
+        9,
+        10.5,
+        11
+      ],
+      "faces": {
+        "down": {
+          "texture": "#clasp"
+        },
+        "up": {
+          "texture": "#clasp"
+        },
+        "north": {
+          "texture": "#clasp"
+        },
+        "south": {
+          "texture": "#clasp"
+        },
+        "west": {
+          "texture": "#clasp"
+        },
+        "east": {
+          "texture": "#clasp"
+        }
+      }
+    }
+  ],
+  "display": {
+    "gui": {
+      "rotation": [
+        30,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  }
+}

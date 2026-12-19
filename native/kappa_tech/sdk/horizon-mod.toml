@@ -1,14 +1,22 @@
 id = "kappa_tech"
 name = "Kappa Tech Beta"
-version = "0.8.1"
-description = "Touhou power and storage (beta): fairy-powered Kappa machines, Kappa Cells in three tiers, Solar and Wind Generators and a Metallurgic Infuser after Mekanism, Pipez's pipes, wrench and upgrades, Iron Chests' iron to netherite chests upgraded in place, a Kappa Terminal that searches, sorts and crafts from every chest its cables reach, with JEI, and a Faith Shrine that gathers Faith Energy (☆E)."
+version = "0.9.0"
+description = "Touhou power and storage (beta): fairy-powered Kappa machines, Kappa Cells in three tiers, Solar and Wind Generators and a Metallurgic Infuser after Mekanism, Pipez's pipes, wrench and upgrades, Iron Chests' iron to netherite chests upgraded in place, a Kappa Terminal that searches, sorts and crafts from every chest its cables reach, with JEI, a Backpack worn on your back, and a Faith Shrine that gathers Faith Energy (☆E)."
 license = "MIT AND GPL-3.0-only"
 authors = ["mxpbxb"]
 api = "0.2"
 side = "both"
 capabilities = ["registries"]
+namespaces = ["curios"]
 
 [native]
 game = "26.3"
 horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.mixin]]
+id = "kappa-menu-screen"
+kind = "RETURN"
+target = "horizon_client::game::menu_screens::blockless_menu_screen"
+helper = "src/mixins/menu_screen.rs"
+bindings = [{ name = "value", ty = "Option<mod_api::Screen>", value = "$value" }, { name = "menu", ty = "&str", value = "_menu" }]
