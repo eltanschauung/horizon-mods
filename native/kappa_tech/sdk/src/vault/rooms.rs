@@ -110,7 +110,7 @@ fn varint(bytes: &[u8], at: &mut usize) -> usize {
 
 impl Data {
     fn load() -> Self {
-        let rooms: &'static [u8] = include_bytes!("rooms.bin");
+        let rooms: &'static [u8] = include!("rooms.data.rs");
         let mut at = 0;
         let count = varint(rooms, &mut at);
         let heads: Vec<(String, [i32; 3], usize)> = (0..count)
@@ -132,12 +132,12 @@ impl Data {
             .collect();
         let first_room = pieces.iter().skip(1).position(|p| p.name != "tunnel").map_or(pieces.len(), |i| i + 1);
         let (mut states, mut turned) = (Vec::new(), Vec::new());
-        for line in include_str!("states.txt").lines() {
+        for line in include!("states.data.rs").lines() {
             let (state, next) = line.split_once('\t').unwrap_or((line, "0"));
             states.push(state);
             turned.push(next.parse().unwrap_or(0));
         }
-        let bytes: &[u8] = include_bytes!("themes.bin");
+        let bytes: &[u8] = include!("themes.data.rs");
         let mut at = 0;
         let choices: Vec<Vec<(u32, u16)>> = (0..varint(bytes, &mut at))
             .map(|_| {

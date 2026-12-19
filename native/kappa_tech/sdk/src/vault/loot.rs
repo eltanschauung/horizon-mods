@@ -32,7 +32,7 @@ struct Table {
 /// The four chests' tables, as [`CHESTS`].
 static TABLES: LazyLock<Vec<Table>> = LazyLock::new(|| {
     let mut out: Vec<Table> = Vec::new();
-    for line in include_str!("loot.txt").lines() {
+    for line in include!("loot.data.rs").lines() {
         let f: Vec<&str> = line.split('\t').collect();
         let n = |i: usize| f.get(i).and_then(|v| v.parse().ok()).unwrap_or(1);
         if f[0] == "#" {
