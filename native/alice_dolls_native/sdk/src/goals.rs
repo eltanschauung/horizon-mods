@@ -84,6 +84,25 @@ pub const SECRET: u8 = 4;
 /// Its second step: every ore, not only diamonds and ancient debris.
 pub const SECRET_ALL: u8 = 5;
 
+/// Reimu's other mode: patrol, at twice the damage and twice the sight.
+pub const STRONG_PATROL: u8 = 9;
+/// Marisa's other mode: on the head, at twice the damage and twice the range and sight.
+pub const STRONG_RIDE: u8 = 10;
+
+/// The everyday mode that `mode` works as: the strong ones are patrol and riding, and more.
+pub fn base_mode(mode: u8) -> u8 {
+    match mode {
+        STRONG_PATROL => PATROL,
+        STRONG_RIDE => RIDE,
+        _ => mode,
+    }
+}
+
+/// How many times its usual damage, range and sight doll `id` has: two in a strong mode.
+pub fn strength(id: u32) -> f64 {
+    if state(id).is_some_and(|s| s.enabled && s.strong) { 2.0 } else { 1.0 }
+}
+
 pub const FOLLOW_START: f64 = 3.0;
 pub const FOLLOW_STOP: f64 = 1.5;
 pub const TELEPORT_FROM: f64 = 12.0;
@@ -109,7 +128,9 @@ pub const SPEED_SCALE: f64 = 1.35;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DollState {
+    /// Its everyday mode (`base_mode`), and whether it is the strong kind of it.
     pub mode: u8,
+    pub strong: bool,
     pub enabled: bool,
     /// The owner's UUID.
     pub owner: u128,
@@ -130,7 +151,7 @@ pub static SHEARED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 /// The api crate's word on a doll. A mob is only a doll once this has named it.
 pub fn set_state(id: u32, mode: u8, enabled: bool, owner: u128) {
     if let Ok(mut states) = STATES.lock() {
-        states.insert(id, DollState { mode, enabled, owner });
+        states.insert(id, DollState { mode: base_mode(mode), strong: base_mode(mode) != mode, enabled, owner });
     }
 }
 
@@ -468,6 +489,36 @@ pub fn spare_mount(id: u32) {
     if let Ok(mut m) = MOUNTS.lock() {
         m.insert(id);
     }
+}
+
+/// Who rides each of [`MOUNTS`] now.
+static RIDERS: LazyLock<Mutex<HashMap<u32, u128>>> = LazyLock::new(Default::default);
+
+pub fn set_rider(mount: u32, rider: Option<u128>) {
+    if let Ok(mut r) = RIDERS.lock() {
+        match rider {
+            Some(rider) => r.insert(mount, rider),
+            None => r.remove(&mount),
+        };
+    }
+}
+
+/// Brooms an orb struck: they take no harm, so their riders are thrown off in the broom's tick.
+static STRUCK: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Default::default);
+
+pub fn strike_mount(mount: u32) {
+    if let Ok(mut s) = STRUCK.lock() {
+        s.insert(mount);
+    }
+}
+
+pub fn take_struck(mount: u32) -> bool {
+    STRUCK.lock().is_ok_and(|mut s| s.remove(&mount))
+}
+
+/// Whether `mount` is ridden by a player other than `owner`. A parked one is nobody's to say.
+pub fn ridden_by_other(mount: u32, owner: u128) -> bool {
+    RIDERS.lock().is_ok_and(|r| r.get(&mount).is_some_and(|rider| *rider != owner))
 }
 
 pub fn is_doll(id: u32) -> bool {
@@ -1557,9 +1608,20 @@ pub fn standby_at(id: u32) -> Option<[i32; 3]> {
     STANDBY_AT.lock().ok()?.get(&id).copied()
 }
 
-/// How far a doll on standby may be put from its block (the bell, a new placing, a teleport) before
-/// the block it keeps to becomes the one it is on now: a knock or a push is never this far.
+/// Whether a doll in `mode` keeps to one block: on standby, and Patchouli in her other mode.
+pub fn holds_still(mode: u8) -> bool {
+    matches!(mode, STANDBY | SNIPE)
+}
+
+/// Past this from its block, a doll is teleported back by the level (the chunk there must be
+/// loaded); nearer, it is only set back on it.
 pub const STANDBY_MOVED: f64 = 8.0;
+
+/// Whether a doll at `at` has been taken far off its block `block`.
+pub fn far_off_standby(block: [i32; 3], at: [f64; 3]) -> bool {
+    let d = [at[0] - f64::from(block[0]) - 0.5, at[1] - f64::from(block[1]), at[2] - f64::from(block[2]) - 0.5];
+    off_standby_block(block, at) && d.iter().map(|v| v * v).sum::<f64>() > STANDBY_MOVED * STANDBY_MOVED
+}
 
 /// Whether a doll at `at` is off its standby block `block`: more than a third of a block from its
 /// middle across, or up off it (a fall down stays where it landed).
@@ -1789,6 +1851,52 @@ pub fn detonate(id: u32) {
 /// How long a punched Ooedo's fuse burns: half a second.
 pub const PUNCH_FUSE: i32 = 10;
 
+
+/// How a doll under a Remote Controller is to move this tick: her driver's keys and look.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Drive {
+    /// -1 to 1 each: forward, and to the left.
+    pub forward: f32,
+    pub left: f32,
+    pub jump: bool,
+    pub yaw: f32,
+    pub pitch: f32,
+}
+
+/// The dolls being driven: the api crate writes it, her goal moves her by it.
+static DRIVEN: LazyLock<Mutex<HashMap<u32, Drive>>> = LazyLock::new(Default::default);
+
+pub fn set_drive(id: u32, drive: Option<Drive>) {
+    if let Ok(mut d) = DRIVEN.lock() {
+        match drive {
+            Some(drive) => d.insert(id, drive),
+            None => d.remove(&id),
+        };
+    }
+}
+
+pub fn drive_of(id: u32) -> Option<Drive> {
+    DRIVEN.lock().ok()?.get(&id).copied()
+}
+
+pub fn driven(id: u32) -> bool {
+    drive_of(id).is_some()
+}
+
+/// A walking pace, in blocks a tick.
+pub const DRIVE_SPEED: f64 = 0.2;
+
+/// Where `drive` pushes a doll: x and z, in blocks a tick, no faster slantwise.
+pub fn drive_push(drive: &Drive) -> [f64; 2] {
+    let (f, l) = (f64::from(drive.forward), f64::from(drive.left));
+    let len = (f * f + l * l).sqrt();
+    if len < 1e-3 {
+        return [0.0, 0.0];
+    }
+    let (sin, cos) = f64::from(drive.yaw).to_radians().sin_cos();
+    let k = DRIVE_SPEED / len.max(1.0);
+    [(l * cos - f * sin) * k, (f * cos + l * sin) * k]
+}
 
 pub static ON_MISSION: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Default::default);
 pub static BURST: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Default::default);

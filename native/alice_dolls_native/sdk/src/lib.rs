@@ -23,6 +23,8 @@ mod joon_play;
 mod joon_ui;
 mod horizonmatica;
 mod nitori;
+mod remote;
+mod worn;
 mod players;
 pub mod stacks;
 pub mod goals;
@@ -324,6 +326,8 @@ struct DollData {
     keep_rock: bool,
     /// Its baubles: the 4x4 grid, `goals::BAUBLE_SLOTS` of them.
     baubles: Vec<Option<ItemStack>>,
+    /// Its extension parts: the row of chip slots, `remote::SLOTS` of them.
+    extensions: Vec<Option<ItemStack>>,
     /// The anchor it keeps to on patrol: the nearest within 30 blocks when it was placed or set to
     /// patrol.
     anchor: Option<[i32; 3]>,
@@ -343,6 +347,8 @@ struct DollData {
     trades: Vec<joon::Trade>,
     /// On standby, the block it keeps to: where it was when it was put on standby.
     standby_at: Option<[i32; 3]>,
+    /// The dimension that block is in.
+    standby_in: Option<String>,
     /// Nitori's power, in FE.
     energy: u32,
 }
@@ -358,6 +364,7 @@ impl Default for DollData {
             bound: 0,
             keep_rock: false,
             baubles: vec![None; goals::BAUBLE_SLOTS],
+            extensions: vec![None; remote::SLOTS],
             xp: 0,
             favour: 0,
             form_level: 0,
@@ -366,6 +373,7 @@ impl Default for DollData {
             tag: 0,
             trades: Vec::new(),
             standby_at: None,
+            standby_in: None,
             energy: 0,
         }
     }
@@ -393,6 +401,9 @@ fn encode(data: &DollData) -> Result<Compound, AttachmentError> {
         ("Baubles".into(), stacks::encode_items(&data.baubles)),
     ]
     .into();
+    if data.extensions.iter().any(Option::is_some) {
+        tag.insert("Extensions".into(), stacks::encode_items(&data.extensions));
+    }
     if let Some(a) = data.anchor {
         tag.insert("anchor".into(), Tag::IntArray(a.to_vec()));
     }
@@ -416,6 +427,9 @@ fn encode(data: &DollData) -> Result<Compound, AttachmentError> {
     }
     if let Some(s) = data.standby_at {
         tag.insert("standby_at".into(), Tag::IntArray(s.to_vec()));
+    }
+    if let Some(d) = &data.standby_in {
+        tag.insert("standby_in".into(), Tag::String(d.as_str().into()));
     }
     if data.energy > 0 {
         tag.insert("energy".into(), Tag::Int(data.energy.min(i32::MAX as u32) as i32));
@@ -461,6 +475,7 @@ fn decode(tag: &Compound) -> Result<DollData, AttachmentError> {
         },
         keep_rock: byte("keep_rock").is_some_and(|n| n != 0),
         baubles: stacks::decode_items(tag.get(&"Baubles".into()), 16),
+        extensions: stacks::decode_items(tag.get(&"Extensions".into()), remote::SLOTS),
         anchor: match tag.get(&"anchor".into()) {
             Some(Tag::IntArray(v)) if v.len() == 3 => Some([v[0], v[1], v[2]]),
             _ => None,
@@ -485,6 +500,10 @@ fn decode(tag: &Compound) -> Result<DollData, AttachmentError> {
         trades: joon::decode_trades(tag.get(&"Trades".into())),
         standby_at: match tag.get(&"standby_at".into()) {
             Some(Tag::IntArray(v)) if v.len() == 3 => Some([v[0], v[1], v[2]]),
+            _ => None,
+        },
+        standby_in: match tag.get(&"standby_in".into()) {
+            Some(Tag::String(s)) => s.to_string().ok(),
             _ => None,
         },
         energy: match tag.get(&"energy".into()) {
@@ -547,6 +566,15 @@ fn next_mode(mode: u8) -> u8 {
     }
 }
 
+/// The strong mode an ink sac gives `doll`, if it has one.
+fn strong_mode(name: &str) -> Option<u8> {
+    match name {
+        goals::REIMU => Some(goals::STRONG_PATROL),
+        goals::MARISA => Some(goals::STRONG_RIDE),
+        _ => None,
+    }
+}
+
 fn mode_name(mode: u8) -> &'static str {
     match mode {
         goals::PATROL => "Patrol mode",
@@ -557,6 +585,8 @@ fn mode_name(mode: u8) -> &'static str {
         goals::GIGA => "Giga quarry: a 20x20 pit, down to bedrock",
         goals::BLOOM => "Secret mode: free bonemeal, and her wheat baked into bread",
         goals::SNIPE => "Secret mode: twice the damage, at anything within 128 blocks",
+        goals::STRONG_PATROL => "Secret mode: on patrol, with twice the damage and sight",
+        goals::STRONG_RIDE => "Secret mode: on your head, with twice the damage and range",
         _ => "Standby mode",
     }
 }
@@ -647,6 +677,7 @@ struct Known {
     owner: u128,
     items: Vec<Option<ItemStack>>,
     baubles: Vec<Option<ItemStack>>,
+    extensions: Vec<Option<ItemStack>>,
     favour: u32,
     form_level: u32,
     trades: Vec<joon::Trade>,
@@ -663,6 +694,7 @@ fn remember(id: u32, doll: &'static Doll, data: &DollData) {
                 owner: data.owner,
                 items: data.items.clone(),
                 baubles: data.baubles.clone(),
+                extensions: data.extensions.clone(),
                 favour: data.favour,
                 form_level: data.form_level,
                 trades: data.trades.clone(),
@@ -757,18 +789,16 @@ fn dress(host: &mut dyn ServerHost, id: u32, doll: &Doll, items: &[Option<ItemSt
     DRESSED.lock().ok().map(|mut d| d.insert(id, (health.to_bits(), want)));
 }
 
-/// The block a doll in `mode` at `at` keeps to, having kept to `kept`: on standby the one it was on
-/// when it was put on standby, or the one it is on now when it was put somewhere else since (placed
-/// again, rung back with the bell); none in any other mode.
+/// The block a doll standing at `at` is on.
+fn block_under(at: [f64; 3]) -> [i32; 3] {
+    [at[0].floor() as i32, (at[1] + 0.01).floor() as i32, at[2].floor() as i32]
+}
+
+/// The block a doll in `mode` at `at` keeps to, having kept to `kept` (in this dimension): on
+/// standby the one it was on when it was put on standby, however far off it is now, or with none
+/// yet the one it is on; none in a mode that moves. The bell names its new one (`stand_by`).
 fn standby_block(mode: u8, kept: Option<[i32; 3]>, at: [f64; 3]) -> Option<[i32; 3]> {
-    if mode != goals::STANDBY {
-        return None;
-    }
-    let here = [at[0].floor() as i32, (at[1] + 0.01).floor() as i32, at[2].floor() as i32];
-    match kept {
-        Some(b) if (0..3).map(|i| (at[i] - (f64::from(b[i]) + 0.5)).powi(2)).sum::<f64>() <= goals::STANDBY_MOVED.powi(2) => Some(b),
-        _ => Some(here),
-    }
+    goals::holds_still(mode).then(|| kept.unwrap_or_else(|| block_under(at)))
 }
 
 /// Dolls whose `dress` write was refused, logged once each.
@@ -856,7 +886,7 @@ fn doll_dies(host: &mut dyn ServerHost, id: u32) -> Flow {
     let saved = || -> Option<Known> {
         let doll = doll_of(host, id)?;
         let d = DOLL.get(host, Holder::Entity(id)).into_iter().next()?;
-        Some(Known { doll, owner: d.owner, items: d.items, baubles: d.baubles, favour: d.favour, form_level: d.form_level, trades: d.trades })
+        Some(Known { doll, owner: d.owner, items: d.items, baubles: d.baubles, extensions: d.extensions, favour: d.favour, form_level: d.form_level, trades: d.trades })
     };
     let Some(mut k) = forget(id).or_else(saved) else { return Flow::Continue };
     if let Some(live) = goals::inventory(id) {
@@ -918,12 +948,93 @@ const ORDER_WAIT: Duration = Duration::from_secs(60);
 /// How long what changes a doll's things waits for it (until it is forgotten, in practice).
 const SAVE_WAIT: Duration = Duration::from_secs(7 * 24 * 3600);
 
-/// Doll `id` stands by.
-fn stand_by(host: &mut dyn ServerHost, id: u32) {
+// ---- The bell, and a doll whose chunk isn't loaded ----
+//
+// A doll left behind in an unloaded chunk has no tick to come in. The bell holds the chunk it was
+// last seen in until it does, or for `ORDER_WAIT`. Loaded again it has a new entity id, so it is
+// known by its own (`DollData::tag`).
+
+/// A far doll called by the bell.
+struct Called {
+    by: u128,
+    until: Instant,
+    /// Where it was last seen: the dimension, the block and its chunk, held for it.
+    dimension: String,
+    block: [i32; 3],
+}
+
+static CALLED: LazyLock<Mutex<HashMap<u64, Called>>> = LazyLock::new(Default::default);
+static BELL_TICKETS: std::sync::OnceLock<mod_api::TicketController> = std::sync::OnceLock::new();
+
+/// Holds the chunk of `block` for a called doll, or lets it go.
+fn hold_chunk(host: &mut dyn ServerHost, dimension: &str, block: [i32; 3], on: bool) -> bool {
+    let Some(&controller) = BELL_TICKETS.get() else { return false };
+    let Some(level) = host.level(dimension) else { return false };
+    let Some(chunk) = level.chunk_ref(host, [block[0] >> 4, block[2] >> 4]) else { return false };
+    chunk.set_mod_forced(host, controller, mod_api::TicketOwner::Block(block), on, false)
+}
+
+/// Calls doll `id`, not ticking where it was last seen, to player `by`: whether it can be.
+fn call_far(host: &mut dyn ServerHost, id: u32, by: u128) -> bool {
+    let Some(s) = seen(id) else { return false };
+    let Some(tag) = TAGS.lock().ok().and_then(|t| t.get(&id).copied()) else { return false };
+    let block = block_under(s.at);
+    // Held already (rung twice), it stays held.
+    let _ = hold_chunk(host, &s.dimension, block, true);
+    let old = CALLED.lock().ok().and_then(|mut c| {
+        c.insert(tag, Called { by, until: Instant::now() + ORDER_WAIT, dimension: s.dimension.clone(), block })
+    });
+    if let Some(old) = old.filter(|o| o.block != block || o.dimension != s.dimension) {
+        release(host, &old);
+    }
+    true
+}
+
+/// Lets go of the chunk held for `called`, unless another called doll waits in the same block.
+fn release(host: &mut dyn ServerHost, called: &Called) {
+    let shared = CALLED.lock().is_ok_and(|c| c.values().any(|o| o.block == called.block && o.dimension == called.dimension));
+    if !shared {
+        hold_chunk(host, &called.dimension, called.block, false);
+    }
+}
+
+/// The called dolls that never came: their chunks are let go.
+fn drop_late_calls(host: &mut dyn ServerHost) {
+    let now = Instant::now();
+    let late: Vec<Called> = CALLED
+        .lock()
+        .map(|mut c| {
+            let tags: Vec<u64> = c.iter().filter(|(_, o)| o.until < now).map(|(&t, _)| t).collect();
+            tags.iter().filter_map(|t| c.remove(t)).collect()
+        })
+        .unwrap_or_default();
+    for called in &late {
+        release(host, called);
+    }
+}
+
+/// Doll `id`'s own tick, loaded again: if the bell called it, it goes to the ringer and stands by.
+fn answer_call(host: &mut dyn ServerHost, id: u32, tag: u64) -> bool {
+    let Some(called) = CALLED.lock().ok().and_then(|mut c| c.remove(&tag)) else { return false };
+    release(host, &called);
+    let Some(p) = host.server_players().into_iter().find(|p| p.uuid == called.by) else { return false };
+    // A ringer gone to another dimension since is not followed, as none are called from one.
+    if !teleport_mob(host, &p.dimension, id, p.position) {
+        return false;
+    }
+    stand_by(host, id, &p.dimension, p.position);
+    true
+}
+
+/// Doll `id` stands by where it has been brought: at `at` in `dimension`, its block from now on.
+fn stand_by(host: &mut dyn ServerHost, id: u32, dimension: &str, at: [f64; 3]) {
     let holder = Holder::Entity(id);
     if DOLL.has(host, holder).unwrap_or(false) {
         let mut data = DOLL.get(host, holder).unwrap_or_default();
         data.mode = goals::STANDBY;
+        data.standby_at = Some(block_under(at));
+        data.standby_in = Some(dimension.to_owned());
+        goals::set_standby_at(id, data.standby_at);
         tell_state(id, &data);
         let _ = DOLL.set(host, holder, data);
     }
@@ -1044,6 +1155,15 @@ fn belongings(k: &Known) -> Vec<ItemStack> {
     if !worn.is_empty() {
         let data = item.extra.get_or_insert_with(|| Box::new(StackData::default()));
         data.container.extend(worn);
+    }
+    // Its extension parts ride in one stack's own container: there is no room for nine more slots.
+    let parts: Vec<(u8, ItemStack)> =
+        k.extensions.iter().enumerate().filter_map(|(i, s)| Some((i as u8, s.clone()?))).collect();
+    if !parts.is_empty() {
+        let mut holder = ItemStack::new("minecraft:paper", 1);
+        holder.extra = Some(Box::new(StackData { container: parts, ..StackData::default() }));
+        let data = item.extra.get_or_insert_with(|| Box::new(StackData::default()));
+        data.container.push((EXTENSIONS_IN_ITEM, holder));
     }
     if k.favour > 0 {
         let data = item.extra.get_or_insert_with(|| Box::new(StackData::default()));
@@ -1361,6 +1481,22 @@ fn baubles_in(stack: &ItemStack) -> Vec<Option<ItemStack>> {
     b
 }
 
+/// Where a doll item keeps its doll's extension parts: past Joon's trades, short of the favour.
+const EXTENSIONS_IN_ITEM: u8 = 247;
+
+/// The extension parts a doll item carries.
+fn extensions_in(stack: &ItemStack) -> Vec<Option<ItemStack>> {
+    let mut parts = vec![None; remote::SLOTS];
+    for (_, holder) in stack.container().iter().filter(|(i, _)| *i == EXTENSIONS_IN_ITEM) {
+        for (i, s) in holder.container() {
+            if let Some(slot) = parts.get_mut(usize::from(*i)) {
+                *slot = Some(s.clone());
+            }
+        }
+    }
+    parts
+}
+
 fn items_in(stack: &ItemStack, slots: usize) -> Vec<Option<ItemStack>> {
     let mut raw = vec![None; BAUBLES_IN_ITEM];
     for (i, s) in stack.container() {
@@ -1643,6 +1779,9 @@ fn store_some(items: &mut [Option<ItemStack>], stack: &ItemStack, max: u32) -> u
 /// block across and 2.75 tall, not the small box it stands on.
 /// Whether `player` wears an Eirin doll on their head, its AI on.
 fn wears_eirin(player: u128) -> bool {
+    if worn::wears(player, goals::EIRIN) {
+        return true;
+    }
     goals::riders().into_iter().any(|id| known(id).is_some_and(|k| k.owner == player && k.doll.name == goals::EIRIN))
 }
 
@@ -1650,7 +1789,9 @@ fn add_riding_effect(host: &mut dyn ServerHost, owner: u128, effect: &str, ampli
     let Some(player) = host.player(owner) else { return };
     let Some(living) = host.living(player.entity()) else { return };
     let Some(key) = host.effect_key(effect) else { return };
-    living.add_effect(host, &mod_api::ActiveEffect::new(key, 60, amplifier, true, false, false));
+    // The mod's own effects show their icon, as nothing else tells of them.
+    let icon = effect.starts_with("alice_dolls_native:");
+    living.add_effect(host, &mod_api::ActiveEffect::new(key, 60, amplifier, true, false, icon));
 }
 
 fn entity_in_level(host: &dyn Host, dimension: &str, id: u32) -> Option<mod_api::EntityRef> {
@@ -1970,6 +2111,11 @@ fn on_doll_screen(host: &dyn ClientHost, screen: &mod_api::ScreenView<'_>) -> bo
     screen.menu.is_some_and(|menu| menu.starts_with("alice_dolls_native:inventory_"))
         && screen.title.is_some_and(|t| host.text_string(t).ok().as_deref() == Some(view.title.as_str()))
 }
+/// The key that opens the storage doll on your back.
+const BACK_KEY: &str = "open_back";
+/// What each player wears on their back, by the player's name, as the server last said: the dolls,
+/// and none for a backpack beside one.
+static CLIENT_WORN: LazyLock<Mutex<HashMap<String, Vec<Option<&'static Doll>>>>> = LazyLock::new(Default::default);
 /// Wheel turns over a doll screen on this client, not yet sent to the server.
 static CLIENT_SCROLL: Mutex<i32> = Mutex::new(0);
 
@@ -2037,19 +2183,25 @@ const PRIZE_FAVOUR: u32 = 10;
 const AYA_SPEED_MAX: u8 = 9;
 
 /// How many of `owner`'s Aya dolls are riding them now.
+/// The Speed amplifier of `ayas` Ayas: two levels each.
+fn aya_speed(ayas: u32) -> i32 {
+    i32::from(u8::try_from(ayas.max(1) * 2 - 1).unwrap_or(u8::MAX).min(AYA_SPEED_MAX))
+}
+
+/// How many Ayas ride `owner`'s head, with those on their back counted twice.
 fn riding_ayas(host: &mut dyn ServerHost, owner: u128) -> u32 {
     let ayas: Vec<u32> = KNOWN
         .lock()
         .map(|k| k.iter().filter(|(_, k)| k.owner == owner && k.doll.name == goals::AYA).map(|(id, _)| *id).collect())
         .unwrap_or_default();
-    let mut n = 0;
+    let mut n = worn::back_ayas(owner);
     for id in ayas {
         let holder = Holder::Entity(id);
         if host.entity(id).is_none() || !DOLL.has(host, holder).unwrap_or(false) {
             continue;
         }
         let d = DOLL.get(host, holder).unwrap_or_default();
-        if d.enabled && d.mode == goals::RIDE && d.owner == owner {
+        if d.enabled && goals::base_mode(d.mode) == goals::RIDE && d.owner == owner {
             n += 1;
         }
     }
@@ -2183,7 +2335,7 @@ const A_CANCEL: usize = 9 + 4;
 
 /// What a doll is doing, in a word or two, as Alice's panel shows it.
 fn doing(mode: u8) -> &'static str {
-    match mode {
+    match goals::base_mode(mode) {
         goals::STANDBY => "Standby",
         goals::PATROL => "Patrol",
         goals::FOLLOW => "Follow",
@@ -2442,6 +2594,7 @@ impl Mod {
                         owner: uuid,
                         items: goals::inventory(id).unwrap_or_else(|| data.items.clone()),
                         baubles: data.baubles.clone(),
+                        extensions: data.extensions.clone(),
                         favour: data.favour,
                         form_level: data.form_level,
                         trades: data.trades.clone(),
@@ -2450,7 +2603,7 @@ impl Mod {
                     if host.give_doll_stack(uuid, stack).is_some() {
                         // No room: it comes to its owner instead, as the bell calls it.
                         if dimension == to && teleport_mob(host, &to, id, at) {
-                            stand_by(host, id);
+                            stand_by(host, id, &to, at);
                         }
                         return;
                     }
@@ -2686,6 +2839,7 @@ impl Mod {
             owner: lost.owner,
             items: goals::inventory(hurt).unwrap_or_else(|| lost.items.clone()),
             baubles: lost.baubles.clone(),
+            extensions: lost.extensions.clone(),
             favour: lost.favour,
             form_level: lost.form_level,
             trades: lost.trades.clone(),
@@ -2729,7 +2883,7 @@ impl Mod {
         }
         // A lever or any redstone signal on it switches it off.
         let anchor = anchor.filter(|&p| level.best_neighbor_signal(host, p).is_some_and(|signal| signal == 0) && d2(p) <= ANCHOR_RANGE * ANCHOR_RANGE);
-        let patrol = data.enabled && data.mode == goals::PATROL;
+        let patrol = data.enabled && goals::base_mode(data.mode) == goals::PATROL;
         let nitori = doll_of(host, id).is_some_and(|d| d.name == goals::NITORI);
         // Nitori's home is a Doll Charger beside her anchor, where there is one: she stands on it.
         let home = |host: &mut dyn ServerHost, p: [i32; 3]| {
@@ -3058,6 +3212,21 @@ impl Mod {
             let _ = DOLL.set(host, holder, data);
             return Flow::Cancel;
         }
+        // Reimu's and Marisa's: patrol, and the head, at twice the strength.
+        if sneaking && held == Some("minecraft:ink_sac") && let Some(strong) = strong_mode(name) {
+            data.mode = if data.mode == strong { goals::STANDBY } else { strong };
+            data.enabled = true;
+            if data.mode == goals::STRONG_PATROL
+                && let Some(at) = host.entity(id).and_then(|e| e.position(host))
+            {
+                data.anchor = nearest_anchor(&player.dimension, player.uuid, at);
+            }
+            say(host, id, &data, 1, mode_name(data.mode));
+            click(host, id);
+            tell_state(id, &data);
+            let _ = DOLL.set(host, holder, data);
+            return Flow::Cancel;
+        }
         if sneaking && held == Some(BLOOM_ITEM) && name == goals::YUUKA {
             data.mode = if data.mode == goals::BLOOM { goals::STANDBY } else { goals::BLOOM };
             data.enabled = true;
@@ -3117,6 +3286,7 @@ impl Mod {
                     owner: player.uuid,
                     items,
                     baubles: data.baubles.clone(),
+                    extensions: data.extensions.clone(),
                     favour: data.favour,
                     form_level: data.form_level,
                     trades: data.trades.clone(),
@@ -3175,6 +3345,18 @@ impl Mod {
                 if let Ok(mut pending) = PENDING.lock() {
                     pending.push((player.uuid, id));
                 }
+                return Flow::Cancel;
+            }
+            // An extension part opens her screen, to put it in its row.
+            Some(item) if remote::is_extension(item) => {
+                if let Ok(mut pending) = PENDING.lock() {
+                    pending.push((player.uuid, id));
+                }
+                return Flow::Cancel;
+            }
+            // The Remote Controller: her receiver answers it.
+            Some(remote::CONTROLLER) => {
+                remote::start(host, player.uuid, id);
                 return Flow::Cancel;
             }
             // A doll puts on armour or a shield it is handed, taking off what it had there.
@@ -3504,13 +3686,18 @@ impl Mod {
             if host.entity(id).is_some() {
                 if teleport_mob(host, &player.dimension, id, at) {
                     came += 1;
-                    stand_by(host, id);
+                    stand_by(host, id, &player.dimension, at);
                 }
                 continue;
             }
             // A doll whose level isn't in place comes in its own next tick, if it is in the
             // player's dimension.
             if seen(id).is_some_and(|s| s.dimension != player.dimension) {
+                continue;
+            }
+            // Left behind in a chunk that isn't loaded, it has no next tick: that is loaded for it.
+            if seen(id).is_some_and(|s| s.when.elapsed() >= SEEN_FRESH) && call_far(host, id, player.uuid) {
+                coming += 1;
                 continue;
             }
             let to = player.dimension.clone();
@@ -3520,7 +3707,7 @@ impl Mod {
                 ORDER_WAIT,
                 Box::new(move |_: &Mod, host: &mut dyn ServerHost| {
                     if teleport_mob(host, &to, id, at) {
-                        stand_by(host, id);
+                        stand_by(host, id, &to, at);
                     }
                 }),
             );
@@ -3689,7 +3876,9 @@ impl Mod {
         }
         let already = OPEN.lock().is_ok_and(|open| open.contains_key(&player));
         let has_data = DOLL.has(host, holder).unwrap_or(false);
-        if already || goals::chest_open().is_some() || !has_data {
+        // One on a player's back has no jobs to hold still for its screen.
+        let carried = worn::carried(id).is_some();
+        if already || (goals::chest_open().is_some() && !carried) || !has_data {
             debug(host, &format!(
                 "inventory {id}: not opened (screen already open {already}, doll held open {:?}, doll data {has_data})",
                 goals::chest_open()
@@ -3735,12 +3924,15 @@ impl Mod {
         OUTLINES_LOGGED.store(false, std::sync::atomic::Ordering::Relaxed);
         if name == goals::NITORI {
             let fe = goals::energy(id).unwrap_or(data.energy);
-            host.action_bar(player, Text::literal(format!("Nitori: {fe} / {} FE · the last cell of the 3x3 below is her battery slot", goals::NITORI_FE)));
+            host.action_bar(player, Text::literal(format!("Nitori: {fe} / {} FE · the last cell of the 3x3 below is her battery slot · the chip row: extension parts", goals::NITORI_FE)));
         } else if size > goals::ARMOUR_SLOTS + 1 && !joon {
             host.action_bar(player, Text::literal("Last 4 slots: armour (helmet last) · the one before: shield · the 3x3 below: baubles"));
         }
         if let Ok(mut views) = MENU_VIEWS.lock() {
             views.insert(player, net::Menu { title, total: size, offset, view, empty: vec![false; view], switch_window: switch.then_some(window), big: Vec::new(), big_clicks: true });
+        }
+        if carried {
+            return;
         }
         goals::set_chest_open(Some(id));
         if let Some(doll) = doll_of(host, id) {
@@ -4077,6 +4269,7 @@ impl Mod {
             owner: player.uuid,
             items,
             baubles: baubles_in(&taken),
+            extensions: extensions_in(&taken),
             anchor,
             favour,
             form_level,
@@ -4282,8 +4475,19 @@ fn receive_doll_packet(channel: &str, data: &[u8]) {
                 *c = menu;
             }
         }
+        net::WORN => {
+            if let Some(worn) = net::decode_worn(data)
+                && let Ok(mut c) = CLIENT_WORN.lock()
+            {
+                *c = worn
+                    .into_iter()
+                    .map(|(player, items)| (player, items.iter().map(|i| doll_for_item(i)).collect()))
+                    .collect();
+            }
+        }
         net::JOON => joon_ui::receive(data),
         net::NITORI_AT => nitori::receive_at(data),
+        net::REMOTE => remote::receive_state(data),
         net::NITORI_FE => {
             if let Ok(mut c) = CLIENT_NITORI_FE.lock() {
                 *c = net::decode_nitori_fe(data);
@@ -4323,6 +4527,10 @@ impl mod_api::IPayloadHandler for DollPacket {
             {
                 enders.push(player.uuid());
             }
+        } else if self.0 == net::OPEN_BACK {
+            if let Ok(player) = context.player() {
+                worn::ask(player.uuid());
+            }
         } else if self.0 == net::BIG_CLICK {
             if let Ok(player) = context.player()
                 && let Some((slot, right, shift)) = net::decode_big_click(&bytes.0)
@@ -4352,6 +4560,12 @@ impl mod_api::IPayloadHandler for DollPacket {
                 && let Some((id, jobs)) = net::decode_jobs(&bytes.0)
             {
                 nitori::receive_jobs(player.uuid(), id, jobs);
+            }
+        } else if self.0 == net::REMOTE_INPUT {
+            if let Ok(player) = context.player()
+                && let Some(input) = net::decode_remote_input(&bytes.0)
+            {
+                remote::receive_input(player.uuid(), input);
             }
         } else if context.client_host().is_ok() {
             receive_doll_packet(self.0, &bytes.0);
@@ -4390,7 +4604,12 @@ fn send_doll_packet(host: &mut dyn ServerHost, uuid: u128, channel: &str, bytes:
     /// A doll item that carries an inventory lists it, as a shulker box does.
     fn doll_tooltip(host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {
         let Some(stack) = ItemStack::from_game(host, event.stack) else { return };
-        let held = stack.container();
+        // Its extension parts by name, not the stack that holds them.
+        let held: Vec<(u8, ItemStack)> = stack
+            .container()
+            .iter()
+            .flat_map(|(i, s)| if *i == EXTENSIONS_IN_ITEM { s.container().to_vec() } else { vec![(*i, s.clone())] })
+            .collect();
         for (_, s) in held.iter().take(TOOLTIP_STACKS) {
             let line = format!("§7{} x{}", item_label(&s.item), s.count);
             event.lines.push((host.text_from_legacy(&line).unwrap_or_else(|_| Text::literal(&line)), u32::MAX));
@@ -4470,6 +4689,12 @@ fn handled(result: Flow) -> Option<InteractionResult> {
 impl Hooks for Mod {
     fn register(&self, reg: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
         doll_menu::register(reg);
+        let _ = BELL_TICKETS.set(reg.register_ticket_controller("bell", true));
+        reg.register_key_mapping(
+            mod_api::KeyRegistration::new(BACK_KEY, "key.keyboard.n")
+                .label("key.alice_dolls_native.open_back")
+                .context(mod_api::KeyConflictContext::InGame),
+        );
         for doll in DOLLS.iter() {
             let item = reg.item_key(doll.item);
             reg.item_part(item, DollItem);
@@ -4498,6 +4723,9 @@ impl Hooks for Mod {
         for channel in [net::FX, net::MENU, net::PHOTO] {
             payloads.play_to_client(mod_api::PayloadId(channel.into()), Some(std::sync::Arc::new(DollPacket(channel))));
         }
+        // What is worn on the back: optional both ways, so a client without it still joins.
+        payloads.optional().play_to_client(mod_api::PayloadId(net::WORN.into()), Some(std::sync::Arc::new(DollPacket(net::WORN))));
+        payloads.optional().play_to_server(mod_api::PayloadId(net::OPEN_BACK.into()), std::sync::Arc::new(DollPacket(net::OPEN_BACK)));
         // Joon's screens: optional, so a client without it still joins.
         payloads.optional().play_to_client(mod_api::PayloadId(net::JOON.into()), Some(std::sync::Arc::new(DollPacket(net::JOON))));
         payloads.optional().play_to_server(mod_api::PayloadId(net::JOON_ACT.into()), std::sync::Arc::new(DollPacket(net::JOON_ACT)));
@@ -4505,6 +4733,9 @@ impl Hooks for Mod {
         payloads.optional().play_to_client(mod_api::PayloadId(net::NITORI_AT.into()), Some(std::sync::Arc::new(DollPacket(net::NITORI_AT))));
         payloads.optional().play_to_client(mod_api::PayloadId(net::NITORI_FE.into()), Some(std::sync::Arc::new(DollPacket(net::NITORI_FE))));
         payloads.optional().play_to_server(mod_api::PayloadId(net::NITORI_JOBS.into()), std::sync::Arc::new(DollPacket(net::NITORI_JOBS)));
+        // The Remote Controller: optional both ways, so a client without it still joins.
+        payloads.optional().play_to_client(mod_api::PayloadId(net::REMOTE.into()), Some(std::sync::Arc::new(DollPacket(net::REMOTE))));
+        payloads.optional().play_to_server(mod_api::PayloadId(net::REMOTE_INPUT.into()), std::sync::Arc::new(DollPacket(net::REMOTE_INPUT)));
     }
 
     /// Marisa's stars and Reimu's amulets, as danmaku facing the camera: a star a yellow glow with a
@@ -4528,6 +4759,7 @@ impl Hooks for Mod {
     }
 
     fn submit_custom_geometry(&self, host: &dyn ClientHost, event: &mut SubmitCustomGeometryEvent<'_>) {
+        remote::draw_aim(host, &mut *event.draw);
         let shots = shots_shown();
         let beams = beams_shown();
         let marked = HIGHLIGHT
@@ -4639,7 +4871,7 @@ impl Hooks for Mod {
             joon_ui::draw(host, event.draw, event.screen.rect, event.screen.mouse);
             return;
         }
-        let Some(net::Menu { title: name, total: size, offset, view, empty, big, .. }) = CLIENT_MENU.lock().ok().and_then(|v| v.clone()) else {
+        let Some(net::Menu { title: name, total: size, offset, view, empty, big, switch_window, .. }) = CLIENT_MENU.lock().ok().and_then(|v| v.clone()) else {
             return;
         };
         if event.screen.title.is_none_or(|t| host.text_string(t).ok().as_deref() != Some(name.as_str())) {
@@ -4654,6 +4886,13 @@ impl Hooks for Mod {
                 event.draw.fill([sx, sy, 16.0, 16.0], 0xFF8B_8B8B);
                 event.draw.gui_draw_item_with(&stack, [sx, sy], Some(&short_count(*count)));
             }
+        }
+        // The extension row: a chip's outline in each empty slot, as the armour slots have theirs.
+        let row = doll_menu::extension_row(view, name.starts_with(goals::JOON), switch_window.is_some());
+        for (k, _) in empty.iter().skip(view).take(remote::SLOTS).enumerate().filter(|(_, e)| **e) {
+            let i = row + k;
+            let (sx, sy) = (x + 8.0 + 18.0 * (i % 9) as f32, y + 18.0 + 18.0 * (i / 9) as f32);
+            event.draw.sprite("alice_dolls_native:gui/extension_slot", [0.0, 0.0, 16.0, 16.0], [sx, sy, 16.0, 16.0], None);
         }
         if name.starts_with(goals::NITORI) {
             nitori_screen(event, view, CLIENT_NITORI_FE.lock().ok().and_then(|c| *c));
@@ -4799,6 +5038,7 @@ impl Hooks for Mod {
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
         joon_ui::tick(host);
         nitori::client_tick(host);
+        remote::client_tick(host);
         // Her photo taken: the HUD as it was.
         let pov_over = AYA_POV.lock().is_ok_and(|p| p.is_none());
         if pov_over && let Some(mode) = AYA_HUD.lock().ok().and_then(|mut h| h.take()) {
@@ -4807,6 +5047,9 @@ impl Hooks for Mod {
         let clicks: Vec<(usize, bool, bool)> = CLIENT_BIG.lock().map(|mut c| std::mem::take(&mut *c)).unwrap_or_default();
         for (slot, right, shift) in clicks {
             let _ = host.send_payload_to_server(&mod_api::PayloadId(net::BIG_CLICK.into()), mod_api::PayloadBytes(net::encode_big_click(slot, right, shift)));
+        }
+        if host.consume_click("alice_dolls_native", BACK_KEY) {
+            let _ = host.send_payload_to_server(&mod_api::PayloadId(net::OPEN_BACK.into()), mod_api::PayloadBytes(Vec::new()));
         }
         if CLIENT_ENDER.swap(false, std::sync::atomic::Ordering::Relaxed) {
             let _ = host.send_payload_to_server(&mod_api::PayloadId(net::ENDER.into()), mod_api::PayloadBytes(Vec::new()));
@@ -4848,8 +5091,52 @@ impl Hooks for Mod {
         *event.text = Some(favour_tag(doll.name, level, into, need) + &health_tag(health, max));
     }
 
+    /// Driving a doll with the Remote Controller: the keys are hers, the player stands still.
+    fn movement_input(&self, _: &dyn ClientHost, event: &mut mod_api::MovementInputEvent) {
+        remote::take_keys(event);
+    }
+
+    fn interaction_key_mapping_triggered(&self, _: &mut dyn ClientHost, event: &mut mod_api::InteractionKeyMappingTriggeredEvent) -> Flow {
+        if !remote::driving() {
+            return Flow::Continue;
+        }
+        event.swing_hand = false;
+        Flow::Cancel
+    }
+
+    fn mouse_scrolling(&self, host: &mut dyn ClientHost, event: &mut mod_api::MouseScrollingEvent) -> Flow {
+        if host.playing() && remote::scrolled(event.scroll[1]) { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn render_hand(&self, _: &dyn ClientHost, _: &mut mod_api::RenderHandEvent<'_, '_>) -> Flow {
+        if remote::through_camera() { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn block_highlight(&self, _: &dyn ClientHost, _: &mut mod_api::BlockHighlightEvent) -> Flow {
+        if remote::driving() { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn render_gui_post(&self, host: &dyn ClientHost, event: &mut mod_api::RenderGuiPostEvent<'_>) {
+        remote::draw_hud(host, &mut *event.draw);
+    }
+
+    /// The Remote Controller used on nothing: her owner's nearest Nitori with a Receiver answers.
+    fn right_click_item(&self, host: HostSide<'_>, event: &mut mod_api::RightClickItemEvent<'_>) -> Flow {
+        let item = event.click.stack.item();
+        match host {
+            HostSide::Server(host) if item.id(host) == remote::CONTROLLER => remote::call(host, event.click.player),
+            HostSide::Client(host) if item.id(host) == remote::CONTROLLER => {}
+            _ => return Flow::Continue,
+        }
+        *event.cancellation_result = InteractionResult::Success;
+        Flow::Cancel
+    }
+
     /// While Aya's photo is being taken, the camera is hers.
     fn camera_pose(&self, _host: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
+        if let Some(eye) = remote::camera(f64::from(event.partial)) {
+            *event.position = eye;
+        }
         let Ok(mut pov) = AYA_POV.lock() else { return };
         let Some((photo, frames)) = pov.as_mut() else { return };
         *event.position = photo.eye;
@@ -4975,14 +5262,16 @@ impl Hooks for Mod {
             {
                 views.remove(&event.uuid);
             }
-            goals::set_chest_open(None);
+            if inventory.is_some_and(|id| worn::carried(id).is_none()) {
+                goals::set_chest_open(None);
+            }
         }
         if doll_menu::release(host, event.uuid, Some(event.window))
             && let Ok(mut views) = MENU_VIEWS.lock()
         {
             views.remove(&event.uuid);
         }
-        if let Some(id) = inventory.or(bauble) {
+        if let Some(id) = inventory.or(bauble).filter(|id| worn::carried(*id).is_none()) {
             if let Ok(data) = DOLL.get(host, Holder::Entity(id)) {
                 goals::put_inventory(id, data.items.clone());
                 goals::set_baubles(id, worn_names(&data.baubles));
@@ -5047,12 +5336,20 @@ impl Hooks for Mod {
             owner: player.uuid,
             items,
             baubles: data.baubles.clone(),
+            extensions: data.extensions.clone(),
             favour: data.favour,
             form_level: data.form_level,
             trades: data.trades.clone(),
         };
         give_or_drop(host, &player, belongings(&k));
         Flow::Cancel
+    }
+
+    /// Chunks the bell held when the server last stopped: nobody waits for those dolls now.
+    fn validate_tickets(&self, _: &mut dyn ServerHost, event: &mut mod_api::ValidateTicketsEvent<'_>) {
+        for (block, _) in event.validation.block_tickets() {
+            event.validation.remove_block_tickets(block);
+        }
     }
 
     /// At the end of each server tick: where every player is, for the dolls that follow, ride and dig
@@ -5062,6 +5359,8 @@ impl Hooks for Mod {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd { .. }) {
             return;
         }
+        drop_late_calls(host);
+        remote::server_tick(host);
         let players = host.server_players();
         let placed: Vec<(u128, mod_api::Hand, ItemStack)> = CREATIVE_PLACED.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
         for (uuid, hand, doll) in placed {
@@ -5155,6 +5454,7 @@ impl Hooks for Mod {
         self.joon_tick(host);
         self.nitori_tick(host);
         self.send_fx(host, &players);
+        worn::tick(host, &players);
         // Doll screens: each viewer's client told of theirs when it changes, and when it closes.
         count_big(host);
         let views: HashMap<u128, Vec<u8>> =
@@ -5213,9 +5513,50 @@ impl Hooks for Mod {
         event.listened = true;
     }
 
+    /// The storage doll on a player's back, opened in their own tick, when their level is in place.
+    fn player_tick_post(&self, host: HostSide<'_>, event: &mut mod_api::PlayerTickPostEvent) {
+        let HostSide::Server(host) = host else { return };
+        if let Some(id) = worn::player_tick(host, event.player) {
+            self.open_inventory(host, event.player.uuid(), id);
+        }
+    }
+
+    /// A menu's stand that a crash left behind goes as it loads.
+    fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut mod_api::EntityJoinLevelEvent<'_>) -> Flow {
+        let stale = event.loaded_from_disk
+            && event.kind == "minecraft:armor_stand"
+            && host
+                .entity(event.entity)
+                .and_then(|e| e.tags(host))
+                .is_some_and(|tags| tags.iter().any(|tag| tag == doll_menu::STAND_TAG));
+        if stale { Flow::Cancel } else { Flow::Continue }
+    }
+
+    /// A Germany Doll's help with wood.
+    fn player_break_speed(&self, host: HostSide<'_>, event: &mut mod_api::PlayerBreakSpeedEvent) -> Flow {
+        worn::break_speed(host, event);
+        Flow::Continue
+    }
+
+    /// The dolls a player wears, on their back.
+    fn render_player_post(&self, host: &dyn ClientHost, event: &mut mod_api::RenderPlayerPostEvent<'_>) {
+        let Some(dolls) = CLIENT_WORN.lock().ok().and_then(|w| w.get(event.who.name).cloned()) else { return };
+        let body = event.parts.and_then(|p| p.get(mod_api::HumanoidPart::Body)).map(|p| p.pose);
+        let many = dolls.len();
+        for (i, doll) in dolls.into_iter().enumerate() {
+            if let Some(doll) = doll {
+                model::draw_worn(host, event.player, event.draw, doll, body, i, many);
+            }
+        }
+    }
+
     /// Tells the goals each doll's state, and passes on what the dolls said.
     fn entity_tick_post(&self, host: &mut dyn ServerHost, event: &mut EntityTickPostEvent<'_>) {
         doll_menu::tick_ender(host, event.entity);
+        // A worn doll's carrier does what waited for it, as a doll does in its tick.
+        if event.kind == "minecraft:armor_stand" && worn::stand_tick(host, event.entity) {
+            self.run_later(host, event.entity);
+        }
         if let Some(level) = host.entity(event.entity).and_then(|entity| entity.level(host))
             && let Ok(mut pending) = TRAMPLES.lock()
         {
@@ -5279,7 +5620,7 @@ impl Hooks for Mod {
                 Box::new(move |_: &Mod, host: &mut dyn ServerHost| {
                     let data = DOLL.get(host, Holder::Entity(from)).unwrap_or_default();
                     // On its owner's head, a doll keeps its reports to itself: only what must be said is.
-                    if data.mode == goals::RIDE && level > 0 {
+                    if goals::base_mode(data.mode) == goals::RIDE && level > 0 {
                         return;
                     }
                     say(host, from, &data, level, &text);
@@ -5291,7 +5632,8 @@ impl Hooks for Mod {
         let enders: Vec<u128> = ENDERS.lock().map(|mut e| std::mem::take(&mut *e)).unwrap_or_default();
         for player in enders {
             let Some((doll, _)) = OPEN.lock().ok().and_then(|o| o.get(&player).copied()) else { continue };
-            let mine = known(doll).is_some_and(|k| k.doll.name == goals::MOSCOW && k.owner == player);
+            let mine = known(doll).is_some_and(|k| k.doll.name == goals::MOSCOW && k.owner == player)
+                || (worn::carried(doll) == Some(player) && doll_of(host, doll).is_some_and(|d| d.name == goals::MOSCOW));
             if mine {
                 self.at_doll(host, doll, ORDER_WAIT, Box::new(move |m: &Mod, host: &mut dyn ServerHost| m.open_ender(host, player, doll)));
             }
@@ -5404,6 +5746,7 @@ impl Hooks for Mod {
         if joon_play::is_visiting(event.entity) {
             self.visit_tick(host, event.entity);
         }
+        remote::doll_tick(host, event.entity);
         let asked: Vec<(u128, u32)> = PENDING_BAUBLES.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
         for (player, doll) in asked {
             self.at_doll(host, doll, ORDER_WAIT, Box::new(move |m: &Mod, host: &mut dyn ServerHost| m.open_baubles(host, player, doll)));
@@ -5469,6 +5812,16 @@ impl Hooks for Mod {
         // A broom (Magic Brooms) is a player's mount: no doll shoots it.
         if event.kind.starts_with("horizon_magic_brooms:") {
             goals::spare_mount(event.entity);
+            // Who is on it: Patchouli may shoot another player's.
+            let riders = host.entity(event.entity).and_then(|e| e.passengers(host)).unwrap_or_default();
+            let rider = PLAYER_IDS.lock().ok().and_then(|ids| riders.iter().find_map(|r| ids.get(&r.id()).copied()));
+            goals::set_rider(event.entity, rider);
+            if goals::take_struck(event.entity)
+                && let Some(broom) = host.entity(event.entity)
+                && broom.eject_passengers(host)
+            {
+                goals::set_rider(event.entity, None);
+            }
         }
         if event.kind == LEGACY_KIND {
             self.convert_legacy(host, event.entity);
@@ -5531,6 +5884,9 @@ impl Hooks for Mod {
         for old in claim_tag(id, data.tag) {
             debug(host, &format!("tick {id}: the doll known as {old} until it was loaded again"));
         }
+        if answer_call(host, id, data.tag) {
+            return;
+        }
         // What it carries is saved with it every tick: a save that was missed is made up here,
         // before its level goes or the doll is picked up.
         if goals::chest_open() != Some(id)
@@ -5548,15 +5904,29 @@ impl Hooks for Mod {
             && let (Some(at), Some(level)) = (e.position(host), e.level(host))
         {
             let dimension = level.dimension_id().to_owned();
-            SEEN.lock().ok().map(|mut s| s.insert(id, Seen { dimension, at, mode: data.mode, enabled: data.enabled, when: Instant::now() }));
+            SEEN.lock().ok().map(|mut s| s.insert(id, Seen { dimension: dimension.clone(), at, mode: data.mode, enabled: data.enabled, when: Instant::now() }));
             // Put on standby, it keeps to the block it is on; set to any other mode, it lets it go.
-            let block = standby_block(data.mode, data.standby_at, at);
-            if block != data.standby_at {
+            // Through a portal, it keeps to where it came out. (One saved before 0.47.6 has no
+            // dimension with its block: this one.)
+            let kept = data.standby_at.filter(|_| data.standby_in.as_ref().is_none_or(|d| *d == dimension));
+            let block = standby_block(data.mode, kept, at);
+            let block_in = block.map(|_| dimension.clone());
+            if block != data.standby_at || block_in != data.standby_in {
                 data.standby_at = block;
+                data.standby_in = block_in;
                 let _ = DOLL.set(host, holder, data.clone());
             }
+            // Taken far off it, it goes back, once its block's chunk is there to stand in.
+            if let Some(b) = block
+                && goals::far_off_standby(b, at)
+                && !goals::on_mission(id)
+                && !goals::driven(id)
+                && host.chunk(level, [b[0] >> 4, b[2] >> 4]).is_some()
+            {
+                teleport_mob(host, &dimension, id, [f64::from(b[0]) + 0.5, f64::from(b[1]), f64::from(b[2]) + 0.5]);
+            }
         }
-        goals::set_standby_at(id, if data.mode == goals::STANDBY { data.standby_at } else { None });
+        goals::set_standby_at(id, data.standby_at);
         let (level, into, need) = favour_level(data.favour);
         goals::set_level(id, level);
         if let Some(doll) = doll_of(host, id) {
@@ -5575,12 +5945,11 @@ impl Hooks for Mod {
         }
         // Aya on her owner's head: two levels of Speed for each Aya riding them (two Ayas, Speed IV).
         // Patchouli on her owner's head: Slowness while she rides.
-        let riding_name = known(id).map(|k| k.doll.name).filter(|_| data.enabled && data.mode == goals::RIDE);
+        let riding_name = known(id).map(|k| k.doll.name).filter(|_| data.enabled && goals::base_mode(data.mode) == goals::RIDE);
         let due_now = host.entity(id).is_some_and(|_| ANCHOR_TICKS.lock().is_ok_and(|t| t.get(&id).copied().unwrap_or(0) == 0));
         if riding_name == Some(goals::AYA) && due_now {
-            let ayas = riding_ayas(host, data.owner).max(1);
-            let amplifier = u8::try_from(ayas * 2 - 1).unwrap_or(u8::MAX).min(AYA_SPEED_MAX);
-            add_riding_effect(host, data.owner, "minecraft:speed", i32::from(amplifier));
+            let ayas = riding_ayas(host, data.owner);
+            add_riding_effect(host, data.owner, "minecraft:speed", aya_speed(ayas));
         }
         // Eirin on her owner's head: Regeneration II while she rides.
         if riding_name == Some(goals::EIRIN) && due_now {
@@ -5589,13 +5958,21 @@ impl Hooks for Mod {
         if riding_name == Some(goals::PATCHOULI) && due_now {
             add_riding_effect(host, data.owner, "minecraft:slowness", 0);
         }
+        // What the others give from there: Haste, Strength, and the mod's own two.
+        if due_now && let Some((effect, amplifier)) = riding_name.and_then(worn::gift) {
+            add_riding_effect(host, data.owner, effect, amplifier);
+        }
         let viewer = OPEN.lock().ok().and_then(|o| o.iter().find(|(_, (d, _))| *d == id).map(|(p, _)| *p));
         if let Some(player) = viewer
             && let Some(contents) = host.menu_contents(player)
             && let Ok(mut v) = MENU_VIEWS.lock()
             && let Some(view) = v.get_mut(&player)
         {
-            view.empty = (0..view.view).map(|i| contents.get(i).is_none_or(Option::is_none)).collect();
+            // Her storage slots, then the row of extension slots.
+            let joon = view.title.starts_with(goals::JOON);
+            let row = doll_menu::extension_row(view.view, joon, view.switch_window.is_some());
+            let parts = if view.view > 0 && view.title != doll_menu::ENDER_TITLE { row..row + remote::SLOTS } else { 0..0 };
+            view.empty = (0..view.view).chain(parts).map(|i| contents.get(i).is_none_or(Option::is_none)).collect();
         }
         if let Some(uuid) = host.entity(id).and_then(|e| e.uuid(host))
             && let Ok(mut u) = UUIDS.lock()
@@ -5675,7 +6052,7 @@ impl Hooks for Mod {
         }
         // Every doll at work picks up what is dropped around it, but Yukari.
         let yukari = known(id).is_some_and(|k| k.doll.name == goals::YUKARI);
-        if !yukari && data.enabled && matches!(data.mode, goals::PATROL | goals::FOLLOW | goals::SECRET | goals::SECRET_ALL | goals::GIGA | goals::BLOOM) {
+        if !yukari && data.enabled && matches!(goals::base_mode(data.mode), goals::PATROL | goals::FOLLOW | goals::SECRET | goals::SECRET_ALL | goals::GIGA | goals::BLOOM) {
             // Russia and Moscow: round the doll they follow too, when it is here.
             let around = if moscow || russia {
                 UUIDS
@@ -5755,6 +6132,7 @@ impl Hooks for Mod {
             }
             if let Ok(data) = DOLL.get(host, holder) {
                 k.baubles = data.baubles;
+                k.extensions = data.extensions;
             }
             event.drops.clear();
             let left = give_to_owner(host, k.owner, belongings(&k));
@@ -5784,6 +6162,19 @@ impl Hooks for Mod {
                 goals::heal_player(victim, amount);
             }
             return Flow::Cancel;
+        }
+        // Danmaku Power: a player's danmaku and magic hit harder. (Not a shot that does no harm, as a
+        // snowball's, nor what they do to themselves.)
+        if event.entity != event.source.causing
+            && event.container.new_damage() > 0.0
+            && let Ok(striker) = u32::try_from(event.source.causing)
+            && let Some(striker) = PLAYER_IDS.lock().ok().and_then(|ids| ids.get(&striker).copied())
+        {
+            let bonus = worn::danmaku_bonus(striker, event.source.damage_type);
+            if bonus > 0.0 {
+                let harm = event.container.new_damage();
+                event.container.set_new_damage(harm + bonus);
+            }
         }
         remember_attack(event);
         // No doll suffocates: one on its owner's head in a low tunnel, or digging, is inside a block.
@@ -5903,7 +6294,7 @@ impl Hooks for Mod {
                 continue;
             }
             let data = DOLL.get(host, holder).unwrap_or_default();
-            if !data.enabled || !matches!(data.mode, goals::FOLLOW | goals::RIDE) {
+            if !data.enabled || !matches!(goals::base_mode(data.mode), goals::FOLLOW | goals::RIDE) {
                 continue;
             }
             let a = f64::from(n) * 2.4;
@@ -5986,6 +6377,9 @@ impl Hooks for Mod {
         if mission_shown(event.entity.id) {
             return Flow::Cancel;
         }
+        if remote::seen_through(event.entity.id) {
+            return Flow::Cancel;
+        }
         // A doll on the head isn't drawn from the eyes it sits over: it would fill the view.
         if riding_shown(event.entity.id)
             && let Some(camera) = host.camera()
@@ -6037,8 +6431,18 @@ impl Hooks for Mod {
 
 /// How far off a doll's love meter shows without looking at it, in blocks.
 const METER_RANGE: f64 = 6.0;
-/// The meter's height above a doll's feet, in blocks.
-const METER_HEIGHT: f32 = 1.35;
+/// The gap between the top of a doll's model and the bottom of the letters, in blocks, and how big a
+/// pixel of them is.
+const METER_GAP: f32 = 0.1;
+const METER_SCALE: f32 = 0.025;
+/// How tall the letters are, in their own pixels.
+const METER_TEXT: f32 = 9.0;
+
+/// How high above its feet the top of a doll's letters is: they stand on top of its model's head, hat
+/// and all, whatever its hitbox.
+fn meter_height(doll: &Doll) -> f32 {
+    model::measure(&doll.look).head + METER_GAP + METER_TEXT * METER_SCALE
+}
 
 /// The love meter a doll's name tag showed, drawn as vanilla draws a name tag: over its head,
 /// facing the camera, when it is looked at or near.
@@ -6058,11 +6462,11 @@ fn draw_favour_meter(host: &dyn ClientHost, event: &mut RenderLivingPreEvent<'_>
     let text = Text::literal(favour_tag(doll.name, level, into, need) + &health_tag(health, max));
     let draw = &mut *event.draw;
     draw.push();
-    draw.translate([0.0, METER_HEIGHT, 0.0]);
+    draw.translate([0.0, meter_height(doll), 0.0]);
     // The pose is turned with the body; turn the letters back to face the camera.
     draw.rotate_about([0.0, 1.0, 0.0], event.entity.body_yaw - camera.yaw - 180.0, [0.0; 3]);
     draw.rotate_about([1.0, 0.0, 0.0], -camera.pitch, [0.0; 3]);
-    draw.scale([0.025, -0.025, 0.025]);
+    draw.scale([METER_SCALE, -METER_SCALE, METER_SCALE]);
     let width = draw.text_width(&text).unwrap_or(0.0);
     let _ = draw.text(&text, [-width / 2.0, 0.0], 0xFF_FF_FF, false, Some(0));
     draw.pop();
@@ -6071,6 +6475,37 @@ fn draw_favour_meter(host: &dyn ClientHost, event: &mut RenderLivingPreEvent<'_>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_name_stands_on_top_of_each_dolls_model() {
+        for doll in DOLLS.iter() {
+            let bottom = meter_height(doll) - METER_TEXT * METER_SCALE;
+            let head = model::measure(&doll.look).head;
+            assert!((bottom - head - METER_GAP).abs() < 1e-5, "{}", doll.name);
+            println!("{} {head}", doll.name);
+            assert!(if is_goliath(doll.name) { head > 2.5 } else { (0.8..2.2).contains(&head) }, "{} {head}", doll.name);
+        }
+    }
+
+    #[test]
+    fn a_mount_is_anothers_only_while_another_player_rides_it() {
+        let broom = 4_000_000_001;
+        assert!(!goals::ridden_by_other(broom, 1));
+        goals::set_rider(broom, Some(2));
+        assert!(goals::ridden_by_other(broom, 1));
+        assert!(!goals::ridden_by_other(broom, 2));
+        goals::set_rider(broom, None);
+        assert!(!goals::ridden_by_other(broom, 1));
+        // A struck one throws its rider once.
+        goals::strike_mount(broom);
+        assert!(goals::take_struck(broom) && !goals::take_struck(broom));
+    }
+
+    #[test]
+    fn ayas_on_the_back_count_twice() {
+        assert_eq!([1, 2, 3, 4].map(aya_speed), [1, 3, 5, 7]);
+        assert_eq!(aya_speed(40), i32::from(AYA_SPEED_MAX));
+    }
 
     #[test]
     fn structure_addon_rock_is_voided_like_stone() {
@@ -6268,6 +6703,7 @@ mod tests {
             bound: 99 << 70 | 5,
             keep_rock: true,
             baubles: { let mut b = vec![None; goals::BAUBLE_SLOTS]; b[0] = Some(ItemStack::new("alice_dolls:mute_bauble", 1)); b },
+            extensions: { let mut e = vec![None; remote::SLOTS]; e[8] = Some(ItemStack::new(remote::RECEIVER, 1)); e },
             anchor: Some([10, -40, 7]),
             xp: 1234,
             favour: 4321,
@@ -6275,6 +6711,7 @@ mod tests {
             giga: Some([-10, 63, 200]),
             tag: 77,
             standby_at: Some([4, 70, -9]),
+            standby_in: Some("minecraft:the_nether".to_owned()),
             energy: 31_500,
             trades: vec![joon::Trade::from_parts(vec![
                 Some(ItemStack::new("minecraft:emerald", 3)),
@@ -6289,6 +6726,31 @@ mod tests {
         assert_eq!(decode(&encode(&data).unwrap()).unwrap(), data);
         let data = DollData { owner: 7 << 64, ..DollData::default() };
         assert_eq!(decode(&encode(&data).unwrap()).unwrap(), data);
+    }
+
+    #[test]
+    fn extension_parts_ride_in_the_dolls_item() {
+        let nitori = DOLLS.iter().find(|d| d.name == goals::NITORI).unwrap();
+        let mut extensions = vec![None; remote::SLOTS];
+        extensions[0] = Some(ItemStack::new(remote::RECEIVER, 1));
+        extensions[8] = Some(ItemStack::new(remote::CAMERA, 1));
+        let k = Known {
+            doll: nitori,
+            owner: 1,
+            items: vec![None; nitori.slots],
+            baubles: vec![None; goals::BAUBLE_SLOTS],
+            extensions: extensions.clone(),
+            favour: 5,
+            form_level: 0,
+            trades: Vec::new(),
+        };
+        let item = &belongings(&k)[0];
+        assert_eq!(extensions_in(item), extensions);
+        assert_eq!(items_in(item, nitori.slots), vec![None; nitori.slots]);
+        assert_eq!(baubles_in(item), vec![None; goals::BAUBLE_SLOTS]);
+        assert_eq!(favour_in(item).0, 5);
+        // Clear of Joon's trades.
+        assert!(EXTENSIONS_IN_ITEM > joon::MORE_TRADES_IN_ITEM && EXTENSIONS_IN_ITEM < FAVOUR_IN_ITEM);
     }
 
     #[test]
@@ -6374,8 +6836,15 @@ mod tests {
         assert_eq!(standby_block(goals::STANDBY, None, [10.7, 64.0, -3.2]), Some([10, 64, -4]));
         // Knocked a few blocks off: still its block.
         assert_eq!(standby_block(goals::STANDBY, Some([10, 64, -4]), [13.0, 64.0, -4.0]), Some([10, 64, -4]));
-        // Placed again or rung back far off: the block it is on now.
-        assert_eq!(standby_block(goals::STANDBY, Some([10, 64, -4]), [40.5, 70.0, 0.5]), Some([40, 70, 0]));
+        // Taken far off: still its block, and it goes back to it.
+        assert_eq!(standby_block(goals::STANDBY, Some([10, 64, -4]), [40.5, 70.0, 0.5]), Some([10, 64, -4]));
+        assert!(goals::far_off_standby([10, 64, -4], [40.5, 70.0, 0.5]));
+        assert!(goals::far_off_standby([10, 64, -4], [10.5, 90.0, -3.5]));
+        assert!(!goals::far_off_standby([10, 64, -4], [13.0, 64.0, -4.0]));
+        // Fallen straight down: it stays where it landed.
+        assert!(!goals::far_off_standby([10, 64, -4], [10.5, 30.0, -3.5]));
+        // Patchouli's other mode keeps to its block too.
+        assert_eq!(standby_block(goals::SNIPE, Some([10, 64, -4]), [40.5, 70.0, 0.5]), Some([10, 64, -4]));
         // Any other mode lets it go.
         assert_eq!(standby_block(goals::FOLLOW, Some([10, 64, -4]), [10.5, 64.0, -3.5]), None);
         assert!(!goals::off_standby_block([10, 64, -4], [10.6, 64.0, -3.4]));
@@ -6383,8 +6852,8 @@ mod tests {
         assert!(goals::off_standby_block([10, 64, -4], [10.5, 65.5, -3.5]));
         assert!(!goals::off_standby_block([10, 64, -4], [10.5, 61.0, -3.5]));
         // It is saved with the doll.
-        let data = DollData { standby_at: Some([10, 64, -4]), ..DollData::default() };
-        assert_eq!(decode(&encode(&data).unwrap()).unwrap().standby_at, Some([10, 64, -4]));
+        let data = DollData { standby_at: Some([10, 64, -4]), standby_in: Some("minecraft:overworld".to_owned()), ..DollData::default() };
+        assert_eq!(decode(&encode(&data).unwrap()).unwrap(), data);
     }
 
     #[test]
@@ -6455,6 +6924,7 @@ mod tests {
             owner: 1,
             items: vec![None; horai.slots],
             baubles: vec![None; goals::BAUBLE_SLOTS],
+            extensions: vec![None; remote::SLOTS],
             favour: 777,
             form_level: 3,
             trades: Vec::new(),
@@ -6577,6 +7047,19 @@ mod tests {
         assert_eq!(next_mode(goals::PATROL), goals::FOLLOW);
         assert_eq!(next_mode(goals::FOLLOW), goals::RIDE);
         assert_eq!(next_mode(goals::RIDE), goals::STANDBY);
+        // The strong modes work as patrol and riding, at twice the strength while the doll is on.
+        assert_eq!(strong_mode(goals::REIMU).map(goals::base_mode), Some(goals::PATROL));
+        assert_eq!(strong_mode(goals::MARISA).map(goals::base_mode), Some(goals::RIDE));
+        assert_eq!(strong_mode(goals::PATCHOULI), None);
+        assert_eq!((next_mode(goals::STRONG_PATROL), next_mode(goals::STRONG_RIDE)), (goals::STANDBY, goals::STANDBY));
+        let id = 9_870_001;
+        goals::set_state(id, goals::RIDE, true, 1);
+        assert_eq!((goals::riding(id), goals::strength(id)), (true, 1.0));
+        goals::set_state(id, goals::STRONG_RIDE, true, 1);
+        assert_eq!((goals::riding(id), goals::strength(id)), (true, 2.0));
+        goals::set_state(id, goals::STRONG_RIDE, false, 1);
+        assert_eq!((goals::riding(id), goals::strength(id)), (false, 1.0));
+        goals::STATES.lock().unwrap().remove(&id);
     }
 
     #[test]

@@ -399,8 +399,9 @@ fn tick_doll(m: &mut Mob, w: &MobWorld) {
         sit_on_head(m, w);
     }
     // On standby (its work AI on or off) it stays on the block where it was put on standby.
-    if state.mode == STANDBY
+    if holds_still(state.mode)
         && !on_mission(m.id)
+        && !driven(m.id)
         && let Some(block) = standby_at(m.id)
     {
         stand_by(m, block);
@@ -499,6 +500,7 @@ fn tick_doll(m: &mut Mob, w: &MobWorld) {
         // Nitori builds her owner's Horizonmatica placement round her.
         Kind::Nitori => {
             ai.goals.add(1, Builder::default());
+            ai.goals.add(-10, Driven);
         }
     }
     let idle = kind == Kind::Alice;
@@ -527,13 +529,14 @@ fn tick_doll(m: &mut Mob, w: &MobWorld) {
 /// Standby: before its goals each tick, a doll keeps to `block`. It can't walk (no speed, no path,
 /// nothing across), so no goal (a fight, a shot, picking things up, wandering) carries it off; it
 /// still turns to look and shoots from where it stands. Knocked or pushed off, it is put back on the
-/// middle of the block.
+/// middle of the block; taken far off, it waits for the api crate to teleport it back.
 fn stand_by(m: &mut Mob, block: [i32; 3]) {
     m.attrs.speed = 0.0;
     m.nav_stop();
     m.velocity.x = 0.0;
     m.velocity.z = 0.0;
-    if off_standby_block(block, [m.position.x, m.position.y, m.position.z]) {
+    let at = [m.position.x, m.position.y, m.position.z];
+    if off_standby_block(block, at) && !far_off_standby(block, at) {
         m.position.x = f64::from(block[0]) + 0.5;
         m.position.y = f64::from(block[1]);
         m.position.z = f64::from(block[2]) + 0.5;
@@ -612,10 +615,15 @@ fn pos(s: &Seen) -> [f64; 3] {
 
 /// The box the original searched: `boundingBox.expand(range, height, range)`.
 fn noticed(from: [f64; 3], s: &Seen) -> bool {
+    noticed_at(from, s, 1.0)
+}
+
+/// [`noticed`], `times` as far.
+fn noticed_at(from: [f64; 3], s: &Seen, times: f64) -> bool {
     s.alive
-        && (s.position.x - from[0]).abs() <= SEARCH_RANGE
-        && (s.position.y - from[1]).abs() <= SEARCH_HEIGHT
-        && (s.position.z - from[2]).abs() <= SEARCH_RANGE
+        && (s.position.x - from[0]).abs() <= SEARCH_RANGE * times
+        && (s.position.y - from[1]).abs() <= SEARCH_HEIGHT * times
+        && (s.position.z - from[2]).abs() <= SEARCH_RANGE * times
 }
 
 fn here(m: &Mob) -> [f64; 3] {
@@ -624,10 +632,10 @@ fn here(m: &Mob) -> [f64; 3] {
 
 /// The nearest noticed mob that passes `wanted`.
 fn nearest(m: &Mob, cx: &Cx, wanted: impl Fn(&Seen) -> bool) -> Option<u32> {
-    let from = here(m);
+    let (from, times) = (here(m), strength(m.id));
     cx.w.others
         .iter()
-        .filter(|s| s.id != m.id && noticed(from, s) && wanted(s))
+        .filter(|s| s.id != m.id && noticed_at(from, s, times) && wanted(s))
         .min_by(|a, b| distance_sqr(m, pos(a)).total_cmp(&distance_sqr(m, pos(b))))
         .map(|s| s.id)
 }
@@ -839,14 +847,14 @@ fn player_foe(m: &Mob, w: &MobWorld) -> Option<(u128, OwnerSeen)> {
 /// [`player_foe`] among `foes`.
 fn player_foe_among(m: &Mob, w: &MobWorld, foes: Vec<Foe>) -> Option<(u128, OwnerSeen)> {
     let here_dim = world_dimension(w);
-    let from = here(m);
+    let (from, times) = (here(m), strength(m.id));
     let players = OWNERS.lock().ok()?;
     foes.into_iter().find_map(|f| {
         let Foe::Player(p) = f else { return None };
         let o = players.get(&p).copied()?;
-        let close = (o.position[0] - from[0]).abs() <= SEARCH_RANGE
-            && (o.position[1] - from[1]).abs() <= SEARCH_HEIGHT
-            && (o.position[2] - from[2]).abs() <= SEARCH_RANGE;
+        let close = (o.position[0] - from[0]).abs() <= SEARCH_RANGE * times
+            && (o.position[1] - from[1]).abs() <= SEARCH_HEIGHT * times
+            && (o.position[2] - from[2]).abs() <= SEARCH_RANGE * times;
         (o.dimension == here_dim && !o.spectator && close).then_some((p, o))
     })
 }
@@ -875,9 +883,10 @@ struct DollAttack {
 }
 
 fn near_owner(m: &Mob, cx: &Cx, s: &Seen) -> bool {
+    let guard = OWNER_GUARD * strength(m.id);
     owner_position(m, cx).is_some_and(|p| {
         let (dx, dy, dz) = (s.position.x - p[0], s.position.y - p[1], s.position.z - p[2]);
-        dx * dx + dy * dy + dz * dz <= OWNER_GUARD * OWNER_GUARD
+        dx * dx + dy * dy + dz * dz <= guard * guard
     })
 }
 
@@ -2124,7 +2133,7 @@ impl Danmaku {
         self.hit = BEAM_EVERY;
         if !is_doll(target) {
             // DamageSource.causePlayerDamage(owner): the kill is the owner's.
-            cx.events.push(MobEvent::AttackMob { target, amount: attack(m.id, BEAM_DAMAGE), source: Damage::player(here(m)) });
+            cx.events.push(MobEvent::AttackMob { target, amount: attack(m.id, BEAM_DAMAGE) * strength(m.id) as f32, source: Damage::player(here(m)) });
             worked(m.id);
         }
         cx.events.push(MobEvent::ParticleAt { kind: "flash", at: aim, velocity: [0.0; 3] });
@@ -2168,7 +2177,7 @@ impl Danmaku {
     }
     fn fly(&mut self, m: &Mob, cx: &mut Cx) {
         let (speed, damage, color, sparkle) = self.shot.look();
-        let damage = attack(m.id, damage);
+        let damage = attack(m.id, damage) * strength(m.id) as f32;
         let mut drawn = Vec::new();
         let from = here(m);
         let id = m.id;
@@ -2229,12 +2238,12 @@ impl Goal for Danmaku {
             return false;
         }
         self.last_scan = cx.w.game_time;
-        let from = here(m);
+        let (from, times) = (here(m), strength(m.id));
         // Whatever is attacking it comes first.
         self.target = my_attacker(m, cx).or_else(|| {
             cx.w.others
                 .iter()
-                .filter(|s| s.id != m.id && noticed(from, s) && Self::wanted(m, cx, s))
+                .filter(|s| s.id != m.id && noticed_at(from, s, times) && Self::wanted(m, cx, s))
                 .min_by(|a, b| distance_sqr(m, pos(a)).total_cmp(&distance_sqr(m, pos(b))))
                 .map(|s| s.id)
         });
@@ -2299,7 +2308,7 @@ impl Goal for Danmaku {
                         m.nav_stop();
                     }
                 }
-                if sees && distance_sqr(m, at) <= BEAM_RANGE * BEAM_RANGE {
+                if sees && distance_sqr(m, at) <= (BEAM_RANGE * strength(m.id)).powi(2) {
                     self.beam(m, cx, id, aim);
                 } else {
                     set_beam(m.id, None);
@@ -2367,6 +2376,20 @@ impl Snipe {
     fn range(m: &Mob) -> f64 {
         if in_mode(m, SNIPE) { SNIPE_SECRET_RANGE } else { SNIPE_RANGE }
     }
+    /// The broom of a player who isn't her owner, with them on it: in her own mode she shoots it.
+    fn broom(m: &Mob, id: u32) -> bool {
+        in_mode(m, SNIPE) && state(m.id).is_some_and(|s| ridden_by_other(id, s.owner))
+    }
+    /// Where `mark` stands, as `where_is` has it, with the brooms she may shoot.
+    fn mark_at(m: &Mob, w: &MobWorld, mark: Mark) -> Option<([f64; 3], [f64; 3])> {
+        match mark {
+            Mark::Mob(id) if Self::broom(m, id) => w
+                .seen(id)
+                .filter(|s| s.alive)
+                .map(|s| (pos(s), [s.position.x, (s.position.y + s.eye_y) / 2.0, s.position.z])),
+            _ => Self::where_is(w, mark),
+        }
+    }
     /// Where `mark` stands, and the middle of it to aim at, while it is alive and in her level.
     fn where_is(w: &MobWorld, mark: Mark) -> Option<([f64; 3], [f64; 3])> {
         match mark {
@@ -2417,6 +2440,13 @@ impl Snipe {
             })
             .map(|s| (distance_sqr(m, pos(s)), Mark::Mob(s.id)))
             .collect();
+        // Another player's broom goes before its rider, who is as near.
+        marks.extend(
+            cx.w.others
+                .iter()
+                .filter(|s| s.alive && Self::broom(m, s.id) && snipe_reach(pos(s), from, range))
+                .map(|s| ((distance_sqr(m, pos(s)).sqrt() - 3.0).max(0.0).powi(2), Mark::Mob(s.id))),
+        );
         let dim = world_dimension(cx.w);
         let foes = grudge(m);
         if let Ok(players) = OWNERS.lock() {
@@ -2429,7 +2459,7 @@ impl Snipe {
         }
         marks.sort_by(|a, b| a.0.total_cmp(&b.0));
         marks.into_iter().take(SNIPE_LOOKS).map(|(_, k)| k).find(|&k| {
-            Self::where_is(cx.w, k).is_some_and(|(_, aim)| Self::in_sight(m, cx.w, k, aim))
+            Self::mark_at(m, cx.w, k).is_some_and(|(_, aim)| Self::in_sight(m, cx.w, k, aim))
         })
     }
     fn fire(&mut self, m: &mut Mob, cx: &mut Cx, mark: Mark) {
@@ -2445,7 +2475,7 @@ impl Snipe {
         let Some(orb) = self.orb.as_mut() else { return };
         orb.age += 1;
         let was = orb.at;
-        let landed = match Self::where_is(cx.w, orb.mark) {
+        let landed = match Self::mark_at(m, cx.w, orb.mark) {
             None => true,
             Some(_) if orb.age > ORB_LIFE => true,
             Some((_, aim)) => {
@@ -2453,6 +2483,8 @@ impl Snipe {
                 let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
                 if len <= ORB_SPEED + 0.5 {
                     match orb.mark {
+                        // No broom can be hurt: its rider is thrown off it.
+                        Mark::Mob(target) if Self::broom(m, target) => strike_mount(target),
                         // DamageSource.causePlayerDamage(owner): the kill is the owner's.
                         // Never a doll, whoever's, even one it was not meant for.
                         Mark::Mob(target) => {
@@ -2517,7 +2549,7 @@ impl Goal for Snipe {
         let from = here(m);
         let hunting = Self::allowed(m)
             && self.lost < LOST_AFTER
-            && self.mark.and_then(|k| Self::where_is(cx.w, k)).is_some_and(|(at, _)| snipe_reach(at, from, range));
+            && self.mark.and_then(|k| Self::mark_at(m, cx.w, k)).is_some_and(|(at, _)| snipe_reach(at, from, range));
         hunting || self.orb.is_some()
     }
     fn start(&mut self, _: &mut Mob, _: &mut Cx) {
@@ -2537,7 +2569,7 @@ impl Goal for Snipe {
     fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
         self.fly(m, cx);
         let Some(mark) = self.mark else { return };
-        let Some((_, aim)) = Self::where_is(cx.w, mark).filter(|_| Self::allowed(m)) else {
+        let Some((_, aim)) = Self::mark_at(m, cx.w, mark).filter(|_| Self::allowed(m)) else {
             self.mark = None;
             return;
         };
@@ -3768,6 +3800,11 @@ impl Goal for Quarry {
     }
     /// Twice a tick: she quarries twice as fast as she digs anywhere else.
     fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
+        // Called away or put in another mode since: the goal's end comes a tick late, and until then
+        // it would put her back where she was digging.
+        if !in_mode(m, PATROL) {
+            return;
+        }
         self.step(m, cx);
         if self.site.is_some() && self.fetch.back.is_none() {
             self.step(m, cx);
@@ -3954,6 +3991,11 @@ impl Goal for GigaQuarry {
         true
     }
     fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
+        // Called away or put in another mode since: the goal's end comes a tick late, and until then
+        // it would put her back where she was digging.
+        if !in_mode(m, GIGA) {
+            return;
+        }
         self.step(m, cx);
         if horai_tier(m) == 2 && self.fetch.back.is_none() {
             self.step(m, cx);
@@ -4115,6 +4157,11 @@ impl Goal for SeekOre {
         true
     }
     fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
+        // Called away or put in another mode since: the goal's end comes a tick late, and until then
+        // it would put her back where she was digging.
+        if !secret(m) {
+            return;
+        }
         let tier = horai_tier(m);
         if self.dig.at.is_none() && self.fetch.tick(m, cx) {
             return;
@@ -4350,6 +4397,11 @@ impl Goal for FetchDrops {
         true
     }
     fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
+        // Called away or put in another mode since: the goal's end comes a tick late, and until then
+        // it would put her back where she was digging.
+        if !Self::allowed(m) {
+            return;
+        }
         self.fetch.tick(m, cx);
     }
     fn box_clone(&self) -> Box<dyn Goal> {
@@ -4853,6 +4905,45 @@ impl Goal for Mission {
 
 // ---- Nitori ----
 
+/// Under her owner's Remote Controller: she walks, jumps and looks as their keys and mouse say, and
+/// does nothing of her own.
+#[derive(Clone, Debug)]
+struct Driven;
+
+impl Goal for Driven {
+    fn flags(&self) -> u8 {
+        goals::MOVE | goals::LOOK | goals::JUMP
+    }
+    fn can_use(&mut self, m: &mut Mob, _: &mut Cx) -> bool {
+        m.alive() && driven(m.id)
+    }
+    fn every_tick(&self) -> bool {
+        true
+    }
+    fn tick(&mut self, m: &mut Mob, _: &mut Cx) {
+        let Some(drive) = drive_of(m.id) else { return };
+        m.nav_stop();
+        m.yaw = drive.yaw;
+        m.head_yaw = drive.yaw;
+        m.head_pitch = drive.pitch;
+        let [x, z] = drive_push(&drive);
+        let moving = x != 0.0 || z != 0.0;
+        m.velocity.x = x;
+        m.velocity.z = z;
+        if m.fluids.in_water {
+            m.velocity.y = if drive.jump { 0.15 } else { m.velocity.y.max(-0.08) };
+        } else if m.on_ground && (drive.jump || (moving && m.horizontal_collision)) {
+            m.velocity.y = 0.42;
+        }
+    }
+    fn box_clone(&self) -> Box<dyn Goal> {
+        Box::new(self.clone())
+    }
+    fn name(&self) -> &'static str {
+        "NitoriDriven"
+    }
+}
+
 /// How near Nitori must be to put a block down: from her eyes to its middle.
 const BUILD_REACH: f64 = 4.5;
 /// Ticks between two blocks.
@@ -4896,7 +4987,7 @@ fn block_middle(at: [i32; 3]) -> [f64; 3] {
 
 impl Builder {
     fn allowed(m: &Mob) -> bool {
-        m.alive() && state(m.id).is_some_and(|s| s.enabled)
+        m.alive() && !driven(m.id) && state(m.id).is_some_and(|s| s.enabled)
     }
     fn flies(m: &Mob) -> bool {
         in_mode(m, PATROL)
