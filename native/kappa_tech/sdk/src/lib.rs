@@ -36,6 +36,8 @@ mod altar_schematic;
 mod shrine;
 mod gadget;
 mod shrine_net;
+mod guide;
+mod guide_pages;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -60,6 +62,7 @@ const DOLL_OWNER_TAG: &str = "alice_dolls.owner.";
 
 pub fn tooltip_for(item: &str) -> Option<&'static str> {
     Some(match item {
+        guide::GUIDE => "Nitori's notes on all of Kappa Tech: it opens as a book once it is in your inventory",
         FAIRY_JAR => "Right-click a fairy of Touhou Mobs to catch it: up to 8 of one kind",
         JAR_OF_FAIRY => "Fairies, ready for the Kappa Extractor",
         BLOOM => "A rare flower Yuuka and Wakasagi dolls find at their work",
@@ -107,6 +110,7 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
 
 const TOOLTIP_ITEMS: &[&str] = &[
     gadget::GADGET,
+    guide::GUIDE,
     shrine::SHRINE,
     FAIRY_JAR,
     JAR_OF_FAIRY,
@@ -947,6 +951,9 @@ impl mod_api::Hooks for Mod {
         shrine_net::tick(host);
         terminal::tick(host, tick);
         pipes::item_tick(host, tick);
+        if tick % 10 == 0 {
+            guide::tick(host);
+        }
         if tick % 5 == 0 {
             shrine::send_tick(host);
         }
