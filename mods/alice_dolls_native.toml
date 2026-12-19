@@ -26,6 +26,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.50.0"
+published = "2026-12-20"
+game = "26.3"
+file = "alice_dolls_native-0.50.0.hmod"
+sha256 = "8424d3b9c838936731b7aafa15b00d12af55dec6494d57e2625513d63aa6e7fb"
+changelog = "Every doll's screen has a row of nine chip slots for extension parts. For now they are Nitori's, from Kappa Tech 0.12.0 or later: with a Remote Receiver her owner drives her with a Remote Controller (walk, jump, mine and build, 100 FE a block, within 64 blocks), and with a Camera Extension sees through her eyes."
+
+[[versions]]
 version = "0.49.1"
 published = "2026-12-20"
 game = "26.3"
