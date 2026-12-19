@@ -146,13 +146,7 @@ pub fn equipped(host: &mut dyn Host, player: PlayerRef, slot: Slot) -> Option<It
 }
 
 pub(super) fn accepts(host: &dyn Host, slot: Slot, stack: &ItemStack) -> bool {
-    let tags = host.tags();
-    let contains = |slot: Slot| {
-        let id = mod_api::Identifier::parse(slot.tag()).expect("valid Curios slot tag");
-        tags.key(&id)
-            .and_then(|key| tags.is_in_tag(stack.item(), key))
-            == Some(true)
-    };
+    let contains = |slot: Slot| tagged(host, stack, slot.tag());
     if slot == Slot::Curio {
         Slot::ALL.into_iter().any(contains)
     } else {
@@ -163,9 +157,18 @@ pub(super) fn accepts(host: &dyn Host, slot: Slot, stack: &ItemStack) -> bool {
 /// Items tagged `curios:bound` are part of whoever wears them: no one takes them out of their
 /// slot, and they stay in it through death. The mod they come from puts them in.
 pub fn bound(host: &dyn Host, stack: &ItemStack) -> bool {
+    tagged(host, stack, "curios:bound")
+}
+
+// Horizon reserves each namespace for one package. Keep the public tags
+// and read the pack's additional mappings under Curios Horizon's own ID.
+fn tagged(host: &dyn Host, stack: &ItemStack, tag: &str) -> bool {
     let tags = host.tags();
-    let id = mod_api::Identifier::parse("curios:bound").expect("valid Curios tag");
-    tags.key(&id).and_then(|key| tags.is_in_tag(stack.item(), key)) == Some(true)
+    let matches = |name: &str| {
+        let id = mod_api::Identifier::parse(name).expect("valid Curios tag");
+        tags.key(&id).and_then(|key| tags.is_in_tag(stack.item(), key)) == Some(true)
+    };
+    matches(tag) || matches(&tag.replacen("curios:", "curios_horizon:", 1))
 }
 
 #[cfg(test)]

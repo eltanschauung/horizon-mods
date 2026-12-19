@@ -7,7 +7,6 @@ authors = ["mxpbxb"]
 api = "0.2"
 side = "both"
 capabilities = ["registries"]
-namespaces = ["curios"]
 
 [native]
 game = "26.3"

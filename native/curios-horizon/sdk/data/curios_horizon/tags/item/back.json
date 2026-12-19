@@ -1,5 +1,4 @@
 {
-  "replace": false,
   "values": [
     "alice_dolls:alice_doll",
     "alice_dolls:aya_doll",
@@ -23,6 +22,7 @@
     "alice_dolls:shanghai_doll",
     "alice_dolls:wakasagi_doll",
     "alice_dolls:yukari_doll",
-    "alice_dolls:yuuka_doll"
+    "alice_dolls:yuuka_doll",
+    "horizon_backpacks:backpack"
   ]
 }
