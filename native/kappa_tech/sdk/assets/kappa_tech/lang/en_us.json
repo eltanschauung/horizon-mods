@@ -62,7 +62,6 @@
   "item.kappa_tech.bloom_nectar": "Bloom Nectar",
   "item.kappa_tech.kappa_wrench": "Kappa Wrench",
   "item.kappa_tech.building_gadget": "Building Gadget",
-  "item.kappa_tech.backpack": "Backpack",
   "item.kappa_tech.kappa_guide": "Kappa Guide",
   "item.kappa_tech.basic_pipe_upgrade": "Basic Pipe Upgrade",
   "item.kappa_tech.improved_pipe_upgrade": "Improved Pipe Upgrade",
@@ -82,6 +81,5 @@
   "key.kappa_tech.gadget_range": "Building Gadget range",
   "key.kappa_tech.gadget_undo": "Building Gadget undo",
   "key.kappa_tech.gadget_anchor": "Building Gadget anchor",
-  "key.kappa_tech.open_backpack": "Open the Backpack on your back",
   "itemGroup.kappa_tech.kappa_tech": "Kappa Tech"
 }

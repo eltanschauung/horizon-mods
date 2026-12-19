@@ -32,8 +32,6 @@
   upstream's LICENSE and `recolour.py`).
 - The Faith Shrine's wireless energy network works as XNet's controller and energy channel (McJty,
   MIT, https://github.com/McJtyMods/XNet).
-- The Backpack does what the basic one of Sophisticated Backpacks (P3pp3rF1y) does, and is crafted as it.
-  None of that mod's code or art is used: its look is boxes in vanilla's own textures.
 
 ## Screens
 

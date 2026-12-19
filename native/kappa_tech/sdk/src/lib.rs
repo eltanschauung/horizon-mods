@@ -19,7 +19,6 @@
 //! The machines of a world are kept in `<world>/kappa_tech/machines.tsv`; the chargers looking
 //! after dolls now in `<world>/kappa_tech/chargers.tsv`, which Alice Dolls reads.
 
-mod backpack;
 mod cell;
 mod chests;
 mod terminal;
@@ -57,11 +56,6 @@ use machines::*;
 
 #[derive(Default)]
 struct Mod;
-
-/// The screen of a menu no block opened: the Backpack's. The game asks through `src/mixins`.
-pub fn menu_screen(menu: &str) -> Option<mod_api::Screen> {
-    backpack::screen(menu)
-}
 
 /// Alice's dolls: their own mob since Alice Dolls 0.43 (chickens before), tagged with their owner.
 const DOLL_KINDS: [&str; 2] = ["alice_dolls:doll", "minecraft:chicken"];
@@ -111,14 +105,12 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         "kappa_tech:gold_to_diamond_chest_upgrade" => "Use it on a Gold Chest: it becomes a Diamond Chest, its items kept",
         "kappa_tech:diamond_to_obsidian_chest_upgrade" => "Use it on a Diamond Chest: it becomes an Obsidian Chest, its items kept",
         "kappa_tech:netherite_chest_upgrade" => "Use it on an Obsidian Chest: it becomes a Netherite Chest, its items kept",
-        backpack::BACKPACK => "54 slots. Right-click to open it, or wear it on your back and press N",
         gadget::GADGET => "Builds the block you pick in many shapes at once, as far as 32 blocks away",
         _ => return None,
     })
 }
 
 const TOOLTIP_ITEMS: &[&str] = &[
-    backpack::BACKPACK,
     gadget::GADGET,
     guide::GUIDE,
     server::SERVER,
@@ -721,15 +713,7 @@ struct TerminalPacket(&'static str);
 
 impl mod_api::IPayloadHandler for TerminalPacket {
     fn handle(&self, bytes: mod_api::PayloadBytes, context: &mut dyn mod_api::IPayloadContext) -> Result<(), mod_api::PayloadHandleError> {
-        if self.0 == backpack::KEY_PAYLOAD {
-            if let Ok(player) = context.player() {
-                backpack::ask(player.uuid());
-            }
-        } else if self.0 == backpack::WORN_PAYLOAD {
-            if context.client_host().is_ok() {
-                backpack::receive_worn(&bytes.0);
-            }
-        } else if self.0 == gadget::KEY_PAYLOAD {
+        if self.0 == gadget::KEY_PAYLOAD {
             if let Ok(player) = context.player() {
                 gadget::receive_key(player.uuid(), &bytes.0);
             }
@@ -755,7 +739,6 @@ impl mod_api::Hooks for Mod {
             let key = r.item_key(id);
             r.item_part(key, Tooltips);
         }
-        backpack::register(r);
         // The Building Gadget: its use and bar, its FE for chargers, and its keys.
         let gadget_key = r.item_key(gadget::GADGET);
         r.item_part(gadget_key, GadgetPart);
@@ -855,14 +838,6 @@ impl mod_api::Hooks for Mod {
         payloads.optional().play_to_client(
             mod_api::PayloadId(energies::PAYLOAD.into()),
             Some(std::sync::Arc::new(TerminalPacket(energies::PAYLOAD))),
-        );
-        payloads.optional().play_to_client(
-            mod_api::PayloadId(backpack::WORN_PAYLOAD.into()),
-            Some(std::sync::Arc::new(TerminalPacket(backpack::WORN_PAYLOAD))),
-        );
-        payloads.optional().play_to_server(
-            mod_api::PayloadId(backpack::KEY_PAYLOAD.into()),
-            std::sync::Arc::new(TerminalPacket(backpack::KEY_PAYLOAD)),
         );
         payloads.optional().play_to_server(
             mod_api::PayloadId(gadget::KEY_PAYLOAD.into()),
@@ -973,7 +948,6 @@ impl mod_api::Hooks for Mod {
         terminal::client_tick(host);
         shrine::client_tick(host);
         gadget::client_tick(host);
-        backpack::client_tick(host);
     }
 
     /// The Building Gadget's ghost of what it will build.
@@ -988,37 +962,7 @@ impl mod_api::Hooks for Mod {
         gadget::menu_clicked(host, event);
     }
 
-    /// The Backpack on a player's back, opened in their own tick, when their level is in place.
-    fn player_tick_post(&self, host: HostSide<'_>, event: &mut mod_api::PlayerTickPostEvent) {
-        if let HostSide::Server(host) = host {
-            backpack::player_tick(host, event.player);
-        }
-    }
-
-    fn render_player_post(&self, _: &dyn ClientHost, event: &mut mod_api::RenderPlayerPostEvent<'_>) {
-        backpack::draw_worn(event);
-    }
-
-    /// A stand a crash left behind goes as it loads.
-    fn entity_join_level(
-        &self,
-        host: &mut dyn ServerHost,
-        event: &mut mod_api::EntityJoinLevelEvent<'_>,
-    ) -> Flow {
-        if event.loaded_from_disk
-            && event.kind == "minecraft:armor_stand"
-            && host
-                .entity(event.entity)
-                .and_then(|e| e.tags(host))
-                .is_some_and(|tags| tags.iter().any(|tag| tag == backpack::STAND_TAG))
-        {
-            return Flow::Cancel;
-        }
-        Flow::Continue
-    }
-
-    fn menu_closed(&self, host: &mut dyn ServerHost, event: &mut mod_api::MenuClosedEvent) {
-        backpack::menu_closed(host, event);
+    fn menu_closed(&self, _: &mut dyn ServerHost, event: &mut mod_api::MenuClosedEvent) {
         shrine::menu_closed(event);
         shrine_net::menu_closed(event);
         gadget::menu_closed(event);
@@ -1045,7 +989,6 @@ impl mod_api::Hooks for Mod {
         pipes::arms_tick(host);
         pipes::energy_tick(host);
         gadget::tick(host);
-        backpack::tick(host, tick);
         shrine_net::tick(host);
         server::tick(host, tick);
         terminal::tick(host, tick);
