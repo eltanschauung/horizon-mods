@@ -9,6 +9,7 @@ A port of Alice's Dolls (1.7.10-kog3, by iwa_yukinoshita), used with permission,
 
 - **Dolls with jobs:** Shanghai and Goliath fight, Horai mines to ore, Ooedo explodes, Germany fells trees, London finds spawners, Russia and Moscow gather, Marisa and Reimu shoot homing danmaku, Patchouli snipes from far off, Yukari follows you as your portable gap (with Yukari Gaps), Yuuka farms, Wakasagi fishes (with the rod you give her), Aya takes real photos from her own eyes, Joon trades: set her trades and send her to another player, Eirin heals you and your other dolls, and Nitori builds your Horizonmatica placements.
 - **Love:** feed them, and give them point and power items from [Touhou Items](https://playhorizon.dev/mods/thkaguyamod_native), and they level up, stronger and faster at their work each level. Their name tag shows their level and how far to the next.
+- **On your head or your back:** some dolls give you effects (Haste, Strength, Regeneration, Speed, stronger danmaku), and with [Curios Horizon](https://playhorizon.dev/mods/curios-horizon) you can wear any doll on your back. Russia and Moscow open from there as backpacks.
 - **Evolutions** every three levels: Shanghai to Goliath to Netherite Goliath, Horai to Diamond and Netherite Horai, Russia to Moscow.
 - They eat food to heal, store experience for you to bottle, take the heads of the mobs they kill, and stand up for each other.
 
@@ -23,6 +24,14 @@ source = "https://github.com/mxpbxb/alice-dolls-restringed"
 icon = "icons/alice_dolls_native.png"
 categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
+
+[[versions]]
+version = "0.48.0"
+published = "2026-12-20"
+game = "26.3"
+file = "alice_dolls_native-0.48.0.hmod"
+sha256 = "fcef1daf9eb81d36b3b809656477c736b5cfc0665cd53c1a35fa13f0a46e5590"
+changelog = "Wear any doll in Curios Horizon's back slots: she shows on your back, made smaller to fit. On your head or back, Horai dolls give Haste I to III, Shanghai and the Goliaths Strength I, Germany Haste III on wood only, and Marisa, Reimu and Patchouli Danmaku Power (3 more damage for danmaku, magic and character skills). On the back Eirin and Aya count double. Press N to open Russia or Moscow on your back as a backpack, ender chest tab included. A doll's name and health now stand just above her model's head. Patchouli tuning."
 
 [[versions]]
 version = "0.47.6"
