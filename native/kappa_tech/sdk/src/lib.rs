@@ -804,7 +804,8 @@ impl mod_api::Hooks for Mod {
         let _ = r.block_entity_part(&server_type, server::ServerPart);
         for id in [server::SERVER, server::UPPER] {
             let block = r.block_key(id);
-            r.block_part(block.clone(), server::ServerBlockPart);
+            // The entity part already supplies BlockPart on the base.
+            if id == server::UPPER { r.block_part(block.clone(), server::ServerPart); }
             r.block_capability(&mod_api::ENERGY, &block, |host, side, _, _| {
                 server::ServerEnergy::new(host, side.level, side.pos).map(|h| Box::new(h) as Box<dyn mod_api::EnergyHandler>)
             });
