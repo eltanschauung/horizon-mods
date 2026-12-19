@@ -26,12 +26,12 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
-version = "0.49.0"
+version = "0.49.1"
 published = "2026-12-20"
 game = "26.3"
-file = "alice_dolls_native-0.49.0.hmod"
-sha256 = "2a10621c5a08abdecb835cb9a9227023a185582a97f6ee89f579c169fc2f9a76"
-changelog = "Reimu and Marisa tuning. Wear any doll in Curios Horizon's back slots: she shows on your back, made smaller to fit. On your head or back, Horai dolls give Haste I to III, Shanghai and the Goliaths Strength I, Germany Haste III on wood only, and Marisa, Reimu and Patchouli Danmaku Power (3 more damage for danmaku, magic and character skills). On the back Eirin and Aya count double. Press N to open Russia or Moscow on your back as a backpack, ender chest tab included. A doll's name and health now stand just above her model's head. Patchouli tuning."
+file = "alice_dolls_native-0.49.1.hmod"
+sha256 = "0a918564196b5013cd1e2f8711bbea414b6a619d948e00bb6edcc856f606c249"
+changelog = "The doll bell brings back dolls busy working, and ones in unloaded chunks. Reimu and Marisa tuning. Wear any doll in Curios Horizon's back slots: she shows on your back, made smaller to fit. On your head or back, Horai dolls give Haste I to III, Shanghai and the Goliaths Strength I, Germany Haste III on wood only, and Marisa, Reimu and Patchouli Danmaku Power (3 more damage for danmaku, magic and character skills). On the back Eirin and Aya count double. Press N to open Russia or Moscow on your back as a backpack, ender chest tab included. A doll's name and health now stand just above her model's head. Patchouli tuning."
 
 [[versions]]
 version = "0.47.6"
