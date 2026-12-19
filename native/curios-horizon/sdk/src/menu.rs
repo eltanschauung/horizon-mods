@@ -39,7 +39,7 @@ pub fn register(reg: &mut dyn Registrar) {
                     1,
                     |_| true,
                 )
-                .expect("nine attachment slots");
+                .expect("the accessory slots");
                 Box::new(Inventory {
                     inner,
                     mask: session.mask,
