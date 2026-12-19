@@ -626,9 +626,10 @@ pub fn stand(slot: usize) -> [f32; 3] {
 }
 
 pub struct ServerPart;
+pub struct ServerBlockPart;
 
 #[mod_api::horizon_part]
-impl BlockPart for ServerPart {
+impl BlockPart for ServerBlockPart {
     /// Any of its three blocks gone takes the rest: the lowest drops it, and its cells.
     fn update_shape(&self, level: &mut dyn LevelTicksHost, event: &mut UpdateShapeEvent) -> Option<BlockState> {
         let level: &dyn LevelHost = &*level;
