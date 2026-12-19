@@ -8,8 +8,8 @@ description = """
 - **Craft** a Yukari Gap from four amethyst shards, four ender pearls and a gold ingot.
 - **Place** it where there are two free blocks and name it. A name another gap has gets a number: Home (2), Home (3).
 - **Mine** it with anything, a pickaxe, another tool or your hand, and it drops as its item.
-- **Lock** it in the same window and only you can use it or break it. While locked, share it with chosen players.
-- **Find** a gap (right-click it once) before you can travel to it, unless its owner made it **global** with a **Yukari Umbrella**, which Yukari (Touhou Mobs) drops 70 times in 100 and each use takes.
+- **Lock** it in the same window and only you can use it or break it. While locked, share it with chosen players: they are given its coordinates to find it by.
+- **Find** a gap (right-click it once) before you can travel to it, shared ones included. A **Giga Gap**, made with a **Yukari Umbrella** (Yukari of Touhou Mobs drops one 70 times in 100, and each use takes it), is on everyone's list by name before they find it.
 - **Right-click** any gap for a big screen of every gap you may use, in rows with a scroll bar. Click one to go.
 - **Travel is free**, however far, and to any dimension.
 - **A Yukari Doll** ([Alice Dolls Restringed](https://playhorizon.dev/mods/alice_dolls_native)) is her owner's portable gap: right-click her with an empty hand for the same screen, and she follows you through. It only goes one way.
@@ -28,6 +28,14 @@ source = "https://github.com/mxpbxb/yukari-gaps"
 icon = "icons/yukari_gap_native.png"
 categories = ["transportation", "utility"]
 tags = ["teleport", "waypoints", "touhou", "multiplayer"]
+
+[[versions]]
+version = "0.10.0"
+published = "2026-12-20"
+game = "26.3"
+file = "yukari_gap_native-0.10.0.hmod"
+sha256 = "68854762d6a7ffd5b468faaf492615711c4e58615aafad33633705802b3a3ad9"
+changelog = "Shared gaps have to be found first. A Giga Gap is on everyone's list by name, but you can't travel to it until you have right-clicked it. A locked gap shared with you shows its coordinates, in the list and in chat, and opens for travel once you right-click it there. Gaps you have already found stay open. Needs the assets 0.7.0."
 
 [[versions]]
 version = "0.9.2"

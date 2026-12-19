@@ -3,9 +3,10 @@
 //! A gap is one block; its block entity draws the gap, pipef0x's Yukari Gap Demo look with its two
 //! swinging bows, turned on its upright axis to face whoever looks at it. Place one and name it, and lock it if only you should use it.
 //! Right-click any gap to see every other gap you may use, and click one to go there for free.
-//! Others have to find a gap (right-click it once) before they can travel to it, unless its owner
-//! made it global with a Yukari umbrella, which makes it a Giga Gap. A locked gap is only its owner's, and of the players
-//! they share it with. Sneak and right-click your own to rename it, lock it or share it.
+//! Others have to find a gap (right-click it once) before they can travel to it. One its owner made
+//! global with a Yukari umbrella, a Giga Gap, is on everyone's list before that, without saying
+//! where it is. A locked gap is only its owner's, and of the players they share it with, who are
+//! given its coordinates to find it by. Sneak and right-click your own to rename it, lock it or share it.
 
 pub mod shader;
 mod store;
@@ -29,7 +30,7 @@ use mod_api::{
     ServerTickEvent, ServerTickPhase, SoundSource, Tag, Text,
 };
 
-use store::{Entry, Gap, Key, Naming, Player, Store, clean};
+use store::{Entry, Gap, Key, Naming, Player, Sight, Store, clean};
 use ui::{MOD_ID, UI, Ui};
 
 #[derive(Default)]
@@ -393,7 +394,7 @@ fn show_portable(host: &mut dyn ServerHost, player: &Traveler, id: u32) {
         let list = s
             .destinations(player.uuid, None)
             .into_iter()
-            .map(|g| travel_entry(g, from, player.creative))
+            .map(|(g, sight)| travel_entry(g, sight, from, player.creative))
             .collect::<Vec<_>>();
         (list, false)
     })
@@ -530,19 +531,31 @@ fn share(host: &mut dyn ServerHost, uuid: u128, s: store::Share) {
         Some(g) if g.owner != uuid => (Err("Only its owner can share this gap".to_owned()), false),
         Some(g) => {
             let changed = g.share(s.player, &name, s.on);
-            (Ok(g.name.clone()), changed)
+            let found = g.known.contains(&s.player);
+            (Ok((g.name.clone(), found)), changed)
         }
     });
     match result {
-        Some(Ok(gap)) if s.on => {
+        Some(Ok((gap, found))) if s.on => {
             action_bar(host, uuid, Text::literal(format!("{name} can use {gap}")));
             action_bar(
                 host,
                 s.player,
                 Text::literal(format!("{} shared the gap {gap} with you", player.name)),
             );
+            if let Some(to) = host.player(s.player).filter(|_| !found) {
+                let (dimension, [x, y, z]) = &s.key;
+                let place = ui::dimension_label(dimension);
+                let _ = to.tell(
+                    host,
+                    Text::literal(format!(
+                        "{} shared the gap {gap} with you: {place}, {x}, {y}, {z}. Right-click it there to unlock it",
+                        player.name
+                    )),
+                );
+            }
         }
-        Some(Ok(gap)) => {
+        Some(Ok((gap, _))) => {
             action_bar(
                 host,
                 uuid,
@@ -644,9 +657,9 @@ fn toggle_global(host: &mut dyn ServerHost, uuid: u128, key: &Key) {
         Some((name, true, true, _)) => {
             format!("{name} is a Giga Gap, but locked: unlock it to open it to everyone")
         }
-        Some((name, true, false, _)) => format!("{name} is a Giga Gap: everyone can use it"),
+        Some((name, true, false, _)) => format!("{name} is a Giga Gap: everyone sees it, and can use it once they find it"),
         Some((name, false, _, _)) => {
-            format!("{name} is no longer a Giga Gap: players have to find it")
+            format!("{name} is no longer a Giga Gap: only players who have found it see it")
         }
         None => "Only its owner can make this gap a Giga Gap".to_owned(),
     };
@@ -660,7 +673,7 @@ fn show_list(host: &mut dyn ServerHost, player: &Traveler, origin: &Key) {
         let list = s
             .destinations(player.uuid, Some(origin))
             .into_iter()
-            .map(|g| travel_entry(g, from, player.creative))
+            .map(|(g, sight)| travel_entry(g, sight, from, player.creative))
             .collect::<Vec<_>>();
         (list, false)
     })
@@ -674,14 +687,20 @@ fn show_list(host: &mut dyn ServerHost, player: &Traveler, origin: &Key) {
     send(host, player.uuid, store::LIST, store::encode_list(&entries));
 }
 
-fn travel_entry(gap: &Gap, from: [f64; 3], creative: bool) -> Entry {
+fn travel_entry(gap: &Gap, sight: Sight, from: [f64; 3], creative: bool) -> Entry {
     Entry {
-        key: gap.key(),
+        // Where an unfound Giga Gap is stays on the server: not its place, nor what it would cost.
+        key: if sight == Sight::Name {
+            (gap.dimension.clone(), [0; 3])
+        } else {
+            gap.key()
+        },
+        sight,
         name: gap.name.clone(),
         locked: gap.locked,
         global: gap.global,
         color: gap.color,
-        hunger: if creative {
+        hunger: if creative || sight != Sight::Open {
             0
         } else {
             store::hunger_cost(from, gap.pos)
@@ -805,7 +824,7 @@ fn travel(host: &mut dyn ServerHost, uuid: u128, to: &Key) {
         return;
     };
     if !gap.usable_by(uuid) {
-        let why = if gap.locked {
+        let why = if gap.locked && !gap.is_shared_with(uuid) {
             "is locked"
         } else {
             "hasn't been found by you yet"

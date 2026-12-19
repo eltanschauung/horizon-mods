@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use mod_api::client::hud_layout::Blend;
 use mod_api::{DrawContext, GuiDraw, Host};
 
-use crate::store::{self, Entry, Key, NAME_MAX, Player};
+use crate::store::{self, Entry, Key, NAME_MAX, Player, Sight};
 
 pub const MOD_ID: &str = "yukari_gap_native";
 const GAP_ITEM: &str = "yukari_gap:yukari_gap";
@@ -302,7 +302,7 @@ fn fit(draw: &dyn DrawContext, text: &str, width: f32) -> String {
     format!("{cut}...")
 }
 
-fn dimension_label(dimension: &str) -> &str {
+pub fn dimension_label(dimension: &str) -> &str {
     match dimension {
         "minecraft:overworld" => "Overworld",
         "minecraft:the_nether" => "Nether",
@@ -465,7 +465,7 @@ pub fn draw(
                     format!("Only you and {shared} players you shared it with")
                 }
                 (true, _) => "Only you can use it. Share it with players".to_owned(),
-                (false, true) => "Giga Gap: everyone can use it".to_owned(),
+                (false, true) => "Giga Gap: everyone sees it, and can use it once found".to_owned(),
                 (false, false) => "Players who have found it can use it".to_owned(),
             };
             let fitted = fit(draw, &hint, l.panel[2] - 24.0);
@@ -520,14 +520,17 @@ pub fn draw(
                     continue;
                 };
                 let over = inside(r, mouse);
+                let open = e.sight == Sight::Open;
                 if over {
                     hovered = Some(e);
                 }
                 frame(
                     draw,
                     r,
-                    if over { TILE_HOVER } else { TILE },
-                    if e.locked {
+                    if over && open { TILE_HOVER } else { TILE },
+                    if !open {
+                        0xFF_50_50_50
+                    } else if e.locked {
                         0xFF_C8_96_2A
                     } else {
                         0xFF_5A_3F_78
@@ -538,23 +541,30 @@ pub fn draw(
                 }
                 let text_x = r[0] + 24.0;
                 let name = fit(draw, &e.name, r[2] - 28.0);
-                let cost = e.hunger.to_string();
+                let cost = if open { e.hunger.to_string() } else { String::new() };
                 let cost_x = r[0] + r[2] - 17.0 - draw.text_width(&cost);
                 let name = fit(draw, &name, (cost_x - text_x - 4.0).max(1.0));
-                draw_text(draw, &name, [text_x, r[1] + 6.0], e.color, true);
+                draw_text(draw, &name, [text_x, r[1] + 6.0], if open { e.color } else { GREY }, true);
                 draw_text(draw, &cost, [cost_x, r[1] + 6.0], WHITE, false);
-                let _ = draw.gui_paint(&[GuiDraw::Sprite {
-                    sprite: "hud/food_full".into(),
-                    x: (r[0] + r[2] - 13.0).round() as i32,
-                    y: (r[1] + 5.0).round() as i32,
-                    w: 9,
-                    h: 9,
-                    region: None,
-                    color: u32::MAX,
-                    blend: Blend::Textured,
-                }]);
+                if open {
+                    let _ = draw.gui_paint(&[GuiDraw::Sprite {
+                        sprite: "hud/food_full".into(),
+                        x: (r[0] + r[2] - 13.0).round() as i32,
+                        y: (r[1] + 5.0).round() as i32,
+                        w: 9,
+                        h: 9,
+                        region: None,
+                        color: u32::MAX,
+                        blend: Blend::Textured,
+                    }]);
+                }
                 let place = dimension_label(&e.key.0);
-                let line = if e.locked {
+                let line = if e.sight == Sight::Place {
+                    let [x, y, z] = e.key.1;
+                    format!("At {x}, {y}, {z}")
+                } else if e.sight == Sight::Name {
+                    format!("{place} - Not found")
+                } else if e.locked {
                     format!("{place} - Locked")
                 } else if e.global {
                     format!("{place} - Giga Gap")
@@ -582,6 +592,16 @@ pub fn draw(
                 );
             }
             let footer = match hovered {
+                Some(e) if e.sight == Sight::Place => {
+                    let (dim, [x, y, z]) = &e.key;
+                    format!(
+                        "Shared with you. Right-click it once to unlock it: {}, {x}, {y}, {z}",
+                        dimension_label(dim)
+                    )
+                }
+                Some(e) if e.sight == Sight::Name => {
+                    "Not found yet: find it and right-click it once to unlock it".to_owned()
+                }
                 Some(e) => {
                     let (dim, [x, y, z]) = &e.key;
                     format!(
@@ -754,7 +774,7 @@ pub fn pressed(window: Rect, mouse: [f32; 2], button_: i32) {
             }
             let chosen = entries.iter().enumerate().find_map(|(i, e)| {
                 l.tile(i, *first_row)
-                    .filter(|r| inside(*r, mouse))
+                    .filter(|r| e.sight == Sight::Open && inside(*r, mouse))
                     .map(|_| e.key.clone())
             });
             if let Some(key) = chosen {
