@@ -25,6 +25,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.47.6"
+published = "2026-12-20"
+game = "26.3"
+file = "alice_dolls_native-0.47.6.hmod"
+sha256 = "2390a72d62841c0ae9178cbf70da499e74f8c1c6ad77e47223bde4f287235a28"
+changelog = "A doll on Standby now goes back to the block where it was placed or set to Standby, however far it is moved. Change its mode or ring it to you with the bell to give it a new spot. Patchouli tuning."
+
+[[versions]]
 version = "0.47.5"
 published = "2026-12-13"
 game = "26.3"
