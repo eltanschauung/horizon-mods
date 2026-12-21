@@ -56,8 +56,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/build_tweaks-0.1.0/build_tweaks-0.1.0.hmod",
-    "sha256": "4a97e051896b51ab3a67ff1bc1ee56aa7990585af71c5ea0a07ccbcea4024292"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/build_tweaks-0.1.1/build_tweaks-0.1.1.hmod",
+    "sha256": "5c9fba5230ab6fdc37f739033db83cbbe14694b12db2c5fa71e96e9b2e21fd5a"
   },
   {
     "kind": "content",
@@ -66,8 +66,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.9.0/thkaguyamod-0.9.0.hmod",
-    "sha256": "622c79c141acb21d7873e9076b9ec6f62c0dc6c4926645b27266a48844e3c934"
+    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.10.0/thkaguyamod-0.10.0.hmod",
+    "sha256": "28f7e71bb895bafff68843c4c11a31a018f788ff5b26a92a9825b8a8c26b554f"
   },
   {
     "kind": "native",
@@ -96,8 +96,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.14.0/kappa_tech-0.14.0.hmod",
-    "sha256": "81e324ab57246683a7a95919075107f6b38fe2638e6698bc914fb40bbcc6815b"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.16.0/kappa_tech-0.16.0.hmod",
+    "sha256": "e1a42174dffcae27aaaa620074c2d943f07cf7f32e3140ffe5d4c6f7a766d0e6"
   },
   {
     "kind": "native",
@@ -106,7 +106,7 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/horizon_backpacks-0.1.0/horizon_backpacks-0.1.0.hmod",
-    "sha256": "4cf07f3d71d161050eab62706e9b75693147554bc30d4a3dbd3843112ba1075d"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/horizon_backpacks-0.1.1/horizon_backpacks-0.1.1.hmod",
+    "sha256": "6282bcbcc7f8f9e12aeb6de2e411c99bc7067de5cd77e4f7d6a48f2a0e5a2703"
   }
 ]

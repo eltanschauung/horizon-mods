@@ -13,6 +13,8 @@
     "kappa_tech:kappa_cell",
     "kappa_tech:upgraded_kappa_cell",
     "kappa_tech:giga_kappa_cell",
+    "kappa_tech:creative_kappa_cell",
+    "kappa_tech:infinite_kappa_cell",
     "kappa_tech:solar_generator",
     "kappa_tech:wind_generator",
     "kappa_tech:kappa_energy_pipe",

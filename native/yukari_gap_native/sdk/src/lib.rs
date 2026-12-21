@@ -362,6 +362,23 @@ const REACH: f64 = 8.0;
 /// still is, until its first tick).
 const DOLL_KINDS: [&str; 2] = ["alice_dolls:doll", "minecraft:chicken"];
 const YUKARI_DOLL: &str = "Yukari Doll";
+
+/// What Curios Horizon's slots hold, as it keeps them; slots 3 and 10 are the back.
+static ACCESSORIES: mod_api::AttachmentType<mod_api::StackList<ItemResource>> = mod_api::AttachmentType {
+    namespace: "curios_horizon",
+    name: "accessories",
+    default: Vec::new,
+    codec: Some(mod_api::ITEM_STACKS),
+    copy_on_death: true,
+    sync: true,
+};
+const BACK_SLOTS: [usize; 2] = [3, 10];
+
+/// Whether `player` wears a Yukari Doll on their back: her gaps then take half the hunger.
+fn yukari_on_back(host: &mut dyn ServerHost, player: u128) -> bool {
+    let Ok(Some(items)) = ACCESSORIES.get_existing(host, mod_api::Holder::Player(player)) else { return false };
+    BACK_SLOTS.iter().filter_map(|&i| items.get(i).cloned().flatten()).any(|(item, _)| item.item().id(host) == "alice_dolls:yukari_doll")
+}
 /// The tag Alice Dolls gives her, naming her owner.
 fn owner_tag(owner: u128) -> String {
     format!("alice_dolls.owner.{owner:032x}")
@@ -391,7 +408,7 @@ fn show_portable(host: &mut dyn ServerHost, player: &Traveler, id: u32) {
         .entity(id)
         .and_then(|entity| entity.position(host))
         .unwrap_or(player.position);
-    let eased = vexp::levels(host, player.uuid) > 0;
+    let eased = u32::from(vexp::levels(host, player.uuid) > 0) + u32::from(yukari_on_back(host, player.uuid));
     let entries = with_store(host, |s| {
         let list = s
             .destinations(player.uuid, None)
@@ -671,7 +688,7 @@ fn toggle_global(host: &mut dyn ServerHost, uuid: u128, key: &Key) {
 /// Sends `player` the travel screen for the gap at `origin`.
 fn show_list(host: &mut dyn ServerHost, player: &Traveler, origin: &Key) {
     let from = store::block_origin(origin.1);
-    let eased = vexp::levels(host, player.uuid) > 0;
+    let eased = u32::from(vexp::levels(host, player.uuid) > 0) + u32::from(yukari_on_back(host, player.uuid));
     let entries = with_store(host, |s| {
         let list = s
             .destinations(player.uuid, Some(origin))
@@ -695,7 +712,7 @@ fn travel_entry(
     sight: Sight,
     from: [f64; 3],
     creative: bool,
-    eased: bool,
+    eased: u32,
 ) -> Entry {
     Entry {
         // Where an unfound Giga Gap is stays on the server: not its place, nor what it would cost.
@@ -846,7 +863,7 @@ fn travel(host: &mut dyn ServerHost, uuid: u128, to: &Key) {
     let food = if player.creative {
         None
     } else {
-        let cost = store::trip_cost(from, gap.pos, eased);
+        let cost = store::trip_cost(from, gap.pos, u32::from(eased) + u32::from(yukari_on_back(host, uuid)));
         let Some(food) = player.handle.food(host).filter(|food| food.level >= cost) else {
             action_bar(
                 host,

@@ -531,6 +531,33 @@ impl LoadJob {
     }
 }
 
+/// A placement another player shared: its file saved beside the others, then loaded where theirs
+/// stands, in place of any earlier copy from them.
+pub fn load_shared(w: &World<'_>, got: crate::share::Received) {
+    let name = crate::share::saved_name(&got.from, &got.file);
+    let result = (|| {
+        let path = store::schematics_dir(w)?.join(&name);
+        std::fs::write(&path, &got.bytes).map_err(|e| format!("can't save {name}: {e}"))?;
+        with(|s| {
+            let before = s.slots.len();
+            s.slots.retain(|slot| slot.placement.file_name != name);
+            if s.slots.len() != before {
+                if s.slots.is_empty() {
+                    s.drop_all();
+                } else {
+                    s.selected = s.selected.min(s.slots.len() - 1);
+                    s.moving = false;
+                }
+            }
+        });
+        let at = (got.origin, Rotation::parse(&got.rotation).unwrap_or_default(), Mirror::parse(&got.mirror).unwrap_or_default());
+        let mut lines = vec![format!("{} shared {} with you: loaded where theirs stands (/hm unload to remove it)", got.from, got.file)];
+        lines.extend(start_load(w, vec![(name.clone(), at)], Then::Load)?);
+        Ok::<_, String>(lines)
+    })();
+    report(result);
+}
+
 /// How long a command waits for its files before they go on loading in the background.
 const LOAD_WAIT: std::time::Duration = std::time::Duration::from_millis(150);
 
@@ -761,6 +788,7 @@ pub const WORDS: &[(&str, &[&str], Option<&str>)] = &[
     ("printer", &["on", "off", "speed", "reach", "air"], None),
     ("easyplace", &["on", "off", "every", "air"], None),
     ("folder", &[], None),
+    ("share", &["all"], Some("player")),
     ("credits", &[], None),
 ];
 
@@ -776,6 +804,7 @@ const HELP: &[&str] = &[
     "/horizonmatica highlight missing|wrong [on|off] | highlight item <item>|all | highlight off",
     "/horizonmatica printer on|off | air on|off | speed <ticks> | reach <blocks>",
     "/horizonmatica easyplace on|off | easyplace every <ticks> | easyplace air on|off: hold right click to place the block the schematic wants",
+    "/horizonmatica share <player>|all: the selected placement, file and place, to other players' Horizonmatica",
     "/horizonmatica credits: who made the original Litematica and its printer",
     "(/hm works as a short form)",
 ];
@@ -883,6 +912,19 @@ pub fn run(w: &World<'_>, args: &[&str]) -> Result<Vec<String>, String> {
     match sub {
         "help" | "?" => Ok(HELP.iter().map(|s| s.to_string()).collect()),
         "credits" | "about" => Ok(CREDITS.iter().map(|s| s.to_string()).collect()),
+        "share" => {
+            let to = rest.first().copied().ok_or("usage: /horizonmatica share <player>|all")?;
+            let (file, origin, rotation, mirror) = with(|s| {
+                need_placement(s)?;
+                let p = s.placement().ok_or("no placement")?;
+                Ok::<_, String>((p.file_name.clone(), p.origin, p.rotation.name(), p.mirror.name()))
+            })?;
+            let path = store::schematics_dir(w)?.join(&file);
+            let bytes = std::fs::read(&path).map_err(|e| format!("can't read {file}: {e}"))?;
+            let n = crate::share::send(to, &file, &bytes, origin, rotation, mirror)?;
+            let whom = if to.eq_ignore_ascii_case("all") { "everyone on".to_string() } else { to.to_string() };
+            Ok(vec![format!("Sending {file} ({}, {n} piece{}) to {whom}...", human_size(bytes.len() as u64), if n == 1 { "" } else { "s" })])
+        }
         "folder" => {
             let dir = store::schematics_dir(w)?;
             open_folder(&dir);

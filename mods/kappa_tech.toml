@@ -93,3 +93,11 @@ game = "26.3"
 file = "kappa_tech-0.14.0.hmod"
 sha256 = "81e324ab57246683a7a95919075107f6b38fe2638e6698bc914fb40bbcc6815b"
 changelog = "The vaults are gone: the Vault Altar, Vault Rock, Vault Crystal, vault stones, chests, obelisks, crate and the Vault Rock ore, with their recipes and guide pages. Vault blocks already placed in a world disappear. The heart, VEXP and everything else stay."
+
+[[versions]]
+version = "0.16.0"
+published = "2026-12-21"
+game = "26.3"
+file = "kappa_tech-0.16.0.hmod"
+sha256 = "e1a42174dffcae27aaaa620074c2d943f07cf7f32e3140ffe5d4c6f7a766d0e6"
+changelog = "PE Generators (Recharge, Balanced and Capacity: 6, 10 and 16 Point Energy), crafted from point items and power items round a Kappa Cell, for Alice Dolls' Nitori: while one holds PE her flight costs no FE. Kappa tools use 5% less FE with a Nitori Doll worn on your back. The Creative Kappa Cell (comes full) and the Infinite Kappa Cell (never runs out), creative only. A guide page on making the Onbashira, and one on Nitori's flight."

@@ -3,7 +3,7 @@
 //!
 //! - Turn Placed Blocks (unbound by default): the next blocks you place face the direction you chose, shown beside
 //!   the crosshair.
-//! - Build Beneath (B): a block used while looking at nothing goes under your feet, or in front
+//! - Build Beneath (Y): a block used while looking at nothing goes under your feet, or in front
 //!   of the block you stand on.
 //! - Block Variety's scaffolds build sideways, as vanilla scaffolding does.
 use mod_api::*;

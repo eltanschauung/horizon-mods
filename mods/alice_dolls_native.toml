@@ -26,6 +26,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.52.0"
+published = "2026-12-21"
+game = "26.3"
+file = "alice_dolls_native-0.52.0.hmod"
+sha256 = "c8b594e6ef2742c1b8600a9ee4b6cdaf740efaa19094e9f362a523f5414818e1"
+changelog = "Dolls worn on your back help more: Goliaths add Resistance I, Germany Luck I, Aya Speed I (Speed II stays on the head), Wakasagi Dolphin's Grace. Ooedo halves the harm explosions do you, London keeps ender pearls from hurting you and your thrown Eyes of Ender from breaking, Yuuka grows crops near you, Alice strengthens your dolls near you, and Joon makes villagers' trades 15% cheaper. Nitori: her remote answers at once (input queued and predicted), she flies (double-tap jump, 2 FE a tick), and a Kappa Tech PE Generator in her slots pays for her flight in Point Energy, a point per 20 seconds aloft. With a Camera Extension you watch her from just behind, in third person. The back-slot key is B."
+
+[[versions]]
 version = "0.50.1"
 published = "2026-12-21"
 game = "26.3"

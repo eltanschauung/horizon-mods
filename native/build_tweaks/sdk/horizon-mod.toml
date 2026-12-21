@@ -1,7 +1,7 @@
 id = "build_tweaks"
 name = "Build Tweaks"
-version = "0.1.0"
-description = "Placing tweaks after Effortless Building: turn the blocks you place (unbound by default), build beneath you (B), and Block Variety's scaffolds build sideways."
+version = "0.1.1"
+description = "Placing tweaks after Effortless Building: turn the blocks you place (unbound by default), build beneath you (Y), and Block Variety's scaffolds build sideways."
 authors = ["mxpbxb"]
 license = "MIT"
 api = "0.2"

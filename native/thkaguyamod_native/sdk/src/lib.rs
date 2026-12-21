@@ -8,6 +8,7 @@
 //!
 //! The Giga Torch (`torch.rs`) is Torchmaster's Mega Torch, by Xalcon (MIT), brought in here.
 
+mod rope;
 mod cards;
 pub mod eye;
 mod gen_info;
@@ -1274,6 +1275,10 @@ impl Hooks for Mod {
 
     fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
         if let HostSide::Server(host) = host {
+            if rope::right_click_block(host, event) {
+                *event.cancellation_result = mod_api::InteractionResult::SuccessServer;
+                return Flow::Cancel;
+            }
             torch::right_click_block(host, event);
         }
         Flow::Continue
