@@ -26,6 +26,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.52.1"
+published = "2026-12-21"
+game = "26.3"
+file = "alice_dolls_native-0.52.1.hmod"
+sha256 = "13a3402c95a1e7c4462d16542c2b715366142b2444ce87b006917c741e036d24"
+changelog = "Wakasagi keeps the experience her catches earn: 1 to 6 points a catch, as a player's rod gives, for you to take with a glass bottle."
+
+[[versions]]
 version = "0.52.0"
 published = "2026-12-21"
 game = "26.3"
