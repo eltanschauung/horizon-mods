@@ -9,7 +9,7 @@
   "key": {
     "A": "kappa_tech:kappa_alloy",
     "G": "minecraft:glass_pane",
-    "S": "minecraft:spyglass",
+    "S": "minecraft:glass",
     "R": "minecraft:redstone"
   },
   "result": {

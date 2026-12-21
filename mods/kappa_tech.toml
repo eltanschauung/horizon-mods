@@ -31,6 +31,14 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.18.0"
+published = "2026-12-22"
+game = "26.3"
+file = "kappa_tech-0.18.0.hmod"
+sha256 = "fd73af11bdc35aa925475680872ef114338ed4dccaa2641ad68a213ed9db9b3c"
+changelog = "The Metallurgic Infuser's recipes show in JEI. Giga Kappa Alloy is made in the infuser from Upgraded Kappa Alloy and 80 mB of diamond. The Camera Extension takes a glass block instead of a spyglass."
+
+[[versions]]
 version = "0.3.9"
 published = "2026-12-04"
 game = "26.3"

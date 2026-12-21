@@ -51,8 +51,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.8.0/block_variety_native-0.8.0.hmod",
-    "sha256": "a0c4cd0f6cbf20e8aee4195f125e49e8b645e57db7c192e35a2bb110874b153c"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.9.3/block_variety_native-0.9.3.hmod",
+    "sha256": "3bcf8661c9605e4d5ba9b35a1c321ea99949f4b19958cefa0075926a71dc8d82"
   },
   {
     "kind": "native",
@@ -66,8 +66,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.10.0/thkaguyamod-0.10.0.hmod",
-    "sha256": "28f7e71bb895bafff68843c4c11a31a018f788ff5b26a92a9825b8a8c26b554f"
+    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.11.2/thkaguyamod-0.11.2.hmod",
+    "sha256": "cda50d22adfed88a2443a9771c0825ab0d31eb8cc36f3e8307b35b926f2dcc36"
   },
   {
     "kind": "native",
@@ -86,8 +86,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.20.4/misogynist_unexpansion_native-0.20.4.hmod",
-    "sha256": "d9ce8601f6a0a657c0a68c398d20fe80a8a266ce995f30e704116a6705d3ce58"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.20.6/misogynist_unexpansion_native-0.20.6.hmod",
+    "sha256": "03fcd41dba5cb19ff1528de960692c9948bfca5149c8f39d01790d479d2b14c9"
   },
   {
     "kind": "content",
@@ -96,8 +96,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.16.0/kappa_tech-0.16.0.hmod",
-    "sha256": "e1a42174dffcae27aaaa620074c2d943f07cf7f32e3140ffe5d4c6f7a766d0e6"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.18.0/kappa_tech-0.18.0.hmod",
+    "sha256": "fd73af11bdc35aa925475680872ef114338ed4dccaa2641ad68a213ed9db9b3c"
   },
   {
     "kind": "native",

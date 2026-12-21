@@ -30,6 +30,14 @@ categories = ["transportation", "utility"]
 tags = ["teleport", "waypoints", "touhou", "multiplayer"]
 
 [[versions]]
+version = "0.14.0"
+published = "2026-12-22"
+game = "26.3"
+file = "yukari_gap_native-0.14.0.hmod"
+sha256 = "388cfe618c9450561180673c27b0af6e04b0ee8c2604ad9a1bcc509a28d1f431"
+changelog = "The travel screen opens from Yukari's menu."
+
+[[versions]]
 version = "0.13.0"
 published = "2026-12-21"
 game = "26.3"
