@@ -402,6 +402,21 @@ fn doll_near(host: &dyn Host, player: &Traveler, id: u32) -> bool {
     })
 }
 
+/// `player` asked for the travel screen from Yukari Doll `id` (her menu's Gaps button): theirs, and
+/// within reach.
+fn from_doll(host: &mut dyn ServerHost, uuid: u128, id: u32) {
+    let Some(player) = host.player(uuid) else { return };
+    let Some(e) = host.entity(id) else { return };
+    if e.name(host).as_deref() != Some(YUKARI_DOLL) {
+        return;
+    }
+    let Some(traveler) = Traveler::read(host, player) else { return };
+    if !e.tags(host).is_some_and(|t| t.contains(&owner_tag(traveler.uuid))) || !doll_near(host, &traveler, id) {
+        return;
+    }
+    show_portable(host, &traveler, id);
+}
+
 /// Sends `player` the travel screen from their Yukari Doll `id`: every gap they may go to.
 fn show_portable(host: &mut dyn ServerHost, player: &Traveler, id: u32) {
     let from = host
@@ -1016,6 +1031,11 @@ impl IPayloadHandler for GapRequest {
                     share(host, uuid, request);
                 }
             }
+            store::DOLL => {
+                if let Ok(id) = <[u8; 4]>::try_from(bytes.0.as_slice()) {
+                    from_doll(host, uuid, u32::from_le_bytes(id));
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -1133,6 +1153,7 @@ impl Hooks for Mod {
                 PayloadId(store::SHARE.into()),
                 Arc::new(GapRequest(store::SHARE)),
             )
+            .play_to_server(PayloadId(store::DOLL.into()), Arc::new(GapRequest(store::DOLL)))
             .play_to_client(
                 PayloadId(store::NAME.into()),
                 Some(Arc::new(GapResponse(store::NAME))),
@@ -1313,10 +1334,10 @@ impl Hooks for Mod {
         {
             return None;
         }
-        if fresh_click(player.uuid) {
-            show_portable(host, &player, id);
-        }
-        Some(InteractionResult::Consume)
+        // Her owner's empty-handed click opens her menu in Alice Dolls Restringed (0.53.0 on), whose
+        // Gaps button asks for the travel screen (`store::DOLL`).
+        let _ = id;
+        None
     }
 
     fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {

@@ -1,6 +1,6 @@
 id = "yukari_gap_native"
 name = "Yukari Gaps Beta"
-version = "0.13.0"
+version = "0.14.0"
 description = "Teleport between gaps, with owner controls, dyeable bows and distance-based hunger costs."
 authors = ["mxpbxb"]
 api = "0.2"

@@ -314,6 +314,9 @@ pub const LIST: &str = "yukari_gap_native:list";
 pub const NAMED: &str = "yukari_gap_native:named";
 /// Client to server: go to this gap.
 pub const GO: &str = "yukari_gap_native:go";
+/// Client to server: the travel screen from this Yukari Doll (her entity id, u32 LE). Alice Dolls
+/// Restringed's client sends it when her menu's Gaps button is clicked.
+pub const DOLL: &str = "yukari_gap_native:doll";
 /// Client to server: share the locked gap with a player, or stop.
 pub const SHARE: &str = "yukari_gap_native:share";
 
