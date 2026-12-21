@@ -206,10 +206,10 @@ pub fn register(r: &mut dyn Registrar) {
 
 /// The menu's screen: a double chest's.
 pub fn screen(menu: &str) -> Option<Screen> {
-    (menu == BACKPACK).then(|| Screen {
+    (menu == BACKPACK).then(|| Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
         width: 176.0,
         height: 222.0,
-        slots: (0..SLOTS).map(|i| Some([8.0 + 18.0 * (i % 9) as f32, 18.0 + 18.0 * (i / 9) as f32])).collect(),
+        slots: (0..SLOTS).map(|i| Some(mod_api::ScreenSlot { position: [8.0 + 18.0 * (i % 9) as f32, 18.0 + 18.0 * (i / 9) as f32], no_item_icon: None })).collect(),
         inventory_y: 140.0,
         inventory_x: 8.0,
         own_labels: false,

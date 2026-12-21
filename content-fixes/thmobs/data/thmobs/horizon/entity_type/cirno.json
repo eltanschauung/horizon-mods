@@ -1,0 +1,9 @@
+{
+  "template": "minecraft:wandering_trader",
+  "attributes": {
+    "minecraft:max_health": 58.0,
+    "minecraft:movement_speed": 0.5
+  },
+  "width": 0.6,
+  "height": 1.95
+}

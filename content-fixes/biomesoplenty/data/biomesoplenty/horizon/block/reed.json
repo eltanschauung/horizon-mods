@@ -1,0 +1,1 @@
+{"template":"minecraft:tall_grass","properties":{"hardness":0.0,"explosion_resistance":0.0,"light":0,"requires_tool":false,"friction":0.6,"map_color":10},"state_properties":{"waterlogged":{"type":"boolean"}},"default_state":{"half":"lower","waterlogged":"true"}}

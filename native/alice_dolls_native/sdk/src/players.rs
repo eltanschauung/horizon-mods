@@ -48,7 +48,7 @@ impl PlayerView {
 }
 
 pub trait DollPlayerAccess {
-    fn acting_player(&self) -> Option<PlayerView>;
+    fn acting_doll_player(&self) -> Option<PlayerView>;
     fn server_players(&self) -> Vec<PlayerView>;
     fn action_bar(&mut self, player: u128, text: Text);
     fn tell(&mut self, player: u128, text: Text);
@@ -73,7 +73,7 @@ fn carried_slots() -> impl Iterator<Item = i32> {
 }
 
 impl DollPlayerAccess for dyn ServerHost + '_ {
-    fn acting_player(&self) -> Option<PlayerView> {
+    fn acting_doll_player(&self) -> Option<PlayerView> {
         PlayerView::from_player(self, self.players().acting_player()?)
     }
 

@@ -132,7 +132,7 @@ fn stacks(host: &dyn ServerHost, loot: Vec<(&str, u32)>, seed: u64) -> Vec<ItemS
 
 pub fn container(block: &str) -> ModContainer {
     let all: Vec<usize> = (0..SLOTS).collect();
-    ModContainer {
+    ModContainer { facing: None,
         slots: SLOTS,
         faces: std::array::from_fn(|_| all.clone()),
         inputs: all.clone(),
@@ -149,10 +149,10 @@ impl BlockPart for ChestPart {}
 #[mod_api::horizon_part]
 impl BlockEntityPart for ChestPart {
     fn screen(&self, _: &dyn mod_api::Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
-        (CHESTS.contains(&event.block) || event.block == CRATE).then(|| Screen {
+        (CHESTS.contains(&event.block) || event.block == CRATE).then(|| Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
             width: 176.0,
             height: 168.0,
-            slots: (0..SLOTS).map(|i| Some([8.0 + 18.0 * (i % 9) as f32, 18.0 + 18.0 * (i / 9) as f32])).collect(),
+            slots: (0..SLOTS).map(|i| Some(mod_api::ScreenSlot { position: [8.0 + 18.0 * (i % 9) as f32, 18.0 + 18.0 * (i / 9) as f32], no_item_icon: None })).collect(),
             inventory_y: 86.0,
             inventory_x: 8.0,
             own_labels: false,

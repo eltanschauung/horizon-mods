@@ -119,7 +119,7 @@ fn apply(s: &mut State, player: u128, act: Act) {
 }
 
 pub fn buffer() -> ModEnergyBuffer {
-    ModEnergyBuffer {
+    ModEnergyBuffer { facing: None,
         capacity: CAPACITY as i32,
         max_insert: CAPACITY as i32,
         max_extract: 0,
@@ -131,7 +131,7 @@ pub fn buffer() -> ModEnergyBuffer {
 /// Max points from the top, power items from the sides and below.
 pub fn container() -> ModContainer {
     let side = vec![SLOT_POWER];
-    ModContainer {
+    ModContainer { facing: None,
         slots: 2,
         faces: [side.clone(), vec![SLOT_POINT], side.clone(), side.clone(), side.clone(), side],
         inputs: vec![SLOT_POINT, SLOT_POWER],
@@ -289,10 +289,10 @@ impl BlockEntityPart for ConverterPart {
     }
 
     fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
-        (event.block == CONVERTER).then(|| Screen {
+        (event.block == CONVERTER).then(|| Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
             width: 176.0,
             height: 166.0,
-            slots: vec![Some(POINT_AT), Some(POWER_AT)],
+            slots: vec![Some(mod_api::ScreenSlot { position: POINT_AT, no_item_icon: None }), Some(mod_api::ScreenSlot { position: POWER_AT, no_item_icon: None })],
             inventory_y: 84.0,
             inventory_x: 8.0,
             own_labels: true,

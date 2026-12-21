@@ -9,4 +9,4 @@ publish = false
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
 libloading = "=0.8.9"
 aes-gcm = { version = "=0.10.3", default-features = false, features = ["aes", "alloc"] }
-getrandom = "=0.4.3"
+getrandom = "=0.4.4"

@@ -11,8 +11,8 @@ capabilities = ["registries"]
 # ([[native.mixin]] rows), so it is pinned to one Horizon build: the synchronized fork.
 [native]
 game = "26.3"
-horizon = "71156c86c351fa42a77f616c8422412eaaae0760"
-mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 # ---------------------------------------------------------------- the overlay
 # The mod API can't draw this much geometry each frame or give the game's full block models, so

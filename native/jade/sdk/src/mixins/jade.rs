@@ -936,7 +936,7 @@ fn target(game: &Game<'_>) -> Option<Target> {
     }
     // Extended Reach, and Perspective Mode's camera: the block on the crosshair from there.
     let extra = num(game, "reach_distance");
-    let block_reach = game.block_reach + extra; // RayTracing.fire: the player's own range, Extended Reach on top.
+    let block_reach = game.block_interaction_range() + extra; // RayTracing.fire: the player's own range, Extended Reach on top.
     let camera_ray = opt(game, "perspective_mode") == "camera" && game.camera_type != horizon_client::camera::CameraType::FirstPerson;
     let mut block = game.view_hit().filter(|(d, _)| f64::from(*d) <= block_reach);
     if camera_ray
@@ -999,7 +999,7 @@ fn target(game: &Game<'_>) -> Option<Target> {
     }
     // RayTracing.getEntityHitResult widens a box this small by 0.3: how a display, which has none, gets hit at all.
     if let Some((eye, dir)) = game.aim() {
-        let reach = game.entity_reach + extra;
+        let reach = game.entity_interaction_range() + extra;
         for (id, d) in &game.text_displays {
             if display_block(d).is_none() && display_item(d).is_none() {
                 continue;
@@ -1184,7 +1184,7 @@ fn ray_box(eye: [f64; 3], dir: [f64; 3], lo: [f64; 3], hi: [f64; 3], reach: f64)
 /// The falling block under the crosshair (its whole-block box) within reach, and its distance.
 fn falling_hit(game: &Game<'_>) -> Option<(usize, f64)> {
     let (eye, dir) = game.aim()?;
-    let reach = game.entity_reach + num(game, "reach_distance");
+    let reach = game.entity_interaction_range() + num(game, "reach_distance");
     let mut best: Option<(usize, f64)> = None;
     for (i, f) in game.falling.iter().enumerate() {
         let p = [f.position.x, f.position.y, f.position.z];
@@ -1214,7 +1214,7 @@ fn falling_hit(game: &Game<'_>) -> Option<(usize, f64)> {
 /// The dropped item under the crosshair (ItemEntity's 0.25 box) within reach, and its distance.
 fn item_hit(game: &Game<'_>) -> Option<(usize, f64)> {
     let (eye, dir) = game.aim()?;
-    let reach = game.entity_reach + num(game, "reach_distance");
+    let reach = game.entity_interaction_range() + num(game, "reach_distance");
     let mut best: Option<(usize, f64)> = None;
     for (i, e) in game.dropped.iter().enumerate() {
         let p = [e.position.x, e.position.y, e.position.z];

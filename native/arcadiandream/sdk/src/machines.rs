@@ -61,7 +61,7 @@ pub fn register(registrar: &mut dyn Registrar, context: &RegistrationContext) {
         if id == TABLE {
             registrar.block_container(
                 &block,
-                ModContainer {
+                ModContainer { facing: None,
                     slots: 7,
                     faces: std::array::from_fn(|_| Vec::new()),
                     inputs: vec![0, 1, 3, 4, 5, 6],
@@ -72,7 +72,7 @@ pub fn register(registrar: &mut dyn Registrar, context: &RegistrationContext) {
         } else if id != SEAL {
             registrar.block_container(
                 &block,
-                ModContainer {
+                ModContainer { facing: None,
                     slots: 1,
                     faces: std::array::from_fn(|_| vec![0]),
                     inputs: vec![0],
@@ -254,13 +254,13 @@ impl BlockEntityPart for Machine {
             width: 176.0,
             height: 166.0,
             slots: vec![
-                Some([8.0, 35.0]),
-                Some([35.0, 35.0]),
-                Some([149.0, 35.0]),
-                Some([62.0, 17.0]),
-                Some([62.0, 53.0]),
-                Some([89.0, 17.0]),
-                Some([116.0, 17.0]),
+                Some(mod_api::ScreenSlot { position: [8.0, 35.0], no_item_icon: None }),
+                Some(mod_api::ScreenSlot { position: [35.0, 35.0], no_item_icon: None }),
+                Some(mod_api::ScreenSlot { position: [149.0, 35.0], no_item_icon: None }),
+                Some(mod_api::ScreenSlot { position: [62.0, 17.0], no_item_icon: None }),
+                Some(mod_api::ScreenSlot { position: [62.0, 53.0], no_item_icon: None }),
+                Some(mod_api::ScreenSlot { position: [89.0, 17.0], no_item_icon: None }),
+                Some(mod_api::ScreenSlot { position: [116.0, 17.0], no_item_icon: None }),
             ],
             inventory_x: 8.0,
             inventory_y: 84.0,

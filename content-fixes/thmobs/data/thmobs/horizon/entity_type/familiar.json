@@ -4,15 +4,12 @@
     "minecraft:max_health": 2.0,
     "minecraft:movement_speed": 0.3
   },
-  "body_size": [
-    0.6,
-    1.95,
-    1.62
-  ],
   "sounds": {
     "ambient": "none",
     "hurt": "none",
     "death": "none",
     "step": "none"
-  }
+  },
+  "width": 0.6,
+  "height": 1.95
 }

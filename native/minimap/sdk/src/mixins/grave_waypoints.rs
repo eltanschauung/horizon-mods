@@ -87,7 +87,10 @@ fn read_local(game: &Game<'_>, dimension: &str) -> Vec<[f64; 3]> {
     let Ok(graves) = serde_json::from_slice::<Vec<Grave>>(&bytes) else {
         return Vec::new();
     };
-    let owner = game.command_actor_uuid();
+    let Some(owner) = game.lan_acting_uuid
+        .or_else(|| game.remote.as_ref().map(|r| r.profile()))
+        .or_else(|| game.level.player_uuid.map(horizon_client::lan::playerdata::ints_uuid))
+    else { return Vec::new() };
     graves
         .into_iter()
         .filter(|g| g.player_uuid == owner && g.dimension == dimension)

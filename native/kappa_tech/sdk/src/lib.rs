@@ -806,8 +806,10 @@ impl mod_api::Hooks for Mod {
             let block = r.block_key(id);
             // The entity part already supplies BlockPart on the base.
             if id == server::UPPER { r.block_part(block.clone(), server::ServerPart); }
-            r.block_capability(&mod_api::ENERGY, &block, |host, side, _, _| {
-                server::ServerEnergy::new(host, side.level, side.pos).map(|h| Box::new(h) as Box<dyn mod_api::EnergyHandler>)
+            r.block_capability(&mod_api::ENERGY, &block, |_, _, _, _, _, offer| {
+                offer.offer(|host, side| {
+                    Box::new(server::ServerEnergy::at(host, side.level, side.pos))
+                });
             });
         }
         let server_block = r.block_key(server::SERVER);
@@ -838,9 +840,11 @@ impl mod_api::Hooks for Mod {
             r.block_container(&block, screens::container(kind));
             if kind == Kind::Charger {
                 // Its power as the game's energy: Nitori draws on it standing there.
-                r.block_capability(&mod_api::ENERGY, &block, |_, side, _, _| {
+                r.block_capability(&mod_api::ENERGY, &block, |_, _, _, _, _, offer| {
+                    offer.offer(|_, side| {
                     let dimension = side.level.dimension_id().to_owned();
-                    Some(Box::new(screens::ChargerEnergy { dimension, pos: side.pos }) as Box<dyn mod_api::EnergyHandler>)
+                        Box::new(screens::ChargerEnergy { dimension, pos: side.pos })
+                    });
                 });
             }
         }

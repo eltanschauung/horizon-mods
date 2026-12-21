@@ -225,7 +225,7 @@ pub(super) fn draw(game: &mut Game<'_>, batch: &mut HudBatch) -> bool {
         return false;
     }
     let (width, height) = (batch.width, batch.height);
-    let cursor = game.cursor;
+    let cursor = game.cursor.pixel();
     let layout = Layout::of(width, height);
     let atlas = &game.gui.atlas;
     let white = u32::MAX;
@@ -388,7 +388,7 @@ pub(super) fn click(game: &mut Game<'_>) -> bool {
         return false;
     }
     let (width, height) = game.gui_size();
-    let cursor = game.cursor;
+    let cursor = game.cursor.pixel();
     let layout = Layout::of(width, height);
     let hit = MENU.with(|slot| {
         slot.borrow()

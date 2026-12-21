@@ -11,15 +11,15 @@ pub const ID: &str = "firstpersonmodel_horizon";
 
 thread_local! {
     static SETTINGS: Cell<(bool, bool, bool)> = const { Cell::new((true, true, true)) };
-    static CANCEL_HANDS: Cell<bool> = const { Cell::new(false) };
+    static BODY: Cell<(bool, bool)> = const { Cell::new((false, true)) };
 }
 
 pub fn settings() -> (bool, bool, bool) {
     SETTINGS.with(Cell::get)
 }
 
-pub fn cancel_hands(cancel: bool) {
-    CANCEL_HANDS.with(|state| state.set(cancel));
+pub fn prepare_frame(active: bool, vanilla: bool) {
+    BODY.set((active, vanilla));
 }
 
 fn refresh(host: &dyn ClientHost) {
@@ -63,8 +63,26 @@ impl Hooks for FirstPersonModel {
         refresh(host);
     }
 
+    fn render_first_person_body(&self, _: &dyn ClientHost, event: &mut mod_api::RenderFirstPersonBodyEvent<'_>) {
+        use mod_api::{FirstPersonBodyLayer as Layer, HumanoidPart};
+        let (true, vanilla) = BODY.get() else { return };
+        let Some(living) = &event.player.living else { return };
+        let yaw = living.body_rot.to_radians();
+        let distance = if living.pose == mod_api::Pose::Crouching { 0.35 } else { 0.25 } * living.scale;
+        event.body.show = true;
+        event.body.offset = [distance * yaw.sin(), 0.0, -distance * yaw.cos()];
+        event.body.hidden.hide(HumanoidPart::Head);
+        event.body.hidden.hide(HumanoidPart::Hat);
+        for layer in [Layer::Helmet, Layer::HeadItem, Layer::Ears] {
+            event.body.hide_layer(layer);
+        }
+        if vanilla {
+            event.body.hide_layer(Layer::HeldItems);
+        }
+    }
+
     fn render_hand(&self, _: &dyn ClientHost, _: &mut RenderHandEvent<'_, '_>) -> Flow {
-        if CANCEL_HANDS.with(Cell::get) {
+        if BODY.get() == (true, false) {
             Flow::Cancel
         } else {
             Flow::Continue

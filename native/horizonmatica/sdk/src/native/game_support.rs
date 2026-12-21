@@ -170,9 +170,7 @@ impl horizonmatica::hands::Hands for Hands<'_, '_> {
             face: face_dir(hit.face),
             hit: horizon_core::geometry::Vec3::new(hit.point[0], hit.point[1], hit.point[2]),
             inside: false,
-            yaw,
-            pitch,
-            sneaking: sneak,
+            source: horizon_world::level::PlacementSource::Player { yaw, pitch, sneaking: sneak },
             item: item.to_string(),
             can_use_game_master_blocks: self.0.can_use_game_master_blocks(),
         };

@@ -143,7 +143,7 @@ pub fn tick(
 static CRANKED: LazyLock<Mutex<HashMap<[i32; 3], u32>>> = LazyLock::new(Default::default);
 
 pub fn buffer() -> ModEnergyBuffer {
-    ModEnergyBuffer {
+    ModEnergyBuffer { facing: None,
         capacity: CAPACITY as i32,
         max_insert: CAPACITY as i32,
         max_extract: 0,
@@ -155,7 +155,7 @@ pub fn buffer() -> ModEnergyBuffer {
 pub fn container() -> ModContainer {
     let outs: Vec<usize> = (1..SLOTS).collect();
     let side: Vec<usize> = (0..SLOTS).collect();
-    ModContainer {
+    ModContainer { facing: None,
         slots: SLOTS,
         faces: [outs.clone(), vec![0], side.clone(), side.clone(), side.clone(), side],
         inputs: vec![0],
@@ -272,10 +272,10 @@ impl BlockEntityPart for CentrifugePart {
                 slots.push(Some([98.0 + 18.0 * col as f32, 19.0 + 18.0 * row as f32]));
             }
         }
-        Some(Screen {
+        Some(Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
             width: 176.0,
             height: 166.0,
-            slots,
+            slots: slots.into_iter().map(|s| s.map(|position| mod_api::ScreenSlot { position, no_item_icon: None })).collect(),
             inventory_x: 8.0,
             inventory_y: 84.0,
             own_labels: false,

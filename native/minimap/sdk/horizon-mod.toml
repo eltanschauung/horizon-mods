@@ -10,15 +10,8 @@ capabilities = ["registries"]
 
 [native]
 game = "26.3"
-horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
-mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
-
-[[native.module]]
-id = "coordinate-state"
-file = "crates/horizon-client/src/extras_hud.rs"
-name = "minimap_coordinate_render"
-visibility = "pub"
-source = "src/mixins/coordinate_render.rs"
+horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.module]]
 id = "waypoints"
@@ -80,9 +73,9 @@ kind = "MODIFY_EXPRESSION_VALUE"
 target = "horizon_client_lib::extras_hud::draw_minimap"
 helper = "src/mixins/own_head.rs"
 bindings = [
-    { name = "visible", ty = "bool", value = "$value" },
+    { name = "visible", ty = "Option<crate::hud::Rect>", value = "$value" },
 ]
-selector = "minimap_player_arrow_visible()"
+selector = 'atlas.sprites.get("map/decorations/player").copied()'
 require = 1
 ordinal = 0
 
@@ -200,3 +193,13 @@ helper = "src/mixins/compass_north.rs"
 bindings = [
     { name = "north", ty = "Option<(f32, f32)>", value = "$value" },
 ]
+
+[[native.mixin]]
+id = "map-origin"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client_lib::extras_hud::draw_minimap"
+selector = "corners.place(corner, size, size)"
+require = 1
+ordinal = 0
+helper = "src/mixins/map_origin.rs"
+bindings = [{ name = "position", ty = "(f32, f32)", value = "$value" }]

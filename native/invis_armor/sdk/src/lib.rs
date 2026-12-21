@@ -59,7 +59,7 @@ impl Hooks for InvisibleArmor {
             "invis_armor.opacity",
             0.0,
             100.0,
-            1.0,
+            100.0,
             100.0,
         ));
         for slot in &SLOTS {
@@ -68,6 +68,22 @@ impl Hooks for InvisibleArmor {
                 slot.label,
                 slot.default_visible,
             ));
+        }
+    }
+
+    fn render_worn_equipment(&self, _: &dyn ClientHost, event: &mut mod_api::RenderWornEquipmentEvent<'_>) {
+        use mod_api::{EquipmentRenderSlot as Slot, EquipmentRenderPart as Part};
+        if event.entity.kind != "minecraft:player" {
+            return;
+        }
+        // c666da0 exposes hide and RGB tint, but no fractional alpha.
+        for (slot, layer) in [
+            (Slot::Head, "helmet"), (Slot::Chest, "chestplate"), (Slot::Elytra, "chestplate"),
+            (Slot::Legs, "leggings"), (Slot::Feet, "boots"),
+        ] {
+            if opacity(1.0, layer) == 0.0 {
+                event.equipment.hide(slot, Part::Base);
+            }
         }
     }
 

@@ -220,7 +220,7 @@ fn stack_for(host: &dyn Host, slot: &Slot, old: Option<&ItemStack>) -> Option<It
 pub fn container(bee_house: bool) -> ModContainer {
     let slots = if bee_house { 9 } else { 12 };
     let all: Vec<usize> = (0..9).collect();
-    ModContainer {
+    ModContainer { facing: None,
         slots,
         faces: std::array::from_fn(|_| all.clone()),
         inputs: vec![QUEEN, DRONE],
@@ -345,10 +345,10 @@ impl BlockEntityPart for HousePart {
         if !self.bee_house {
             slots.extend([Some([66.0, 23.0]), Some([66.0, 52.0]), Some([66.0, 81.0])]);
         }
-        Some(Screen {
+        Some(Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
             width: 176.0,
             height: 190.0,
-            slots,
+            slots: slots.into_iter().map(|s| s.map(|position| mod_api::ScreenSlot { position, no_item_icon: None })).collect(),
             inventory_x: 8.0,
             inventory_y: 108.0,
             own_labels: false,

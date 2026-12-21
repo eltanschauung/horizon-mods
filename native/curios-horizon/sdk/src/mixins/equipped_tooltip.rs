@@ -1,7 +1,4 @@
 fn equipped_tooltip(game: &mut Game<'_>, batch: &mut HudBatch) {
-    if game.magic_page_open() {
-        return;
-    }
     let Some(screen) = game.screen_render_view(batch) else {
         return;
     };

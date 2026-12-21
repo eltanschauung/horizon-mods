@@ -2,7 +2,7 @@ fn guest_command_head(
     game: &mut crate::game::Game<'_>,
     conn: u32,
     command: &str,
-) -> core::ops::ControlFlow<()> {
+) -> core::ops::ControlFlow<bool> {
     if !game.on("worldedit") || !crate::game::worldedit::is_command(command) {
         return core::ops::ControlFlow::Continue(());
     }
@@ -20,5 +20,5 @@ fn guest_command_head(
         integrated,
         quiet: false,
     });
-    core::ops::ControlFlow::Break(())
+    core::ops::ControlFlow::Break(true)
 }

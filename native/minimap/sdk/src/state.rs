@@ -16,6 +16,7 @@ pub struct Marker {
     pub size: f32,
 }
 thread_local! {
+ pub static MAP_ORIGIN: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0., 0.)) };
  pub static MARKERS: std::cell::RefCell<Vec<Marker>> = const { std::cell::RefCell::new(Vec::new()) };
  pub static OWN_HEAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

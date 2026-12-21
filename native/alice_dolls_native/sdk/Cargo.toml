@@ -6,4 +6,4 @@ publish = false
 
 [dependencies]
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
-flate2 = "=1.1.10"
+flate2 = "=1.1.11"

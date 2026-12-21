@@ -1,7 +1,7 @@
 fn necklace_pick(game: &crate::game::Game<'_>) -> core::ops::ControlFlow<Option<(usize, f64)>> {
     use horizon_client::{
         game::{
-            deflect::{attackable, pick_box},
+            deflect::pick_box,
             ray_box,
         },
         lan::playerdata::{ints_uuid, uuid_ints},
@@ -37,11 +37,11 @@ fn necklace_pick(game: &crate::game::Game<'_>) -> core::ops::ControlFlow<Option<
         .iter()
         .enumerate()
         .filter(|(_, p)| {
-            attackable(p)
+            game.attackable_projectile(p)
                 && (!p.kind.id().starts_with("arcadiandream:") || (necklace && !is_own(p)))
         })
         .filter_map(|(index, p)| {
-            ray_box(eye, direction, game.entity_reach, pick_box(p)).map(|t| (index, t))
+            ray_box(eye, direction, game.entity_interaction_range(), pick_box(p)).map(|t| (index, t))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1));
     core::ops::ControlFlow::Break(selected)

@@ -8,8 +8,8 @@ capabilities = ["registries"]
 
 [native]
 game = "26.3"
-horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
-mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.module]]
 id = "inventory-books"
@@ -45,83 +45,3 @@ bindings = [
     { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
     { name = "right", ty = "bool", value = "right" },
 ]
-
-[[native.mixin]]
-id = "remove-legacy-magic-gate-recipe_book_shift"
-kind = "MODIFY_EXPRESSION_VALUE"
-target = "horizon_client::game::recipe_book::Game::recipe_book_shift"
-selector = "self.magic_available()"
-ordinal = 0
-require = 1
-helper = "src/mixins/legacy.rs"
-bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
-
-[[native.mixin]]
-id = "remove-legacy-magic-gate-book_covers_menu"
-kind = "MODIFY_EXPRESSION_VALUE"
-target = "horizon_client::game::recipe_book::Game::book_covers_menu"
-selector = "self.magic_available()"
-ordinal = 0
-require = 1
-helper = "src/mixins/legacy.rs"
-bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
-
-[[native.mixin]]
-id = "remove-legacy-magic-gate-recipe_search_focused"
-kind = "MODIFY_EXPRESSION_VALUE"
-target = "horizon_client::game::recipe_book::Game::recipe_search_focused"
-selector = "self.magic_available()"
-ordinal = 0
-require = 1
-helper = "src/mixins/legacy.rs"
-bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
-
-[[native.mixin]]
-id = "remove-legacy-magic-gate-recipe_focus_search"
-kind = "MODIFY_EXPRESSION_VALUE"
-target = "horizon_client::game::recipe_book::Game::recipe_focus_search"
-selector = "self.magic_available()"
-ordinal = 0
-require = 1
-helper = "src/mixins/legacy.rs"
-bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
-
-[[native.mixin]]
-id = "remove-legacy-magic-gate-recipe_book_click"
-kind = "MODIFY_EXPRESSION_VALUE"
-target = "horizon_client::game::recipe_book::Game::recipe_book_click"
-selector = "self.magic_available()"
-ordinal = 0
-require = 1
-helper = "src/mixins/legacy.rs"
-bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
-
-[[native.mixin]]
-id = "remove-legacy-magic-gate-recipe_book_key"
-kind = "MODIFY_EXPRESSION_VALUE"
-target = "horizon_client::game::recipe_book::Game::recipe_book_key"
-selector = "self.magic_available()"
-ordinal = 0
-require = 1
-helper = "src/mixins/legacy.rs"
-bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
-
-[[native.mixin]]
-id = "remove-legacy-magic-gate-recipe_book_area"
-kind = "MODIFY_EXPRESSION_VALUE"
-target = "horizon_client::game::recipe_book::Game::recipe_book_area"
-selector = "self.magic_available()"
-ordinal = 0
-require = 1
-helper = "src/mixins/legacy.rs"
-bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]
-
-[[native.mixin]]
-id = "remove-legacy-magic-gate-draw_recipe_book"
-kind = "MODIFY_EXPRESSION_VALUE"
-target = "horizon_client::game::recipe_book::Game::draw_recipe_book"
-selector = "self.magic_available()"
-ordinal = 0
-require = 1
-helper = "src/mixins/legacy.rs"
-bindings = [{ name = "_legacy_magic", ty = "bool", value = "$value" }]

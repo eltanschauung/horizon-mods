@@ -1,11 +1,5 @@
 {
-  "template": "minecraft:allay",
-  "body_size": [
-    0.7,
-    1.7,
-    1.36
-  ],
-  "hostile": true,
+  "template": "minecraft:parrot",
   "attributes": {
     "minecraft:max_health": 20,
     "minecraft:movement_speed": 0.25,
@@ -17,5 +11,8 @@
     "hurt": "none",
     "death": "none",
     "step": "none"
-  }
+  },
+  "width": 0.7,
+  "height": 1.7,
+  "allowed_in_peaceful": false
 }

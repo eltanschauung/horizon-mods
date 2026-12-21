@@ -37,7 +37,7 @@ struct State {
 thread_local! { static STATE:RefCell<State> = RefCell::new(State::default()); }
 pub(super) fn scope(game: &Game<'_>) -> String {
     let source = if game.integrated.is_none() {
-        game.server_address().map(str::to_owned)
+        game.remote.as_ref().map(|r| r.session.address.clone())
     } else {
         None
     }
@@ -529,10 +529,20 @@ pub(super) fn markers(game: &Game<'_>, settings: minimap::runtime::Settings) {
         return;
     };
     let (size, _) = settings.view();
-    let Some(view) = game.composed_minimap_view() else {
+    let Some(view) = game.extras.minimap.composed else {
         return;
     };
-    let project = |x, z| view.project(x, z, size);
+    // Derive both unit axes from the exact north of the image currently on screen.
+    let (east, up) = view.north();
+    let (east, up) = (f64::from(east), f64::from(up));
+    let (right, forward) = ([-up, -east], [-east, up]);
+    let scale = f64::from(size / view.blocks_per_pixel) / horizon_client_render::minimap::SIZE as f64;
+    let project = |x: f64, z: f64| {
+        let dx = x - view.x;
+        let dz = z - view.z;
+        (((dx * right[0] + dz * right[1]) * scale) as f32,
+         (-(dx * forward[0] + dz * forward[1]) * scale) as f32)
+    };
     let partial = game.clock.camera_fraction();
     let radius = size / 2.0;
     let norm = |x: f32, y: f32| {
@@ -555,10 +565,7 @@ pub(super) fn markers(game: &Game<'_>, settings: minimap::runtime::Settings) {
         if norm(x, y) <= radius - 7.0
             && let Some((face, hat)) = m.skin.as_deref().and_then(|skin| skin_rects(game, skin))
         {
-            let opacity = game
-                .player_presentation_opacity(m, glam::DVec3::new(p.x, p.y, p.z))
-                .clamp(0.0, 1.0);
-            let color = (((opacity * 255.0).round() as u32) << 24) | 0x00ffffff;
+            let color = u32::MAX;
             markers.push(Marker {
                 x,
                 y,

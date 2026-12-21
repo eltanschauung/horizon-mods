@@ -9,7 +9,7 @@ fn route(mut plan: Plan, game: &Game<'_>, entry: BlockPos) -> Plan {
                     [s.x.floor() as i32, s.y.floor() as i32, s.z.floor() as i32]
                 })
             });
-            return Plan::end_portal(Dim::End, BlockPos::new(x, y, z), plan.width, plan.height);
+            return Plan::end_portal(Dim::End, Dim::Overworld, BlockPos::new(x, y, z), plan.width, plan.height);
         } else if let Some(dim) = Dim::extra(gate::ID) {
             plan.dim = dim;
             if let Some([x, y, z]) = gate::destination(game) {

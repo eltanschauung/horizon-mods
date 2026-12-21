@@ -12,9 +12,16 @@ use mod_api::{ClientHost, Flow, HostSide, Registrar, RegistrationContext, Server
 #[derive(Default)]
 struct Mod;
 
-/// The screen of a menu no block opened: the backpack's. The game asks through `src/mixins`.
-pub fn menu_screen(menu: &str) -> Option<mod_api::Screen> {
-    backpack::screen(menu)
+struct InventoryLayout;
+
+impl mod_api::MenuPart for InventoryLayout {
+    fn menu_subscribed(&self) -> &'static [Option<mod_api::HookId>] {
+        &[mod_api::hook_ids::menu_screen]
+    }
+
+    fn menu_screen(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::MenuScreenEvent<'_>) -> Option<mod_api::Screen> {
+        backpack::screen(event.menu)
+    }
 }
 
 static TICKS: AtomicU64 = AtomicU64::new(0);
@@ -52,6 +59,7 @@ const RECIPE_TYPE: &str = "minecraft:crafting_shaped";
 impl mod_api::Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
         backpack::register(r);
+        r.menu_part(backpack::BACKPACK, InventoryLayout);
         let mut handlers = r.payload_handlers();
         let payloads = handlers.registrar("1");
         payloads

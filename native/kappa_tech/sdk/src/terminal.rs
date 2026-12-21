@@ -53,17 +53,17 @@ const INVENTORY_Y: f32 = 182.0;
 /// The terminal's own slots: the crafting grid (0 to 8) and its result (9). Nothing reaches them
 /// from outside.
 pub fn container() -> ModContainer {
-    ModContainer { slots: 10, faces: Default::default(), inputs: vec![], outputs: vec![], menu: Some(MENU.to_owned()) }
+    ModContainer { facing: None, slots: 10, faces: Default::default(), inputs: vec![], outputs: vec![], menu: Some(MENU.to_owned()) }
 }
 
 pub fn screen() -> Screen {
     let mut slots: Vec<Option<[f32; 2]>> =
         (0..9).map(|i| Some([CRAFT[0] + 18.0 * (i % 3) as f32, CRAFT[1] + 18.0 * (i / 3) as f32])).collect();
     slots.push(Some(RESULT));
-    Screen {
+    Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
         width: 194.0,
         height: INVENTORY_Y + 82.0,
-        slots,
+        slots: slots.into_iter().map(|s| s.map(|position| mod_api::ScreenSlot { position, no_item_icon: None })).collect(),
         inventory_y: INVENTORY_Y,
         inventory_x: 8.0,
         own_labels: false,

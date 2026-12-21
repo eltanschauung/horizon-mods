@@ -367,7 +367,7 @@ impl ItemPart for DeathScythe {
         event.duration = 72_000;
     }
 
-    fn use_animation(&self, _: &dyn ClientHost, event: &mut UseAnimationEvent<'_>) {
+    fn use_animation(&self, _: &dyn Host, event: &mut UseAnimationEvent<'_>) {
         *event.animation = UseAnimation::Bow;
     }
 }

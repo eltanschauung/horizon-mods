@@ -90,7 +90,7 @@ pub fn upgrade_of(item: &str) -> Option<&'static Upgrade> {
 /// Every slot, from every face, as a chest's.
 pub fn container(tier: Tier) -> ModContainer {
     let all: Vec<usize> = (0..tier.slots()).collect();
-    ModContainer {
+    ModContainer { facing: None,
         slots: tier.slots(),
         faces: std::array::from_fn(|_| all.clone()),
         inputs: all.clone(),
@@ -105,10 +105,10 @@ pub fn screen(tier: Tier) -> Screen {
     let rows = tier.slots() / cols;
     let width = (cols * 18 + 14) as f32;
     let inventory_y = (18 + rows * 18 + 14) as f32;
-    Screen {
+    Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
         width,
         height: inventory_y + 82.0,
-        slots: (0..tier.slots()).map(|i| Some([8.0 + 18.0 * (i % cols) as f32, 18.0 + 18.0 * (i / cols) as f32])).collect(),
+        slots: (0..tier.slots()).map(|i| Some(mod_api::ScreenSlot { position: [8.0 + 18.0 * (i % cols) as f32, 18.0 + 18.0 * (i / cols) as f32], no_item_icon: None })).collect(),
         inventory_y,
         inventory_x: (width - 162.0) / 2.0 + 1.0,
         own_labels: false,

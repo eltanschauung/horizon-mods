@@ -413,7 +413,7 @@ fn create_obituary_stack(grave: &GraveRecord, is_ru: bool) -> ItemStack {
     }
     stack_data.set_other("minecraft:lore", Some(Tag::List(lore_list)));
 
-    stack.extra = Some(Box::new(stack_data));
+    stack.extra = Some(std::sync::Arc::new(stack_data));
     stack
 }
 
@@ -561,7 +561,7 @@ fn refresh_obituary_stack(slot: &mut Option<ItemStack>, ru: bool) {
         lore_list.push(Tag::String(JavaString::from("§3§o[Right-click to read]")));
     }
 
-    if let Some(ref mut data_box) = stack.extra {
+    if let Some(data_box) = stack.extra.as_mut().map(std::sync::Arc::make_mut) {
         data_box.set_other(
             "minecraft:custom_name",
             Some(Tag::String(JavaString::from(custom_name_str.as_str()))),

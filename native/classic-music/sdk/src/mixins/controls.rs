@@ -98,7 +98,7 @@ pub fn controls(g: &Game<'_>, i: usize, mut draw: Option<&mut HudBatch>) -> Opti
     }
     let mut hit = None;
     let mut button = |x: f32, y: f32, width: f32, label: Text, enabled: bool, action: Action| {
-        let (mx, my) = g.cursor;
+        let (mx, my) = g.cursor.pixel();
         let hover = enabled && mx >= x && mx < x + width && my >= y && my < y + 20.;
         if hover {
             hit = Some(action);

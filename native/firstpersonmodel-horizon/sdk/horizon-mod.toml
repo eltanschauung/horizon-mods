@@ -10,8 +10,8 @@ capabilities = ["registries"]
 
 [native]
 game = "26.3"
-horizon = "71156c86c351fa42a77f616c8422412eaaae0760"
-mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.module]]
 id = "body_support"
@@ -32,32 +32,3 @@ kind = "HEAD"
 target = "horizon_client::game::native_hooks::render_frame_post::Game::native_render_frame_post"
 helper = "src/hooks/frame_post.rs"
 bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
-
-[[native.mixin]]
-id = "in_view"
-kind = "RETURN"
-target = "horizon_client::game::perspective::Game::own_body_in_view"
-helper = "src/hooks/in_view.rs"
-bindings = [{ name = "value", ty = "bool", value = "$value" }, { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" }]
-
-[[native.mixin]]
-id = "body"
-kind = "HEAD"
-target = "horizon_client::game::perspective::Game::player_model_geometry"
-helper = "src/hooks/body.rs"
-cancellable = true
-bindings = [{ name = "game", ty = "&crate::game::Game<'_>", value = "&*self" }, { name = "camera", ty = "glam::DVec3", value = "camera" }, { name = "alpha", ty = "f64", value = "alpha" }, { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "&mut *out" }]
-
-[[native.mixin]]
-id = "held"
-kind = "HEAD"
-target = "horizon_client::game::mob_blocks::Game::held_item_geometry"
-helper = "src/hooks/held.rs"
-cancellable = true
-
-[[native.mixin]]
-id = "head"
-kind = "HEAD"
-target = "horizon_client::game::mob_blocks::Game::head_item_geometry"
-helper = "src/hooks/head.rs"
-cancellable = true

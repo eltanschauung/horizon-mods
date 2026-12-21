@@ -38,8 +38,10 @@ fn voicechat_tick(game: &mut crate::game::Game<'_>) {
     let done = vc::tick(Some(world), &|key| {
         voicechat::from_setting(key, game.setting(vc::ID, key))
     });
-    vc::update_display_names(game.pack.character_catalog.get(0).is_some(), |uuid| {
-        game.character_for(uuid).map(|character| character.name.clone())
+    // Use the server's formatted player-list identity, including any character alias.
+    vc::update_display_names(true, |uuid| {
+        let player = game.remote.as_ref()?.tab_players.get(&uuid)?;
+        Some(horizon_client::tab_list::name_for_display(player, &game.score.board).plain())
     });
     for (channel, data) in done.payloads {
         game.send(horizon_protocol::packets::play::Serverbound::CustomPayload(

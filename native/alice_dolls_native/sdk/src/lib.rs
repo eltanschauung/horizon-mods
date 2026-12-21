@@ -3127,7 +3127,7 @@ impl Mod {
         if !DOLL.has(host, holder).unwrap_or(false) {
             return Flow::Continue;
         }
-        let Some(player) = host.acting_player() else {
+        let Some(player) = host.acting_doll_player() else {
             return Flow::Continue;
         };
         if !fresh_click(player.uuid) {
@@ -3558,7 +3558,7 @@ impl Mod {
     /// The doll bell. Sneak and ring it: every one of the ringer's dolls teleports to them and stands
     /// by. Ring it: a screen of their dolls, to tick which come, and ring from there.
     fn ring_bell(&self, host: &mut dyn ServerHost) -> Flow {
-        let Some(player) = host.acting_player() else { return Flow::Continue };
+        let Some(player) = host.acting_doll_player() else { return Flow::Continue };
         if !fresh_click(player.uuid) {
             return Flow::Cancel;
         }
@@ -4221,7 +4221,7 @@ impl Mod {
         let Some(doll) = doll_for_item(&item) else {
             return Flow::Continue;
         };
-        let Some(player) = host.acting_player() else {
+        let Some(player) = host.acting_doll_player() else {
             debug(host, &format!("  {item}: no acting player"));
             return Flow::Continue;
         };
@@ -4338,7 +4338,7 @@ impl Mod {
         if !armour && !["minecraft:chest", DOLL_CORE, "minecraft:book", "minecraft:lead"].contains(&item.as_str()) {
             return Flow::Continue;
         }
-        let Some(player) = host.acting_player() else { return Flow::Continue };
+        let Some(player) = host.acting_doll_player() else { return Flow::Continue };
         let Some(stack) = ItemStack::from_game(host, event.stack) else { return Flow::Continue };
         match goliath_in_sight(host, &player) {
             Some(id) => self.interact_doll(host, id, Some(&item), Some(&stack)),
@@ -4685,10 +4685,25 @@ fn handled(result: Flow) -> Option<InteractionResult> {
     (result == Flow::Cancel).then_some(InteractionResult::SuccessServer)
 }
 
+struct InventoryLayout;
+
+impl mod_api::MenuPart for InventoryLayout {
+    fn menu_subscribed(&self) -> &'static [Option<mod_api::HookId>] {
+        &[mod_api::hook_ids::menu_screen]
+    }
+
+    fn menu_screen(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::MenuScreenEvent<'_>) -> Option<mod_api::Screen> {
+        inventory_screen(event.menu)
+    }
+}
+
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
     fn register(&self, reg: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
         doll_menu::register(reg);
+        for rows in 3..=7 {
+            reg.menu_part(&format!("alice_dolls_native:inventory_{rows}"), InventoryLayout);
+        }
         let _ = BELL_TICKETS.set(reg.register_ticket_controller("bell", true));
         reg.register_key_mapping(
             mod_api::KeyRegistration::new(BACK_KEY, "key.keyboard.n")
@@ -5180,7 +5195,7 @@ impl Hooks for Mod {
     /// starts again at thirty.
     fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
         let HostSide::Server(host) = host else { return Flow::Continue };
-        let Some(player) = host.acting_player() else { return Flow::Continue };
+        let Some(player) = host.acting_doll_player() else { return Flow::Continue };
         if !player.sneaking {
             return Flow::Continue;
         }
@@ -5302,7 +5317,7 @@ impl Hooks for Mod {
         }
         // Hit by its own owner: the food it eats to heal that earns it no love.
         if event.kind == KIND
-            && let Some(player) = host.acting_player()
+            && let Some(player) = host.acting_doll_player()
             && known(id).is_some_and(|k| k.owner == player.uuid)
             && host.held_item().as_deref() != Some(DOLL_CORE)
         {
@@ -5314,7 +5329,7 @@ impl Hooks for Mod {
         {
             return Flow::Continue;
         }
-        let (Some(player), Some(doll)) = (host.acting_player(), doll_of(host, id)) else {
+        let (Some(player), Some(doll)) = (host.acting_doll_player(), doll_of(host, id)) else {
             return Flow::Continue;
         };
         let data = DOLL.get(host, Holder::Entity(id)).unwrap_or_default();

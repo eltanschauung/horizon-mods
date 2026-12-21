@@ -12,7 +12,7 @@ pub fn container(block: &str) -> Option<ModContainer> {
         return None;
     }
     let all: Vec<usize> = (0..SLOTS).collect();
-    Some(ModContainer {
+    Some(ModContainer { facing: None,
         slots: SLOTS,
         faces: std::array::from_fn(|_| all.clone()),
         inputs: all,

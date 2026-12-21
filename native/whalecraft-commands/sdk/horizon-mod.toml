@@ -1,0 +1,13 @@
+id = "whalecraft_commands"
+name = "Whalecraft Commands"
+version = "0.1.0"
+description = "Operator world spawn teleport and private SQLite feedback."
+authors = ["eltanschauung"]
+license = "GPL-3.0-or-later"
+api = "0.2"
+side = "server"
+capabilities = ["registries"]
+[native]
+game = "26.3"
+horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"

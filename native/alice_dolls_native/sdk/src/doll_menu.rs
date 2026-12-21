@@ -414,13 +414,13 @@ pub fn inventory_screen(menu: &str) -> Option<mod_api::Screen> {
     if !(3..=7).contains(&rows) {
         return None;
     }
-    let slots = (0..rows * 9)
+    let slots: Vec<_> = (0..rows * 9)
         .map(|slot| Some([8.0 + 18.0 * f32::from(slot % 9), 18.0 + 18.0 * f32::from(slot / 9)]))
         .collect();
     Some(mod_api::Screen {
         width: 176.0,
         height: 114.0 + f32::from(rows) * 18.0,
-        slots,
+        slots: slots.into_iter().map(|s| s.map(|position| mod_api::ScreenSlot { position, no_item_icon: None })).collect(),
         inventory_y: 31.0 + f32::from(rows) * 18.0,
         inventory_x: 8.0,
         ..mod_api::Screen::default()

@@ -42,14 +42,8 @@ pub fn interact(game: &mut Game<'_>, conn: u32, id: i32, hand: Hand) -> Option<b
         return Some(true);
     };
 
-    let name = |uuid, account| {
-        game.character_for(uuid).map_or_else(
-            || Text::literal(account),
-            |character| character.display_name(),
-        )
-    };
-    let sender_name = name(sender.uuid, &sender.name);
-    let recipient_name = name(recipient.uuid, &recipient.name);
+    let sender_name = game.player_text(&sender.name, sender.uuid);
+    let recipient_name = game.player_text(&recipient.name, recipient.uuid);
     let blue = |line| {
         Text::styled(
             line,

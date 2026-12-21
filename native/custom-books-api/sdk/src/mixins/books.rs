@@ -83,7 +83,7 @@ pub(super) fn draw(game: &Game<'_>, batch: &mut HudBatch) {
     let atlas = &game.gui.atlas;
     let mut tooltip = None;
     for (_, appearance, x, y) in buttons(game, batch) {
-        let hover = inside(game.cursor, x, y, BUTTON_WIDTH, BUTTON_HEIGHT);
+        let hover = inside(game.cursor.pixel(), x, y, BUTTON_WIDTH, BUTTON_HEIGHT);
         batch.sprite(
             atlas,
             if hover {
@@ -107,7 +107,7 @@ pub(super) fn draw(game: &Game<'_>, batch: &mut HudBatch) {
         }
     }
     if let Some(line) = tooltip {
-        game.draw_tooltip_lines(batch, &[line], game.cursor.0, game.cursor.1);
+        game.draw_tooltip_lines(batch, &[line], game.cursor.pixel().0, game.cursor.pixel().1);
     }
 }
 
@@ -121,7 +121,7 @@ pub(super) fn click(game: &mut Game<'_>, right: bool) -> bool {
     let candidates = buttons(game, &batch);
     if let Some((book, _, _, _)) = candidates
         .into_iter()
-        .find(|(_, _, x, y)| inside(game.cursor, *x, *y, BUTTON_WIDTH, BUTTON_HEIGHT))
+        .find(|(_, _, x, y)| inside(game.cursor.pixel(), *x, *y, BUTTON_WIDTH, BUTTON_HEIGHT))
     {
         if !right && game.carried.is_none() {
             if !((book.is_open)(game)) {
@@ -147,7 +147,7 @@ pub(super) fn click(game: &mut Game<'_>, right: bool) -> bool {
     if let Some(vanilla) = game.active_book() {
         let (ox, _) = game.inventory_origin(&batch);
         let (x, y) = game.book_button_pos(vanilla, ox, &batch);
-        if inside(game.cursor, x, y, BUTTON_WIDTH, BUTTON_HEIGHT) {
+        if inside(game.cursor.pixel(), x, y, BUTTON_WIDTH, BUTTON_HEIGHT) {
             for book in books() {
                 if (book.is_open)(game) {
                     (book.close)(game);

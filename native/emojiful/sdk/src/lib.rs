@@ -98,11 +98,42 @@ fn convert(text: &mut Text) -> bool {
     found
 }
 
+fn complete(word: &str) -> core::ops::ControlFlow<Vec<String>> {
+    let Some(prefix) = word.strip_prefix(':') else {
+        return core::ops::ControlFlow::Continue(());
+    };
+    if prefix.chars().count() < 2 || prefix.ends_with(':') {
+        return core::ops::ControlFlow::Continue(());
+    }
+    let prefix = prefix.to_ascii_lowercase();
+    let names = EMOJI;
+    let start = names.partition_point(|(name, _)| *name < prefix.as_str());
+    let matches = names[start..]
+        .iter()
+        .take_while(|(name, _)| name.starts_with(&prefix))
+        .map(|(name, _)| format!(":{name}:"))
+        .collect();
+    core::ops::ControlFlow::Break(matches)
+}
+
+fn suggest(input: &str, cursor: usize, out: &mut Vec<String>) {
+    // SDK cursors count Unicode scalars, not bytes.
+    let end = input.char_indices().nth(cursor).map_or(input.len(), |(byte, _)| byte);
+    let word = input[..end].rsplit(char::is_whitespace).next().unwrap_or_default();
+    if let core::ops::ControlFlow::Break(names) = complete(word) {
+        out.extend(names);
+    }
+}
+
 #[derive(Default)]
 struct Mod;
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn chat_suggestions(&self, _: &dyn ClientHost, event: &mut mod_api::ChatSuggestionsEvent<'_>) {
+        suggest(event.input, event.cursor, event.suggestions);
+    }
+
     fn client_chat_received(&self, _host: &mut dyn ClientHost, event: &mut ClientChatReceivedEvent<'_>) -> Flow {
         if event.overlay {
             return Flow::Continue;
@@ -112,5 +143,20 @@ impl Hooks for Mod {
             *event.message = line;
         }
         Flow::Continue
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn complete_only_the_word_before_the_cursor() {
+        let mut result = Vec::new();
+        super::suggest("🍎 :he tail", 5, &mut result);
+        assert!(result.iter().any(|s| s == ":heart:"));
+        for input in ["hello", ":h", ":heart:", "test:he", ":he "] {
+            let mut result = Vec::new();
+            super::suggest(input, input.chars().count(), &mut result);
+            assert!(result.is_empty());
+        }
     }
 }

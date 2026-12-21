@@ -10,15 +10,5 @@ capabilities = ["registries"]
 
 [native]
 game = "26.3"
-horizon = "71156c86c351fa42a77f616c8422412eaaae0760"
-mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
-
-[[native.mixin]]
-id = "opacity"
-kind = "RETURN"
-target = "horizon_client::game::armor_stands::Game::equipment_render_opacity"
-helper = "src/mixins/opacity.rs"
-bindings = [
-    { name = "original", ty = "f32", value = "$value" },
-    { name = "slot", ty = "&str", value = "_slot" },
-]
+horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"

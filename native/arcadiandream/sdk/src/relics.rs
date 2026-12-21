@@ -112,7 +112,10 @@ fn legacy(host: &dyn ServerHost, uuid: u128) -> Option<(State, i32)> {
                 .iter()
                 .map(|byte| u8::try_from(byte.as_u64()?).ok())
                 .collect::<Option<Vec<_>>>()
-            && let Some(stack) = mod_api::decode_network_compound(&bytes)
+            && let Some(stack) = Tag::from_network_bytes(&bytes, None).ok().and_then(|(tag, used)| match tag {
+                Tag::Compound(data) if used == bytes.len() => Some(data),
+                _ => None,
+            })
         {
             accessories.insert(slot.to_owned(), stack);
         }

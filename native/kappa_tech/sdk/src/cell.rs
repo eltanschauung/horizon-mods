@@ -51,7 +51,7 @@ impl Tier {
 
     /// The game's buffer for the cell: every side takes in and gives out.
     pub fn buffer(&self) -> ModEnergyBuffer {
-        ModEnergyBuffer {
+        ModEnergyBuffer { facing: None,
             capacity: self.capacity as i32,
             max_insert: self.rate as i32,
             max_extract: self.rate as i32,
@@ -62,7 +62,7 @@ impl Tier {
 
     /// Its container: the one slot its menu needs, hidden, and no side reaching it.
     pub fn container(&self) -> ModContainer {
-        ModContainer { slots: 1, faces: Default::default(), inputs: Vec::new(), outputs: Vec::new(), menu: Some(self.menu().to_owned()) }
+        ModContainer { facing: None, slots: 1, faces: Default::default(), inputs: Vec::new(), outputs: Vec::new(), menu: Some(self.menu().to_owned()) }
     }
 }
 
@@ -344,7 +344,7 @@ impl BlockEntityPart for CellPart {
     }
 
     fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
-        tier(event.block).map(|_| Screen {
+        tier(event.block).map(|_| Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
             width: 176.0,
             height: 166.0,
             slots: vec![None],

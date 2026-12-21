@@ -425,8 +425,12 @@ fn contains([x, y, w, h]: [f32; 4], [mx, my]: [f32; 2]) -> bool {
 struct SlotRules;
 
 impl MenuPart for SlotRules {
+    fn menu_screen(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::MenuScreenEvent<'_>) -> Option<mod_api::Screen> {
+        screen_layout(event.menu)
+    }
+
     fn menu_subscribed(&self) -> &'static [Option<HookId>] {
-        &[mod_api::hook_ids::menu_slot_rules]
+        &[mod_api::hook_ids::menu_slot_rules, mod_api::hook_ids::menu_screen]
     }
 
     fn menu_slot_rules(&self, host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
@@ -462,7 +466,7 @@ pub fn screen_layout(menu_id: &str) -> Option<Screen> {
         height: 132.0 + more_rows,
         inventory_x: 8.0,
         inventory_y: 50.0 + more_rows,
-        slots: (0..count).map(|i| Some(submenu_cell(i))).collect(),
+        slots: (0..count).map(|i| Some(mod_api::ScreenSlot { position: submenu_cell(i), no_item_icon: None })).collect(),
         ..Screen::default()
     })
 }

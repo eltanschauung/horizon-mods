@@ -114,7 +114,7 @@ pub const CHARGE_RATE: u32 = 2_000;
 
 /// A machine's one slot and its numbers.
 pub fn container(kind: Kind) -> ModContainer {
-    ModContainer { slots: 1, faces: Default::default(), inputs: Vec::new(), outputs: Vec::new(), menu: Some(kind.block().to_owned()) }
+    ModContainer { facing: None, slots: 1, faces: Default::default(), inputs: Vec::new(), outputs: Vec::new(), menu: Some(kind.block().to_owned()) }
 }
 
 pub const KINDS: [Kind; 6] = [Kind::Extractor, Kind::Boiler, Kind::Turbine, Kind::Solar, Kind::Wind, Kind::Charger];
@@ -272,10 +272,10 @@ impl BlockEntityPart for MachineScreenPart {
     }
 
     fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
-        Kind::of_block(event.block).filter(|k| KINDS.contains(k)).map(|kind| Screen {
+        Kind::of_block(event.block).filter(|k| KINDS.contains(k)).map(|kind| Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
             width: 176.0,
             height: 166.0,
-            slots: vec![Some(slot_of(kind))],
+            slots: vec![Some(mod_api::ScreenSlot { position: slot_of(kind), no_item_icon: None })],
             inventory_y: 84.0,
             inventory_x: 8.0,
             own_labels: true,

@@ -9,8 +9,8 @@ capabilities = ["registries"]
 
 [native]
 game = "26.3"
-horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
-mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.mixin]]
 id = "eye-off-the-locator-bar"
@@ -23,14 +23,14 @@ bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *s
 [[native.mixin]]
 id = "eye-before-a-death-is-told"
 kind = "HEAD"
-target = "horizon_client::game::native_hooks::base::Game<'_>::native_player_died"
+target = "horizon_client::game::native_hooks::base::Game::native_player_died"
 helper = "src/mixins/eye_death.rs"
 bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }, { name = "player", ty = "u128", value = "player" }]
 
 [[native.mixin]]
 id = "eye-after-a-death-is-told"
 kind = "HEAD"
-target = "horizon_client::game::scoreboard::Game<'_>::score_player_died"
+target = "horizon_client::game::scoreboard::Game::score_player_died"
 helper = "src/mixins/eye_after.rs"
 bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
 

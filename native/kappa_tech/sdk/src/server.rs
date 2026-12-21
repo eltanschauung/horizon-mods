@@ -142,6 +142,10 @@ pub struct ServerEnergy {
 }
 
 impl ServerEnergy {
+    pub fn at(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Self {
+        Self::new(host, level, pos).unwrap_or(Self { level, pos })
+    }
+
     pub fn new(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option<Self> {
         let block = level.block(host, pos)?.id(host);
         Some(Self { level, pos: base_of(host, level, pos, &block)? })
@@ -203,7 +207,7 @@ impl mod_api::EnergyHandler for ServerEnergy {
 
 /// Its slots: no side reaches them (hoppers and item pipes leave the cells alone).
 pub fn container() -> ModContainer {
-    ModContainer {
+    ModContainer { facing: None,
         slots: SLOTS + BONUS,
         faces: Default::default(),
         inputs: Vec::new(),
@@ -724,10 +728,10 @@ impl BlockEntityPart for ServerPart {
     }
 
     fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
-        (event.block == SERVER).then(|| Screen {
+        (event.block == SERVER).then(|| Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
             width: WIDTH,
             height: HEIGHT,
-            slots: (0..SLOTS + BONUS).map(|i| Some(slot_at(i))).collect(),
+            slots: (0..SLOTS + BONUS).map(|i| Some(mod_api::ScreenSlot { position: slot_at(i), no_item_icon: None })).collect(),
             inventory_y: INVENTORY[1],
             inventory_x: INVENTORY[0],
             own_labels: true,

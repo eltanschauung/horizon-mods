@@ -146,7 +146,7 @@ pub fn tick(s: &mut State, infuse_item: Option<&str>, input: Option<&str>, outpu
 }
 
 pub fn buffer() -> ModEnergyBuffer {
-    ModEnergyBuffer {
+    ModEnergyBuffer { facing: None,
         capacity: CAPACITY as i32,
         max_insert: CAPACITY as i32,
         max_extract: 0,
@@ -158,7 +158,7 @@ pub fn buffer() -> ModEnergyBuffer {
 /// Faces by `Direction`: down, up, north, south, west, east.
 pub fn container() -> ModContainer {
     let side = vec![SLOT_INPUT, SLOT_OUTPUT];
-    ModContainer {
+    ModContainer { facing: None,
         slots: 3,
         faces: [vec![SLOT_OUTPUT], vec![SLOT_INFUSE], side.clone(), side.clone(), side.clone(), side],
         inputs: vec![SLOT_INFUSE, SLOT_INPUT],
@@ -294,10 +294,10 @@ impl BlockEntityPart for InfuserPart {
     }
 
     fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
-        (event.block == INFUSER).then(|| Screen {
+        (event.block == INFUSER).then(|| Screen { armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
             width: 176.0,
             height: 166.0,
-            slots: vec![Some([17.0, 35.0]), Some([51.0, 43.0]), Some([109.0, 43.0])],
+            slots: vec![Some(mod_api::ScreenSlot { position: [17.0, 35.0], no_item_icon: None }), Some(mod_api::ScreenSlot { position: [51.0, 43.0], no_item_icon: None }), Some(mod_api::ScreenSlot { position: [109.0, 43.0], no_item_icon: None })],
             inventory_y: 84.0,
             inventory_x: 8.0,
             own_labels: true,
