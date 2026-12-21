@@ -26,6 +26,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.50.1"
+published = "2026-12-21"
+game = "26.3"
+file = "alice_dolls_native-0.50.1.hmod"
+sha256 = "6f1d06cc95a29c0949368dc6338c0c4605b9567bcfa9ac8f28d6849f71033bed"
+changelog = "Double-tapping forward sprints again. Since 0.50.0 the Remote Controller's key handling had made the game leave sprinting to this mod, so only the sprint key worked, for everyone. The back slot's item tag is now in Curios Horizon."
+
+[[versions]]
 version = "0.50.0"
 published = "2026-12-20"
 game = "26.3"

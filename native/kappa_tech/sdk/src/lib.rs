@@ -41,7 +41,6 @@ mod shrine_net;
 mod guide;
 mod guide_pages;
 mod server;
-mod vault;
 pub mod hearts;
 
 use std::collections::{HashMap, HashSet};
@@ -111,16 +110,6 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         "kappa_tech:diamond_to_obsidian_chest_upgrade" => "Use it on a Diamond Chest: it becomes an Obsidian Chest, its items kept",
         "kappa_tech:netherite_chest_upgrade" => "Use it on an Obsidian Chest: it becomes a Netherite Chest, its items kept",
         hearts::HEART => "Your heart holds your Virtual Experience and Point Energy",
-        vault::ALTAR => "Use a Vault Rock on it, give it the four things it asks for, then redstone: it makes a Vault Crystal",
-        vault::ROCK => "Begins a Vault Crystal on a Vault Altar, or brings back what you lost in a vault",
-        vault::CRYSTAL => "Use it on a frame of blackstone or vault stone (2 by 3 inside or more): it opens one vault, once",
-        vault::OBELISK => "Light three of them in a vault to wake its guardian",
-        vault::CRATE => "The vault guardian's loot",
-        "kappa_tech:vault_rock_ore" => "Found deep in the overworld's stone",
-        "kappa_tech:wooden_vault_chest" => "Found in vaults: building things, food and saplings",
-        "kappa_tech:gilded_vault_chest" => "Found in vaults: gold, gems and enchanted books",
-        "kappa_tech:living_vault_chest" => "Found in vaults: food and what mobs drop",
-        "kappa_tech:ornate_vault_chest" => "Found in vaults: tools, armor and, rarely, netherite",
         "kappa_tech:remote_controller" => "Use it on your Nitori Doll, or anywhere within 64 blocks of her: you drive her. Sneak to let go",
         "kappa_tech:remote_receiver" => "Goes in a Nitori Doll's extension row: she answers your Remote Controller",
         "kappa_tech:camera_extension" => "Goes beside her Remote Receiver: you see through her eyes while you drive her",
@@ -131,16 +120,6 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
 
 const TOOLTIP_ITEMS: &[&str] = &[
     hearts::HEART,
-    vault::ALTAR,
-    vault::ROCK,
-    vault::CRYSTAL,
-    vault::OBELISK,
-    vault::CRATE,
-    "kappa_tech:vault_rock_ore",
-    "kappa_tech:wooden_vault_chest",
-    "kappa_tech:gilded_vault_chest",
-    "kappa_tech:living_vault_chest",
-    "kappa_tech:ornate_vault_chest",
     gadget::GADGET,
     "kappa_tech:remote_controller",
     "kappa_tech:remote_receiver",
@@ -864,7 +843,6 @@ impl mod_api::Hooks for Mod {
             let block = r.block_key(tier.block());
             r.block_container(&block, chests::container(tier));
         }
-        vault::register(r);
         // The Kappa Terminal: a crafting grid of the game's own, and the network's items drawn over
         // its screen, sent both ways by payload.
         let terminal_type = r.block_entity_type("kappa_terminal").blocks(&[terminal::TERMINAL]).build();
@@ -898,8 +876,7 @@ impl mod_api::Hooks for Mod {
             *event.cancellation_result = InteractionResult::SuccessServer;
             return Flow::Cancel;
         }
-        let handled = vault::click_block(host, event.click).is_some()
-            || shrine_net::click_block(host, event.click).is_some()
+        let handled = shrine_net::click_block(host, event.click).is_some()
             || hearts::click_block(host, event.click).is_some()
             || pipes::wrench_click(host, event.click).is_some()
             || pipes::upgrade_click(host, event.click).is_some()
@@ -929,7 +906,6 @@ impl mod_api::Hooks for Mod {
             Some(jars::JAR_BLOCK) => jars::broken(host, event.pos),
             Some(b) if cell::tier(b).is_some() => cell::broken(host, event.pos),
             Some(b @ (server::SERVER | server::UPPER)) => server::broken(host, event.pos, b),
-            Some(b) if b == vault::ALTAR || vault::CHESTS.contains(&b) => vault::broken(host, event.pos, b),
             _ => {}
         }
         Flow::Continue
@@ -945,17 +921,6 @@ impl mod_api::Hooks for Mod {
             return Flow::Cancel;
         }
         Flow::Continue
-    }
-
-    /// A vault's guardian dying wins it.
-    fn living_death(&self, host: &mut dyn ServerHost, event: &mut mod_api::LivingDeathEvent<'_>) -> Flow {
-        vault::died(host, event.entity);
-        Flow::Continue
-    }
-
-    /// What a player drops dying in a vault is kept for them.
-    fn living_drops(&self, host: &mut dyn ServerHost, event: &mut mod_api::LivingDropsEvent<'_>) -> Flow {
-        vault::drops(host, event)
     }
 
     /// The recipes, handed to the server's data load: a native package's own `data/` recipes
@@ -1062,7 +1027,6 @@ impl mod_api::Hooks for Mod {
         server::tick(host, tick);
         terminal::tick(host, tick);
         pipes::item_tick(host, tick);
-        vault::tick(host, tick);
         if tick % 10 == 0 {
             guide::tick(host);
         }
@@ -1082,6 +1046,15 @@ impl mod_api::Hooks for Mod {
 
 #[cfg(test)]
 mod tests {
+    /// The game refuses to start when a part is attached to one block twice.
+    #[test]
+    fn the_game_accepts_every_registration() {
+        let schema = mod_api::__private::RuleSchema { category: &|_| true, position: &|_| None, rule_count: 0 };
+        let mods = [mod_api::ModEntry::new("kappa_tech", super::hooks())];
+        let refused = mod_api::__private::install_parts(&mods, &schema, |_| true).err();
+        assert!(refused.is_none(), "{}", refused.unwrap_or_default().join("\n"));
+    }
+
     /// Each recipe's own type is one the clients are sent, and none is the made-up
     /// `minecraft:crafting` that emptied JEI in 0.4.0.
     #[test]
