@@ -3,7 +3,7 @@
 //! - **Turn while placing** (unbound by default): the next blocks you place face north, east, south, west, up or
 //!   down (or as the game places them, the first step), shown beside the crosshair. A block with a
 //!   `facing` takes the direction, a log or pillar (`axis`) the line along it.
-//! - **Build beneath** (B): using a block while looking at nothing puts it under your feet, or
+//! - **Build beneath** (Y): using a block while looking at nothing puts it under your feet, or
 //!   when that is taken, in front of the block you stand on: bridging out, or pillaring up as you
 //!   jump. Shown beside the crosshair.
 //! - **Scaffolds build sideways**: using one of Block Variety's scaffolds on a scaffold puts it at
@@ -75,7 +75,7 @@ pub fn register(r: &mut dyn Registrar) {
             .context(KeyConflictContext::InGame),
     );
     r.register_key_mapping(
-        KeyRegistration::new(BRIDGE_KEY, "key.keyboard.b")
+        KeyRegistration::new(BRIDGE_KEY, "key.keyboard.y")
             .label("key.build_tweaks.bridge")
             .context(KeyConflictContext::InGame),
     );

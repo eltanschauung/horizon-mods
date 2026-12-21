@@ -14,6 +14,12 @@ pub const ROCK_SWITCH: &str = "alice_dolls_native:rock_switch";
 pub const SCROLL: &str = "alice_dolls_native:scroll";
 /// From a client: the ender chest tab on Moscow's screen clicked.
 pub const ENDER: &str = "alice_dolls_native:ender";
+/// Client to server: a button of a doll's menu or filter screen was clicked: [button, shift, right].
+pub const PANEL: &str = "alice_dolls_native:panel";
+/// Server to client: ask Yukari Gaps for the travel screen from this Yukari Doll (her id, u32 LE).
+pub const GAPS: &str = "alice_dolls_native:gaps";
+/// Yukari Gaps' own request for that, which the client sends on.
+pub const GAPS_DOLL: &str = "yukari_gap_native:doll";
 /// A click on Moscow's screen the server does itself (her slots hold more than a stack).
 pub const BIG_CLICK: &str = "alice_dolls_native:big_click";
 
@@ -559,6 +565,12 @@ pub struct Remote {
     /// The slot of her row she builds from.
     pub slot: u8,
     pub row: Vec<Shown>,
+    /// Her eyes on the server, after the driver's input `ack`: the client adds what it sent since.
+    pub eye: [f64; 3],
+    pub ack: u16,
+    pub fly: bool,
+    /// Her PE Generator's Point Energy and its most, if she has one.
+    pub pe: Option<(u8, u8)>,
 }
 
 pub fn encode_remote(v: Option<&Remote>) -> Vec<u8> {
@@ -575,6 +587,14 @@ pub fn encode_remote(v: Option<&Remote>) -> Vec<u8> {
         w.str(item);
         w.u32(count);
     }
+    for v in v.eye {
+        w.f64(v);
+    }
+    w.u16(v.ack as usize);
+    w.u8(u8::from(v.fly));
+    let (pe, max) = v.pe.unwrap_or((0, 0));
+    w.u8(pe);
+    w.u8(max);
     w.0
 }
 
@@ -588,7 +608,11 @@ pub fn decode_remote(data: &[u8]) -> Result<Option<Remote>, ()> {
         let (id, camera, fe, slot) = (r.u32()?, r.u8()? != 0, r.u32()?, r.u8()?);
         let n = r.count(64)?;
         let row = (0..n).map(|_| Some((r.str()?, r.u32()?)).map(|(i, c)| (c > 0).then_some((i, c)))).collect::<Option<Vec<_>>>()?;
-        Some(Remote { id, camera, fe, slot, row })
+        let eye = [r.f64()?, r.f64()?, r.f64()?];
+        let (ack, fly) = (r.u16()? as u16, r.u8()? != 0);
+        let (pe, max) = (r.u8()?, r.u8()?);
+        let pe = (max > 0).then_some((pe, max));
+        Some(Remote { id, camera, fe, slot, row, eye, ack, fly, pe })
     };
     read().map(Some).ok_or(())
 }
@@ -607,16 +631,22 @@ pub struct RemoteInput {
     pub turn: i8,
     pub yaw: f32,
     pub pitch: f32,
+    /// Counts each tick's input, so the client knows which the server has used.
+    pub seq: u16,
+    /// Flying, and sinking (the sprint key) while flying.
+    pub fly: bool,
+    pub down: bool,
 }
 
 pub fn encode_remote_input(i: &RemoteInput) -> Vec<u8> {
     let mut w = Writer(Vec::new());
     w.u8(i.forward as u8);
     w.u8(i.left as u8);
-    w.u8([i.jump, i.mine, i.place, i.leave].iter().enumerate().map(|(k, b)| u8::from(*b) << k).sum());
+    w.u8([i.jump, i.mine, i.place, i.leave, i.fly, i.down].iter().enumerate().map(|(k, b)| u8::from(*b) << k).sum());
     w.u8(i.turn as u8);
     w.f32(i.yaw);
     w.f32(i.pitch);
+    w.u16(i.seq as usize);
     w.0
 }
 
@@ -627,6 +657,7 @@ pub fn decode_remote_input(data: &[u8]) -> Option<RemoteInput> {
     let keys = r.u8()?;
     let turn = (r.u8()? as i8).clamp(-9, 9);
     let (yaw, pitch) = (r.f32()?, r.f32()?);
+    let seq = r.u16()? as u16;
     if !r.0.is_empty() || !yaw.is_finite() || !pitch.is_finite() {
         return None;
     }
@@ -638,9 +669,12 @@ pub fn decode_remote_input(data: &[u8]) -> Option<RemoteInput> {
         mine: key(1),
         place: key(2),
         leave: key(3),
+        fly: key(4),
+        down: key(5),
         turn,
         yaw: yaw.rem_euclid(360.0),
         pitch: pitch.clamp(-90.0, 90.0),
+        seq,
     })
 }
 
@@ -829,11 +863,11 @@ mod tests {
 
     #[test]
     fn a_driver_and_their_doll_survive_the_wire() {
-        let v = Remote { id: 9, camera: true, fe: 4200, slot: 3, row: vec![None, Some(("minecraft:stone".into(), 12))] };
+        let v = Remote { id: 9, camera: true, fe: 4200, slot: 3, row: vec![None, Some(("minecraft:stone".into(), 12))], eye: [1.5, 64.25, -3.0], ack: 65535, fly: true, pe: Some((3, 10)) };
         assert_eq!(decode_remote(&encode_remote(Some(&v))), Ok(Some(v)));
         assert_eq!(decode_remote(&encode_remote(None)), Ok(None));
         assert_eq!(decode_remote(&[1, 2]), Err(()));
-        let i = RemoteInput { forward: -1, left: 1, jump: true, mine: false, place: true, leave: false, turn: -2, yaw: 90.0, pitch: -30.0 };
+        let i = RemoteInput { forward: -1, left: 1, jump: true, mine: false, place: true, leave: false, turn: -2, yaw: 90.0, pitch: -30.0, seq: 40_000, fly: true, down: true };
         assert_eq!(decode_remote_input(&encode_remote_input(&i)), Some(i));
         // No client pushes her past a walk, or looks nowhere.
         let fast = RemoteInput { forward: 100, left: -100, turn: 100, pitch: 500.0, ..i };

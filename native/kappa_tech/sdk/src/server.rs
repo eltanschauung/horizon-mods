@@ -539,7 +539,8 @@ pub fn slot_rules(host: &dyn Host, event: &mut mod_api::MenuSlotRulesEvent<'_>) 
         return;
     }
     event.max_stack = 1;
-    if cell::tier(&event.stack.item().id(host)).is_none() {
+    // Not the creative cells: a rack's power is the sum of its cells'.
+    if cell::tier(&event.stack.item().id(host)).is_none_or(|t| t.full) {
         event.may_place = false;
     }
     if event.slot < SLOTS {

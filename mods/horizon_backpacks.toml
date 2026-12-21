@@ -6,7 +6,7 @@ description = """
 One basic backpack with 54 slots, like a double chest, and no upgrade slots. Craft it from string, leather and a chest.
 
 - **In your hand:** right-click it to open it.
-- **On your back:** wear it in one of [Curios Horizon](https://github.com/eltanschauung/horizon-mods/tree/main/native/curios-horizon)'s back slots. It shows on your back, and N opens it (Sneak + N for the second back slot).
+- **On your back:** wear it in one of [Curios Horizon](https://github.com/eltanschauung/horizon-mods/tree/main/native/curios-horizon)'s back slots. It shows on your back, and B opens it (Sneak + B for the second back slot).
 
 Its items stay in it, and it doesn't go inside another backpack or a shulker box. For tiers and upgrades, see [Sophisticated Backpacks and Storage](https://playhorizon.dev/mods/sophisticatedcore).
 
@@ -26,3 +26,11 @@ game = "26.3"
 file = "horizon_backpacks-0.1.0.hmod"
 sha256 = "4cf07f3d71d161050eab62706e9b75693147554bc30d4a3dbd3843112ba1075d"
 changelog = "First release: one basic backpack with 54 slots and no upgrade slots. Right-click it to open it, or wear it in one of Curios Horizon's back slots, where it shows on your back, and press N (Sneak + N for the second back slot)."
+
+[[versions]]
+version = "0.1.1"
+published = "2026-12-21"
+game = "26.3"
+file = "horizon_backpacks-0.1.1.hmod"
+sha256 = "6282bcbcc7f8f9e12aeb6de2e411c99bc7067de5cd77e4f7d6a48f2a0e5a2703"
+changelog = "The backpack key is B (Sneak + B for the second back slot)."

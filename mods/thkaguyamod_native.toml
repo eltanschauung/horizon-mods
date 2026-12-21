@@ -30,6 +30,22 @@ categories = ["adventure", "equipment"]
 tags = ["touhou", "weapons", "danmaku", "spell-cards"]
 
 [[versions]]
+version = "0.10.1"
+published = "2026-12-22"
+game = "26.3"
+file = "thkaguyamod_native-0.10.1.hmod"
+sha256 = "f74dd30ffad8271b39343c6dde087491e95cad902e908c37c5cee1a9023379ab"
+changelog = "The Closed 3rd Eye, worn on the belt, hides you: off the locator bar, no name tag, and your deaths stay out of chat."
+
+[[versions]]
+version = "0.9.0"
+published = "2026-12-21"
+game = "26.3"
+file = "thkaguyamod_native-0.9.0.hmod"
+sha256 = "80e17c247548a537ebaae9c71d8c1bdb0f94a8a74ead0d7f6937497f60a5f116"
+changelog = "Use a Plain Shimenawa Rope on an Arcadian Dream Onbashira Pillar to make it the Onbashira. Needs thkaguyamod 0.10.0."
+
+[[versions]]
 version = "0.8.0"
 published = "2026-12-20"
 game = "26.3"

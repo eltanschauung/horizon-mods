@@ -1,12 +1,15 @@
 id = "block_variety_native"
 name = "Block Variety"
-version = "0.8.0"
+version = "0.9.3"
 description = "Chisel block variants, camouflage frames, item trash cans, and furniture seats, sinks and tables."
 authors = ["mxpbxb"]
 license = "All Rights Reserved"
 api = "0.2"
 side = "both"
 capabilities = ["registries"]
+
+[dependencies]
+justenoughitems = { version = "^1.2", optional = true }
 
 [native]
 game = "26.3"
@@ -26,3 +29,10 @@ kind = "HEAD"
 target = "horizon_client_lib::motion::MotionWorld::effects_from_blocks"
 helper = "src/mixins/scaffold_climb.rs"
 bindings = [{name="world",ty="&mut MotionWorld<'_, '_, '_>",value="&mut *self"}]
+
+[[native.mixin]]
+id = "chisel-menu-screen"
+kind = "RETURN"
+target = "horizon_client::game::menu_screens::blockless_menu_screen"
+helper = "src/mixins/chisel_menu_screen.rs"
+bindings = [{name="value",ty="Option<mod_api::Screen>",value="$value"},{name="menu",ty="&str",value="_menu"}]

@@ -39,9 +39,9 @@ mod shrine;
 mod gadget;
 mod shrine_net;
 mod guide;
+mod jei;
 mod guide_pages;
 mod server;
-mod vault;
 pub mod hearts;
 
 use std::collections::{HashMap, HashSet};
@@ -65,9 +65,43 @@ struct Mod;
 const DOLL_KINDS: [&str; 2] = ["alice_dolls:doll", "minecraft:chicken"];
 const DOLL_OWNER_TAG: &str = "alice_dolls.owner.";
 
+/// Nitori's PE Generators: (item, kind, most PE, seconds idle before it fills, seconds a point).
+/// Alice Dolls fills and spends them; these numbers are hers.
+pub const PE_GENERATORS: [(&str, &str, u32, u32, u32); 3] = [
+    ("kappa_tech:pe_generator_recharge", "Recharge", 6, 3, 2),
+    ("kappa_tech:pe_generator_balanced", "Balanced", 10, 5, 4),
+    ("kappa_tech:pe_generator_capacity", "Capacity", 16, 10, 6),
+];
+
+/// A PE Generator's kind under its name, what it holds, and what it does.
+fn pe_lines(id: &str, stack: &ItemStack) -> Option<Vec<String>> {
+    let (_, kind, max, wait, every) = PE_GENERATORS.iter().find(|g| g.0 == id)?;
+    let data = stack.components().and_then(|c| match c.as_nbt().get(&"minecraft:custom_data".into()).cloned() {
+        Some(mod_api::Tag::Compound(d)) => Some(d),
+        _ => None,
+    });
+    let int = |k: &'static str| match data.as_ref().and_then(|d| d.get(&k.into()).cloned()) {
+        Some(mod_api::Tag::Int(v)) => v.max(0) as u32,
+        Some(mod_api::Tag::Byte(v)) => v.max(0) as u32,
+        _ => 0,
+    };
+    let (pe, primed) = (int("kappa_pe"), int("kappa_pe_primed") != 0);
+    let mut lines = vec![format!("§b{kind}"), format!("§7{pe} / {max} PE")];
+    if primed {
+        lines.push(format!("§7Fills itself: a point every {every}s, {wait}s after she last flew"));
+    } else {
+        lines.push("§7Put it in a Nitori Doll's slots: she fills it from point items in her inventory".to_owned());
+    }
+    lines.push("§7While it holds PE, Nitori flies for free: a point every 20 seconds aloft".to_owned());
+    Some(lines)
+}
+
 pub fn tooltip_for(item: &str) -> Option<&'static str> {
     Some(match item {
         server::SERVER => "A rack for 20 Kappa Cells, three blocks tall. Racks side by side join as one, and every fifth holds 10 more",
+        "kappa_tech:pe_generator_recharge" | "kappa_tech:pe_generator_balanced" | "kappa_tech:pe_generator_capacity" => {
+            "Goes in a Nitori Doll's slots: while it holds Point Energy she flies for free"
+        }
         guide::GUIDE => "Nitori's notes on all of Kappa Tech: it opens as a book once it is in your inventory",
         FAIRY_JAR => "Right-click a fairy of Touhou Mobs to catch it: up to 8 of one kind",
         JAR_OF_FAIRY => "Fairies, ready for the Kappa Extractor",
@@ -79,9 +113,11 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         CELL => "Holds 6,400,000 FE, as an Advanced Energy Cube",
         UPGRADED_CELL => "Holds 25,600,000 FE, as an Elite Energy Cube",
         GIGA_CELL => "Holds 102,400,000 FE, as an Ultimate Energy Cube",
+        machines::CREATIVE_CELL => "Creative only: a Giga Kappa Cell that comes full",
+        machines::INFINITE_CELL => "Creative only: never runs out, as Mekanism's Creative Energy Cube",
         SOLAR => "Makes 20 FE a tick in sunlight with open sky above it, a fifth of that in rain",
         WIND => "Makes 24 FE a tick at Y 24, rising to 192 FE a tick at Y 255. Needs 4 blocks of open air above it",
-        GIGA_ALLOY => "Upgraded Kappa Alloy with gold blocks and netherite. Crafts the Giga Kappa Cell",
+        GIGA_ALLOY => "Upgraded Kappa Alloy infused with 80 diamond infuse. Crafts the Giga Kappa Cell",
         infuser::INFUSER => "Infuses items, as Mekanism's: Kappa Alloy and diamonds make Upgraded Kappa Alloy. 20 FE a tick",
         converter::CONVERTER => "Makes Virtual Experience: 1 level from 500,000 FE, or from a max point and a power item. Brooms, spells and gaps spend it",
         infuser::KAPPA_ALLOY => "Crafted from iron and gold. Infuse it with diamond for Upgraded Kappa Alloy",
@@ -111,16 +147,6 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         "kappa_tech:diamond_to_obsidian_chest_upgrade" => "Use it on a Diamond Chest: it becomes an Obsidian Chest, its items kept",
         "kappa_tech:netherite_chest_upgrade" => "Use it on an Obsidian Chest: it becomes a Netherite Chest, its items kept",
         hearts::HEART => "Your heart holds your Virtual Experience and Point Energy",
-        vault::ALTAR => "Use a Vault Rock on it, give it the four things it asks for, then redstone: it makes a Vault Crystal",
-        vault::ROCK => "Begins a Vault Crystal on a Vault Altar, or brings back what you lost in a vault",
-        vault::CRYSTAL => "Use it on a frame of blackstone or vault stone (2 by 3 inside or more): it opens one vault, once",
-        vault::OBELISK => "Light three of them in a vault to wake its guardian",
-        vault::CRATE => "The vault guardian's loot",
-        "kappa_tech:vault_rock_ore" => "Found deep in the overworld's stone",
-        "kappa_tech:wooden_vault_chest" => "Found in vaults: building things, food and saplings",
-        "kappa_tech:gilded_vault_chest" => "Found in vaults: gold, gems and enchanted books",
-        "kappa_tech:living_vault_chest" => "Found in vaults: food and what mobs drop",
-        "kappa_tech:ornate_vault_chest" => "Found in vaults: tools, armor and, rarely, netherite",
         "kappa_tech:remote_controller" => "Use it on your Nitori Doll, or anywhere within 64 blocks of her: you drive her. Sneak to let go",
         "kappa_tech:remote_receiver" => "Goes in a Nitori Doll's extension row: she answers your Remote Controller",
         "kappa_tech:camera_extension" => "Goes beside her Remote Receiver: you see through her eyes while you drive her",
@@ -130,17 +156,10 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
 }
 
 const TOOLTIP_ITEMS: &[&str] = &[
+    "kappa_tech:pe_generator_recharge",
+    "kappa_tech:pe_generator_balanced",
+    "kappa_tech:pe_generator_capacity",
     hearts::HEART,
-    vault::ALTAR,
-    vault::ROCK,
-    vault::CRYSTAL,
-    vault::OBELISK,
-    vault::CRATE,
-    "kappa_tech:vault_rock_ore",
-    "kappa_tech:wooden_vault_chest",
-    "kappa_tech:gilded_vault_chest",
-    "kappa_tech:living_vault_chest",
-    "kappa_tech:ornate_vault_chest",
     gadget::GADGET,
     "kappa_tech:remote_controller",
     "kappa_tech:remote_receiver",
@@ -159,6 +178,8 @@ const TOOLTIP_ITEMS: &[&str] = &[
     CELL,
     UPGRADED_CELL,
     GIGA_CELL,
+    machines::CREATIVE_CELL,
+    machines::INFINITE_CELL,
     SOLAR,
     WIND,
     GIGA_ALLOY,
@@ -709,6 +730,12 @@ impl ItemPart for Tooltips {
             }
             return;
         }
+        if let Some(lines) = pe_lines(&id, event.stack) {
+            for line in lines {
+                event.lines.push((Text::literal(line), u32::MAX));
+            }
+            return;
+        }
         if let Some((tier, energy)) = cell::stack_energy(host, event.stack) {
             for line in cell::item_lines(tier, energy) {
                 event.lines.push((Text::literal(line), u32::MAX));
@@ -792,8 +819,17 @@ impl mod_api::Hooks for Mod {
             let cell_type = r.block_entity_type(name).blocks(&[tier.block]).build();
             let _ = r.block_entity_part(&cell_type, cell::CellPart);
             let cell_block = r.block_key(tier.block);
-            r.block_energy(&cell_block, tier.buffer());
             r.block_container(&cell_block, tier.container());
+            if tier.infinite {
+                r.block_capability(&mod_api::ENERGY, &cell_block, |_, _, _, _| {
+                    Some(Box::new(cell::InfiniteEnergy) as Box<dyn mod_api::EnergyHandler>)
+                });
+                r.item_capability(&mod_api::ITEM_ENERGY, tier.block, |_, _| {
+                    Some(Box::new(cell::InfiniteEnergy) as Box<dyn mod_api::EnergyHandler>)
+                });
+                continue;
+            }
+            r.block_energy(&cell_block, tier.buffer());
             // A cell item's energy, for other mods' battery slots and chargers.
             r.item_capability(&mod_api::ITEM_ENERGY, tier.block, move |_, place| {
                 cell::CellItemEnergy::new(place.clone(), tier).map(|h| Box::new(h) as Box<dyn mod_api::EnergyHandler>)
@@ -864,7 +900,6 @@ impl mod_api::Hooks for Mod {
             let block = r.block_key(tier.block());
             r.block_container(&block, chests::container(tier));
         }
-        vault::register(r);
         // The Kappa Terminal: a crafting grid of the game's own, and the network's items drawn over
         // its screen, sent both ways by payload.
         let terminal_type = r.block_entity_type("kappa_terminal").blocks(&[terminal::TERMINAL]).build();
@@ -898,8 +933,7 @@ impl mod_api::Hooks for Mod {
             *event.cancellation_result = InteractionResult::SuccessServer;
             return Flow::Cancel;
         }
-        let handled = vault::click_block(host, event.click).is_some()
-            || shrine_net::click_block(host, event.click).is_some()
+        let handled = shrine_net::click_block(host, event.click).is_some()
             || hearts::click_block(host, event.click).is_some()
             || pipes::wrench_click(host, event.click).is_some()
             || pipes::upgrade_click(host, event.click).is_some()
@@ -929,7 +963,6 @@ impl mod_api::Hooks for Mod {
             Some(jars::JAR_BLOCK) => jars::broken(host, event.pos),
             Some(b) if cell::tier(b).is_some() => cell::broken(host, event.pos),
             Some(b @ (server::SERVER | server::UPPER)) => server::broken(host, event.pos, b),
-            Some(b) if b == vault::ALTAR || vault::CHESTS.contains(&b) => vault::broken(host, event.pos, b),
             _ => {}
         }
         Flow::Continue
@@ -945,17 +978,6 @@ impl mod_api::Hooks for Mod {
             return Flow::Cancel;
         }
         Flow::Continue
-    }
-
-    /// A vault's guardian dying wins it.
-    fn living_death(&self, host: &mut dyn ServerHost, event: &mut mod_api::LivingDeathEvent<'_>) -> Flow {
-        vault::died(host, event.entity);
-        Flow::Continue
-    }
-
-    /// What a player drops dying in a vault is kept for them.
-    fn living_drops(&self, host: &mut dyn ServerHost, event: &mut mod_api::LivingDropsEvent<'_>) -> Flow {
-        vault::drops(host, event)
     }
 
     /// The recipes, handed to the server's data load: a native package's own `data/` recipes
@@ -1013,6 +1035,15 @@ impl mod_api::Hooks for Mod {
         if terminal::ours(event.screen) && terminal::key(event.key) { Flow::Cancel } else { Flow::Continue }
     }
 
+    /// The Metallurgic Infuser's recipes handed to JEI, when it is installed (`jei`).
+    fn client_setup(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientSetupEvent) {
+        jei::publish(host);
+    }
+
+    fn client_resources_reloaded(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientResourcesReloadedEvent) {
+        jei::publish(host);
+    }
+
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientTickPostEvent) {
         terminal::client_tick(host);
         shrine::client_tick(host);
@@ -1062,7 +1093,6 @@ impl mod_api::Hooks for Mod {
         server::tick(host, tick);
         terminal::tick(host, tick);
         pipes::item_tick(host, tick);
-        vault::tick(host, tick);
         if tick % 10 == 0 {
             guide::tick(host);
         }
@@ -1082,6 +1112,15 @@ impl mod_api::Hooks for Mod {
 
 #[cfg(test)]
 mod tests {
+    /// The game refuses to start when a part is attached to one block twice.
+    #[test]
+    fn the_game_accepts_every_registration() {
+        let schema = mod_api::__private::RuleSchema { category: &|_| true, position: &|_| None, rule_count: 0 };
+        let mods = [mod_api::ModEntry::new("kappa_tech", super::hooks())];
+        let refused = mod_api::__private::install_parts(&mods, &schema, |_| true).err();
+        assert!(refused.is_none(), "{}", refused.unwrap_or_default().join("\n"));
+    }
+
     /// Each recipe's own type is one the clients are sent, and none is the made-up
     /// `minecraft:crafting` that emptied JEI in 0.4.0.
     #[test]

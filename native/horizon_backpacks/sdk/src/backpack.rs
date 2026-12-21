@@ -20,7 +20,7 @@ pub const BACKPACK: &str = "horizon_backpacks:backpack";
 pub const SLOTS: usize = 54;
 /// The key that opens the one on your back. Alice Dolls' storage dolls open with the same key: each
 /// mod opens its own.
-pub const KEY: (&str, &str, &str) = ("open_backpack", "key.keyboard.n", "key.horizon_backpacks.open_backpack");
+pub const KEY: (&str, &str, &str) = ("open_backpack", "key.keyboard.b", "key.horizon_backpacks.open_backpack");
 /// From a client: the key.
 pub const KEY_PAYLOAD: &str = "horizon_backpacks:open_backpack";
 /// To every client: who wears a backpack.
@@ -262,7 +262,7 @@ impl ItemPart for BackpackPart {
         event.fits = false;
     }
     fn tooltip(&self, _: &dyn ClientHost, event: &mut mod_api::TooltipEvent<'_>) {
-        let line = "§754 slots. Right-click to open it, or wear it on your back and press the key for it (N)";
+        let line = "§754 slots. Right-click to open it, or wear it on your back and press the key for it (B)";
         event.lines.push((Text::literal(line), u32::MAX));
     }
 }

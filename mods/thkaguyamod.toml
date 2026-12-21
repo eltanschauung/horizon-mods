@@ -16,6 +16,22 @@ categories = ["adventure", "library"]
 tags = ["touhou", "items", "assets"]
 
 [[versions]]
+version = "0.11.2"
+published = "2026-12-22"
+game = "26.3"
+file = "thkaguyamod-0.11.2.hmod"
+sha256 = "cda50d22adfed88a2443a9771c0825ab0d31eb8cc36f3e8307b35b926f2dcc36"
+changelog = "The Closed 3rd Eye, worn on the belt, hides you: off the locator bar, no name tag, and your deaths stay out of chat. The Mochi Hammer is large in hand again."
+
+[[versions]]
+version = "0.10.0"
+published = "2026-12-21"
+game = "26.3"
+file = "thkaguyamod-0.10.0.hmod"
+sha256 = "28f7e71bb895bafff68843c4c11a31a018f788ff5b26a92a9825b8a8c26b554f"
+changelog = "The Plain Shimenawa Rope: crafted as the Shimenawa Rope but without the Enchanted Rope. Needs thkaguyamod_native 0.9.0."
+
+[[versions]]
 version = "0.9.0"
 published = "2026-12-20"
 game = "26.3"

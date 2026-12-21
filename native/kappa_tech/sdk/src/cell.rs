@@ -15,7 +15,7 @@ use mod_api::{
     ServerHost, SoundSource, Tag,
 };
 
-use crate::machines::{CELL, GIGA_CELL, UPGRADED_CELL, fe};
+use crate::machines::{CELL, CREATIVE_CELL, GIGA_CELL, INFINITE_CELL, UPGRADED_CELL, fe};
 
 /// A tier of cell.
 #[derive(Debug, PartialEq, Eq)]
@@ -26,15 +26,40 @@ pub struct Tier {
     pub capacity: u32,
     /// What one insert or one extract moves: its cube's output a tick.
     pub rate: u32,
+    /// Creative only: set down new, it is full; and whether it never runs out at all.
+    pub full: bool,
+    pub infinite: bool,
 }
 
 /// The cells, as Mekanism's Advanced, Elite and Ultimate Energy Cubes (16,000,000, 64,000,000 and
 /// 256,000,000 J, at 2.5 J to the FE).
-pub const TIERS: [Tier; 3] = [
-    Tier { block: CELL, capacity: 6_400_000, rate: 6_400 },
-    Tier { block: UPGRADED_CELL, capacity: 25_600_000, rate: 25_600 },
-    Tier { block: GIGA_CELL, capacity: 102_400_000, rate: 102_400 },
+/// The two creative cells last: the Creative Kappa Cell, a Giga that comes full, and the Infinite
+/// Kappa Cell, which gives what is asked of it for ever, as Mekanism's creative cube.
+pub const TIERS: [Tier; 5] = [
+    Tier { block: CELL, capacity: 6_400_000, rate: 6_400, full: false, infinite: false },
+    Tier { block: UPGRADED_CELL, capacity: 25_600_000, rate: 25_600, full: false, infinite: false },
+    Tier { block: GIGA_CELL, capacity: 102_400_000, rate: 102_400, full: false, infinite: false },
+    Tier { block: CREATIVE_CELL, capacity: 102_400_000, rate: 102_400, full: true, infinite: false },
+    Tier { block: INFINITE_CELL, capacity: i32::MAX as u32, rate: i32::MAX as u32, full: true, infinite: true },
 ];
+
+/// The Infinite Kappa Cell's energy, as the game's: always full, and what it gives never leaves it.
+pub struct InfiniteEnergy;
+
+impl mod_api::EnergyHandler for InfiniteEnergy {
+    fn amount(&self, _: &mut dyn ServerHost) -> u32 {
+        i32::MAX as u32
+    }
+    fn capacity(&self, _: &mut dyn ServerHost) -> u32 {
+        i32::MAX as u32
+    }
+    fn insert(&self, _: &mut dyn ServerHost, _: &mod_api::Transaction, _: u32) -> u32 {
+        0
+    }
+    fn extract(&self, _: &mut dyn ServerHost, _: &mod_api::Transaction, amount: u32) -> u32 {
+        amount.min(i32::MAX as u32)
+    }
+}
 
 /// The tier of the cell `block`.
 pub fn tier(block: &str) -> Option<&'static Tier> {
@@ -104,6 +129,9 @@ pub fn read_data(data: &[i32]) -> Option<(u32, i32)> {
 
 /// The screen's lines for a cell of `tier`.
 pub fn lines(tier: &Tier, energy: u32, net: i32) -> [String; 4] {
+    if tier.infinite {
+        return ["Stored: infinite FE".to_owned(), "Holds: infinite FE".to_owned(), "Never runs out".to_owned(), "Creative only".to_owned()];
+    }
     let energy = energy.min(tier.capacity);
     let rate = match net {
         0 => "Idle".to_owned(),
@@ -131,11 +159,13 @@ pub fn stack_energy(host: &dyn Host, stack: &ItemStack) -> Option<(&'static Tier
     let held = stack.components().and_then(|c| {
         let n = c.as_nbt();
         match n.get(&key(&n, "minecraft:custom_data")).cloned() {
-            Some(Tag::Compound(data)) => Some(energy_in(&data).min(tier.capacity)),
+            Some(Tag::Compound(data)) if data.contains_key(&key(&data, ENERGY)) => Some(energy_in(&data).min(tier.capacity)),
             _ => None,
         }
     });
-    Some((tier, held.unwrap_or(0)))
+    // A creative cell never yet set down is full; the infinite one always is.
+    let held = if tier.infinite { None } else { held };
+    Some((tier, held.unwrap_or(if tier.full { tier.capacity } else { 0 })))
 }
 
 /// A cell item's energy, kept in its custom data (`energy`), as the game's item energy: what other
@@ -233,6 +263,13 @@ pub fn with_energy(mut stack: ItemStack, energy: u32) -> Option<ItemStack> {
 
 /// A cell stack's tooltip.
 pub fn item_lines(tier: &Tier, energy: u32) -> Vec<String> {
+    if tier.infinite {
+        return vec![
+            "§7Stored: infinite FE".to_owned(),
+            "§7Gives out all that is asked of it, every side, and never runs out".to_owned(),
+            "§8Creative only".to_owned(),
+        ];
+    }
     vec![
         format!("§7Stored: {} / {} FE", fe(energy), fe(tier.capacity)),
         format!("§7Takes in and gives out {} FE a tick, every side", fe(tier.rate)),
@@ -333,7 +370,8 @@ impl BlockEntityPart for CellPart {
     }
 
     fn block_entity_tick(&self, _: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
-        let energy = energy_in(&event.entity.nbt);
+        let infinite = event.entity.id().ends_with("infinite_kappa_cell");
+        let energy = if infinite { i32::MAX as u32 } else { energy_in(&event.entity.nbt) };
         let before = read_data(&event.entity.data).map(|(e, _)| e);
         let data = data_of(energy, before);
         if event.entity.data == data {
@@ -409,6 +447,17 @@ pub fn tier_name(tier: &Tier) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_creative_cells_come_full_and_the_infinite_one_never_empties() {
+        let creative = tier(CREATIVE_CELL).unwrap();
+        let infinite = tier(INFINITE_CELL).unwrap();
+        assert!(creative.full && !creative.infinite && infinite.infinite);
+        assert_eq!(creative.capacity, TIERS[2].capacity);
+        assert!(TIERS[..3].iter().all(|t| !t.full && !t.infinite));
+        assert_eq!(lines(infinite, 0, 0)[0], "Stored: infinite FE");
+        assert_eq!(tier_name(infinite), "Infinite Kappa Cell");
+    }
 
     #[test]
     fn they_hold_what_mekanisms_energy_cubes_hold() {
