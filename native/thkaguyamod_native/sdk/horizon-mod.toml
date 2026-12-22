@@ -1,6 +1,6 @@
 id = "thkaguyamod_native"
 name = "Touhou Items"
-version = "0.10.1"
+version = "0.11.0"
 description = "Touhou spell cards, danmaku, character weapons and Giga Torches."
 authors = ["kuro-anco", "mxpbxb"]
 api = "0.2"
@@ -16,9 +16,28 @@ mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 id = "eye-off-the-locator-bar"
 kind = "HEAD"
 cancellable = true
-target = "horizon_client::game::lan_waypoints::Game::lan_update_waypoints"
+target = "horizon_client_lib::lan::waypoints::Waypoints::tick_level"
 helper = "src/mixins/eye_locator.rs"
-bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+bindings = [
+    { name = "waypoints", ty = "&mut Waypoints", value = "&mut *self" },
+    { name = "players", ty = "&[Player]", value = "players" },
+    { name = "away", ty = "&[(u128, u32)]", value = "away" },
+    { name = "respawned", ty = "&[u128]", value = "respawned" },
+    { name = "locator_bar", ty = "bool", value = "locator_bar" },
+]
+
+[[native.mixin]]
+id = "eye-off-the-minimap"
+kind = "HEAD"
+cancellable = true
+priority = 200
+target = "horizon_client::game::extras::Game<'_>::draw_extras"
+helper = "src/mixins/eye_minimap.rs"
+bindings = [
+    { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+    { name = "corners", ty = "&mut Corners", value = "&mut *corners" },
+]
 
 [[native.mixin]]
 id = "eye-before-a-death-is-told"

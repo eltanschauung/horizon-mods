@@ -1,30 +1,30 @@
-// The locator bar leaves out whoever wears a carved pumpkin. While it is worked out, so do the 3rd
-// Eye's wearers; nothing else runs in between, and their own headwear is back before it returns.
-fn eye_locator(game: &mut crate::game::Game<'_>) -> ::core::ops::ControlFlow<()> {
-    if !::mod_thkaguyamod_native::eye::start_hiding() {
+// While a level's locator bar is worked out, a Closed 3rd Eye's wearer neither shows on anyone's
+// bar nor receives a waypoint: with none to show, their own bar is the experience bar again. The
+// tick is worked out with them so, and its packets are the ones sent.
+fn eye_locator(
+    waypoints: &mut Waypoints,
+    players: &[Player],
+    away: &[(u128, u32)],
+    respawned: &[u128],
+    locator_bar: bool,
+) -> ::core::ops::ControlFlow<Vec<(u32, C)>> {
+    if !players.iter().any(|p| ::mod_thkaguyamod_native::eye::worn_by(p.uuid))
+        || !::mod_thkaguyamod_native::eye::start_hiding()
+    {
         return ::core::ops::ControlFlow::Continue(());
     }
-    let mut worn = Vec::new();
-    if let Some(host) = game.lan.as_mut() {
-        let wearers: Vec<usize> = host
-            .hub
-            .guests
-            .iter()
-            .enumerate()
-            .filter(|(_, g)| ::mod_thkaguyamod_native::eye::worn_by(g.uuid))
-            .map(|(i, _)| i)
-            .collect();
-        for i in wearers {
-            let pumpkin = ItemStack::new("minecraft:carved_pumpkin", 1);
-            worn.push((i, host.hub.guests.update(i, |g| g.armor[0].replace(pumpkin))));
-        }
-    }
-    game.lan_update_waypoints();
-    if let Some(host) = game.lan.as_mut() {
-        for (i, head) in worn {
-            host.hub.guests.update(i, |g| g.armor[0] = head);
-        }
-    }
+    let here: Vec<Player> = players
+        .iter()
+        .map(|p| {
+            let mut p = p.clone();
+            if ::mod_thkaguyamod_native::eye::worn_by(p.uuid) {
+                p.transmit_range = 0.0;
+                p.receive_range = 0.0;
+            }
+            p
+        })
+        .collect();
+    let out = waypoints.tick_level(&here, away, respawned, locator_bar);
     ::mod_thkaguyamod_native::eye::stop_hiding();
-    ::core::ops::ControlFlow::Break(())
+    ::core::ops::ControlFlow::Break(out)
 }

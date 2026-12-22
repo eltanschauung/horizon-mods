@@ -26,6 +26,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.58.0"
+published = "2026-12-23"
+game = "26.3"
+file = "alice_dolls_native-0.58.0.hmod"
+sha256 = "8c3ec827e2c3b19c4cca85bd06e04a617af8210841ff962d796115e94ffb40db"
+changelog = "Joon's trades can be moved up and down her list, hidden for a while (kept as they are, offered to nobody) and, while hidden, shared with players you pick on her new Share tab. A right-click with an item a doll has no use for opens its menu; the menu's mode button changes its mode. The menu's chip row shows chip outlines. Wakasagi fishes up enchanted books, bows and rods, as a player's treasure. A picked-up doll keeps its void filter."
+
+[[versions]]
 version = "0.56.0"
 published = "2026-12-23"
 game = "26.3"

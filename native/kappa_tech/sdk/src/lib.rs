@@ -40,7 +40,8 @@ mod gadget;
 mod shrine_net;
 mod guide;
 mod jei;
-mod guide_pages;
+mod guide_book;
+mod guide_recipes;
 mod server;
 pub mod hearts;
 
@@ -102,7 +103,7 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         "kappa_tech:pe_generator_recharge" | "kappa_tech:pe_generator_balanced" | "kappa_tech:pe_generator_capacity" => {
             "Goes in a Nitori Doll's slots: while it holds Point Energy she flies for free"
         }
-        guide::GUIDE => "Nitori's notes on all of Kappa Tech: it opens as a book once it is in your inventory",
+        guide::GUIDE => "Nitori's notes on all of Kappa Tech, with pictures and recipes. Right-click to read",
         FAIRY_JAR => "Right-click a fairy of Touhou Mobs to catch it: up to 8 of one kind",
         JAR_OF_FAIRY => "Fairies, ready for the Kappa Extractor",
         BLOOM => "A rare flower Yuuka and Wakasagi dolls find at their work",
@@ -769,6 +770,24 @@ impl ItemPart for GadgetPart {
     }
 }
 
+/// The Kappa Guide's right-click: its book, on the client.
+struct GuidePart;
+
+impl ItemPart for GuidePart {
+    fn item_subscribed(&self) -> &'static [Option<mod_api::HookId>] {
+        &[Some(mod_api::HookId::UseItem)]
+    }
+    fn use_item(&self, host: HostSide<'_>, _: &mut mod_api::UseItemEvent<'_>) -> Option<InteractionResult> {
+        match host {
+            HostSide::Client(host) => {
+                guide_book::open(host);
+                Some(InteractionResult::Success)
+            }
+            HostSide::Server(_) => Some(InteractionResult::SuccessServer),
+        }
+    }
+}
+
 /// The Kappa Terminal's payloads: its items to the client, its clicks to the server.
 struct TerminalPacket(&'static str);
 
@@ -803,6 +822,8 @@ impl mod_api::Hooks for Mod {
         // The Building Gadget: its use and bar, its FE for chargers, and its keys.
         let gadget_key = r.item_key(gadget::GADGET);
         r.item_part(gadget_key, GadgetPart);
+        let guide_key = r.item_key(guide::GUIDE);
+        r.item_part(guide_key, GuidePart);
         r.item_capability(&mod_api::ITEM_ENERGY, gadget::GADGET, |_, place| {
             gadget::GadgetEnergy::new(place.clone()).map(|h| Box::new(h) as Box<dyn mod_api::EnergyHandler>)
         });
@@ -1009,10 +1030,16 @@ impl mod_api::Hooks for Mod {
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderPostEvent<'_>) {
         if terminal::ours(event.screen) {
             terminal::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+        } else if guide_book::ours(host, event.screen) {
+            guide_book::draw(host, event.draw, event.screen.rect, event.screen.mouse);
         }
     }
 
     fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+        if guide_book::ours(host, event.screen) {
+            guide_book::pressed(event.screen.rect, event.screen.mouse, event.button);
+            return Flow::Cancel;
+        }
         let shift = event.modifiers & 1 != 0;
         if terminal::ours(event.screen) && terminal::pressed(host, event.screen.rect, event.screen.mouse, event.button, shift) {
             return Flow::Cancel;
@@ -1020,7 +1047,11 @@ impl mod_api::Hooks for Mod {
         Flow::Continue
     }
 
-    fn screen_mouse_scrolled_pre(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>) -> Flow {
+    fn screen_mouse_scrolled_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>) -> Flow {
+        if guide_book::ours(host, event.screen) {
+            guide_book::scrolled(event.scroll[1]);
+            return Flow::Cancel;
+        }
         if terminal::ours(event.screen) && terminal::scrolled(event.screen.rect, event.screen.mouse, event.scroll[1]) {
             return Flow::Cancel;
         }
@@ -1031,7 +1062,10 @@ impl mod_api::Hooks for Mod {
         if terminal::ours(event.screen) && terminal::typed(event.c) { Flow::Cancel } else { Flow::Continue }
     }
 
-    fn screen_key_pressed_pre(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenKeyPressedPreEvent<'_>) -> Flow {
+    fn screen_key_pressed_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenKeyPressedPreEvent<'_>) -> Flow {
+        if guide_book::ours(host, event.screen) && guide_book::key(event.key) {
+            return Flow::Cancel;
+        }
         if terminal::ours(event.screen) && terminal::key(event.key) { Flow::Cancel } else { Flow::Continue }
     }
 

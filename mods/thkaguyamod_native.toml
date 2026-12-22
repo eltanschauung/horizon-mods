@@ -30,6 +30,14 @@ categories = ["adventure", "equipment"]
 tags = ["touhou", "weapons", "danmaku", "spell-cards"]
 
 [[versions]]
+version = "0.11.0"
+published = "2026-12-23"
+game = "26.3"
+file = "thkaguyamod_native-0.11.0.hmod"
+sha256 = "94e0006305bf5dc044b48d677f545d65380e8beb5f376b1438ab051d32c532a1"
+changelog = "While you wear the Closed 3rd Eye you get no locator-bar waypoints, so your experience bar shows as usual, and you are left off other players' minimaps."
+
+[[versions]]
 version = "0.10.1"
 published = "2026-12-22"
 game = "26.3"

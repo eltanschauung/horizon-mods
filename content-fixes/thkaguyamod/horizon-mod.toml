@@ -8,4 +8,4 @@ side = "both"
 capabilities = ["registries"]
 
 [dependencies]
-thkaguyamod_native = "=0.10.1"
+thkaguyamod_native = "=0.11.0"
