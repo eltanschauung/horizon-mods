@@ -1,0 +1,29 @@
+id = "recipe_switcher"
+kind = "native-mod"
+name = "Recipe Switcher"
+summary = "When a crafting grid matches more than one recipe, pick which one it makes from a row of buttons over the crafting screen."
+description = """
+When the crafting grid matches more than one recipe, small item buttons show above the crafting screen, one for each output. Click one and the grid makes that item instead. The gold-edged button is the one in use; hover a button to see which recipe it is.
+
+The choice is kept for that set of clashing recipes until you pick another, so the next craft with the same items makes the same thing. Until you choose, the grid makes what the game would make on its own.
+
+Works in the inventory grid and on a crafting table, in single player and for the host of a LAN world. Players on a dedicated server, or guests in someone else's LAN world, get the game's usual result for now.
+
+The idea comes from Polymorph by TheIllusiveC4; no code of Polymorph is included.
+
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. No Minecraft code or assets are included."""
+authors = ["mxpbxb"]
+owners = ["mxpbxb"]
+owner_ids = [73505523]
+license = "MIT"
+source = "https://github.com/mxpbxb/recipe-switcher"
+categories = ["utility"]
+tags = ["crafting", "recipes"]
+
+[[versions]]
+version = "0.1.0"
+published = "2026-12-22"
+game = "26.3"
+file = "recipe_switcher-0.1.0.hmod"
+sha256 = "37ae67e10b90fc72558d9db30e40f5488d6394ed15566623bc7066fd9042d9f4"
+changelog = "First release: buttons over the crafting screen pick which clashing recipe the grid makes."

@@ -108,5 +108,10 @@
     "kind": "native",
     "url": "https://github.com/mxpbxb/horizon-mods/releases/download/horizon_backpacks-0.1.1/horizon_backpacks-0.1.1.hmod",
     "sha256": "6282bcbcc7f8f9e12aeb6de2e411c99bc7067de5cd77e4f7d6a48f2a0e5a2703"
+  },
+  {
+    "kind": "native",
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/recipe_switcher-0.1.0/recipe_switcher-0.1.0.hmod",
+    "sha256": "37ae67e10b90fc72558d9db30e40f5488d6394ed15566623bc7066fd9042d9f4"
   }
 ]
