@@ -31,6 +31,14 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.19.1"
+published = "2026-12-23"
+game = "26.3"
+file = "kappa_tech-0.19.1.hmod"
+sha256 = "458b3ece4d3b4e049008d2a56ff8c370aae9760a8c4c39a48fcf1c84e7db81e9"
+changelog = "The Kappa Guide is a guide book with pictures, as Java modpacks' guide books are: chapters, items with tooltips, crafting grids, infuser recipes, the faith altar, and a chapter on your heart and VEXP. Its text keeps clear of the book's binding and its page arrows clear of the curled corners."
+
+[[versions]]
 version = "0.19.0"
 published = "2026-12-23"
 game = "26.3"

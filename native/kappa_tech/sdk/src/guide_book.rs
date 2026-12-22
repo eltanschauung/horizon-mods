@@ -85,7 +85,7 @@ pub static BOOK: &[Category] = &[
                 Craft(k!("kappa_alloy"), "Make a stack early: the guide, pipes and the first machines all want it."),
             ] },
             Entry { name: "Upgraded Kappa Alloy", icon: k!("upgraded_kappa_alloy"), pages: &[
-                Infuse(k!("kappa_alloy"), "minecraft:diamond", 20, k!("upgraded_kappa_alloy"), "Kappa Alloy and 20 mB of diamond infuse, in a powered Metallurgic Infuser."),
+                Infuse(k!("kappa_alloy"), "minecraft:diamond", 20, k!("upgraded_kappa_alloy"), "Kappa Alloy with 20 mB of diamond, in a powered Metallurgic Infuser."),
                 Note("It makes the Nitori Doll, the Upgraded Kappa Cell, the item pipe, the generators, the Converter and the Server."),
             ] },
             Entry { name: "Giga Kappa Alloy", icon: k!("giga_kappa_alloy"), pages: &[
@@ -104,7 +104,7 @@ pub static BOOK: &[Category] = &[
         about: "Making FE: fairies boiled into steam, steam turned in a turbine, sun and wind.",
         entries: &[
             Entry { name: "Fairy Jars", icon: k!("fairy_jar"), pages: &[
-                Craft(k!("fairy_jar"), "Use one on a fairy of Touhou Mobs to catch it: up to 8 of one kind in a jar."),
+                Craft(k!("fairy_jar"), "Catches a Touhou Mobs fairy: up to 8 of a kind a jar."),
                 Note("Rarer fairies give more milk.\n\nThe jar comes back from the Extractor with its fairies still in it, to milk again."),
             ] },
             Entry { name: "Kappa Extractor", icon: k!("kappa_extractor"), pages: &[
@@ -241,7 +241,7 @@ pub static BOOK: &[Category] = &[
         about: "Kappa Tech with Alice Dolls: the Doll Charger, Nitori's power, flight and remote control.",
         entries: &[
             Entry { name: "Doll Charger", icon: k!("doll_charger"), pages: &[
-                Spot(k!("doll_charger"), "Spends power to look after the Alice dolls within 8 blocks: they heal and their love grows."),
+                Spot(k!("doll_charger"), "Spends power looking after Alice dolls within 8 blocks: they heal and their love grows."),
                 Craft(k!("doll_charger"), ""),
             ] },
             Entry { name: "Nitori", icon: k!("upgraded_kappa_alloy"), pages: &[
@@ -257,7 +257,7 @@ pub static BOOK: &[Category] = &[
                 Craft(k!("camera_extension"), ""),
             ] },
             Entry { name: "Flight and PE", icon: k!("pe_generator_balanced"), pages: &[
-                Note("Jump twice to fly as her: 2 FE a tick.\n\nA PE Generator in her slots flies her for free: she fills it once from point items in her inventory, then it makes its own. A point lasts 20 seconds aloft."),
+                Note("Jump twice to fly as her: 2 FE a tick.\n\nA PE Generator in her slots flies her free: filled once from her point items, it then makes its own. A point lasts 20 s aloft."),
                 Row(&[k!("pe_generator_recharge"), k!("pe_generator_balanced"), k!("pe_generator_capacity")], "Recharge: 6 PE, quick to refill\nBalanced: 10 PE\nCapacity: 16 PE, slow to refill"),
                 Craft(k!("pe_generator_balanced"), ""),
             ] },
@@ -314,8 +314,10 @@ enum Act {
 const PAGE_W: f32 = 146.0;
 const W: f32 = PAGE_W * 2.0;
 const H: f32 = 180.0;
-const PAD: f32 = 16.0;
-const CW: f32 = PAGE_W - 2.0 * PAD;
+/// The text column: kept off the binding's stitches by `GUTTER`, off the outer edges by `EDGE`.
+const CW: f32 = PAGE_W - EDGE - GUTTER;
+const EDGE: f32 = 16.0;
+const GUTTER: f32 = 22.0;
 const TOP: f32 = 14.0;
 const LINE: f32 = 9.0;
 const ROW: f32 = 18.0;
@@ -335,7 +337,7 @@ fn origin(rect: [f32; 4]) -> [f32; 2] {
 
 /// The left (0) or right (1) page's content left edge.
 fn page_x(o: [f32; 2], side: usize) -> f32 {
-    o[0] + side as f32 * PAGE_W + PAD + if side == 0 { 2.0 } else { -2.0 }
+    if side == 0 { o[0] + EDGE } else { o[0] + PAGE_W + GUTTER }
 }
 
 fn inside(r: [f32; 4], m: [f32; 2]) -> bool {
@@ -353,9 +355,9 @@ fn list_spreads(entries: usize) -> usize {
 /// The clickable areas of a view.
 fn areas(view: View, o: [f32; 2]) -> Vec<([f32; 4], Act)> {
     let mut out = Vec::new();
-    let next = [o[0] + W - PAD - 23.0, o[1] + H - 24.0, 23.0, 13.0];
-    let prev = [o[0] + PAD, o[1] + H - 24.0, 23.0, 13.0];
-    let back = [o[0] + PAGE_W / 2.0 - 16.0, o[1] + H - 24.0, 32.0, 12.0];
+    let next = [o[0] + W - 27.0 - 23.0, o[1] + H - 27.0, 23.0, 13.0];
+    let prev = [o[0] + 27.0, o[1] + H - 27.0, 23.0, 13.0];
+    let back = [page_x(o, 0) + CW / 2.0 - 16.0, o[1] + H - 26.0, 32.0, 12.0];
     match view {
         View::Home => {
             for (i, _) in BOOK.iter().enumerate() {
@@ -675,7 +677,8 @@ fn page_draw(dr: &mut Draw<'_>, page: &Page, x: f32, mut y: f32, bottom: f32) {
                         dr.d.text(&n, [nx, y + 28.0], 0xFFFF_FFFF, true);
                     }
                     if *shapeless {
-                        dr.text("shapeless", gx + 62.0, y + 44.0, FAINT);
+                        dr.centred("shapeless", x, CW, y + 57.0, FAINT);
+                        y += 10.0;
                     }
                 }
                 None => {
@@ -761,9 +764,9 @@ fn altar(dr: &mut Draw<'_>, cx: f32, top: f32) {
 mod tests {
     use super::*;
 
-    /// About 6 pixels a character in the 114 a page has.
+    /// About 6 pixels a character in the 108 a page has.
     fn lines(text: &str) -> usize {
-        text.split('\n').map(|p| 1 + p.chars().count().saturating_sub(1) / 19).sum()
+        text.split('\n').map(|p| 1 + p.chars().count().saturating_sub(1) / 18).sum()
     }
 
     #[test]
@@ -780,7 +783,7 @@ mod tests {
                     let (text, used) = match p {
                         Note(t) => (t, 0),
                         Spot(_, t) => (t, 7),
-                        Craft(_, t) => (t, 8),
+                        Craft(_, t) => (t, 9),
                         Infuse(.., t) => (t, 8),
                         Altar(t) => (t, 10),
                         Row(items, t) => (t, 2 * items.len().div_ceil(6) + 1),
