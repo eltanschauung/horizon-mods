@@ -34,14 +34,6 @@ categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
 
 [[versions]]
-version = "0.20.7"
-published = "2026-12-23"
-game = "26.3"
-file = "misogynist_unexpansion_native-0.20.7.hmod"
-sha256 = "dd4db8fda33c2088208d4bab3422de8129ca2750609626595c96f04aa01afa8b"
-changelog = "More enchanted books from fishing: four treasure catches in nine are enchanted books, where vanilla has one in six."
-
-[[versions]]
 version = "0.20.6"
 published = "2026-12-22"
 game = "26.3"
