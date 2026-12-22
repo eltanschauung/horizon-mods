@@ -21,7 +21,8 @@
 //!   old sizes (`babies.rs`).
 //! - Tropical fish drop fish scales (turtle scutes), nine times in ten; turtle scutes and eggs are
 //!   called fish scales and fish eggs, everywhere their name shows (their default item name).
-//! - Fishing as before the open-water rule: treasure anywhere, a pond as an ocean; and tropical fish
+//! - Fishing as before the open-water rule: treasure anywhere, a pond as an ocean; four treasure
+//!   catches in nine are enchanted books (one in six in vanilla); and tropical fish
 //!   five in a hundred more often (7, out of cod's share).
 //! - Sculk is crafted, and a bottle o' enchanting from mob heads (`farming.rs`); with `sculk = off`
 //!   in `worldgen.cfg`, no sculk patches or sculk veins in new terrain (the mixin `no-sculk-resource`).
@@ -198,6 +199,25 @@ fn drop_open_water(v: &mut Value) -> usize {
     dropped
 }
 
+/// The enchanted book's weight in fishing treasure, against 1 for each of the others (bow, rod,
+/// name tag, nautilus shell, saddle): four treasure catches in nine are books, where vanilla has
+/// one in six.
+const BOOK_WEIGHT: i64 = 4;
+
+/// More enchanted books in fishing treasure: the book entry (`minecraft:book`, enchanted as it is
+/// caught) weighs `BOOK_WEIGHT`.
+fn more_books(v: &mut Value) {
+    let Some(pools) = v.get_mut("pools").and_then(Value::as_array_mut) else { return };
+    for pool in pools {
+        let Some(entries) = pool.get_mut("entries").and_then(Value::as_array_mut) else { continue };
+        for e in entries {
+            if matches!(e.get("name").and_then(Value::as_str), Some("minecraft:book" | "minecraft:enchanted_book")) {
+                e["weight"] = Value::from(BOOK_WEIGHT);
+            }
+        }
+    }
+}
+
 /// Tropical fish five in a hundred more often, out of cod's share: 7 and 55, of 100.
 fn more_tropical_fish(v: &mut Value) {
     let Some(pools) = v.get_mut("pools").and_then(Value::as_array_mut) else { return };
@@ -332,6 +352,7 @@ impl Hooks for Mod {
                 drop_open_water(event.table);
             }
             "minecraft:gameplay/fishing/fish" => more_tropical_fish(event.table),
+            "minecraft:gameplay/fishing/treasure" => more_books(event.table),
             _ => {}
         }
         retired::replace_pigstep(event.table);
@@ -535,6 +556,25 @@ mod tests {
         assert!(!t.to_string().contains("in_open_water"));
         // The treasure entry itself stays, at its weight.
         assert!(t.to_string().contains("gameplay/fishing/treasure"));
+    }
+
+    #[test]
+    fn treasure_is_four_books_in_nine() {
+        let item = |name: &str| mod_api::serde_json::json!({"type": "minecraft:item", "name": name});
+        let mut book = item("minecraft:book");
+        book["functions"] = mod_api::serde_json::json!([{"function": "minecraft:enchant_with_levels", "levels": 30.0, "options": "#minecraft:on_random_loot"}]);
+        let names = ["minecraft:name_tag", "minecraft:saddle", "minecraft:bow", "minecraft:fishing_rod", "minecraft:nautilus_shell"];
+        let mut entries: Vec<Value> = names.iter().map(|n| item(n)).collect();
+        entries.push(book);
+        let mut t = mod_api::serde_json::json!({"type": "minecraft:fishing", "pools": [{"rolls": 1, "entries": entries}]});
+        more_books(&mut t);
+        let entries = t["pools"][0]["entries"].as_array().unwrap();
+        let weight = |e: &Value| e.get("weight").and_then(Value::as_i64).unwrap_or(1);
+        let total: i64 = entries.iter().map(weight).sum();
+        let books: i64 = entries.iter().filter(|e| e["name"] == "minecraft:book").map(weight).sum();
+        assert_eq!((books, total), (4, 9));
+        // Still enchanted as it is caught.
+        assert!(t.to_string().contains("enchant_with_levels"));
     }
 
     #[test]
