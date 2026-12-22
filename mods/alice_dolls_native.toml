@@ -26,6 +26,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.56.0"
+published = "2026-12-23"
+game = "26.3"
+file = "alice_dolls_native-0.56.0.hmod"
+sha256 = "adbf20f400a401c1fde7750964eff19c0da04e40200c4b88a5c940b36370da90"
+changelog = "Alice stores your dolls and deploys them again. Her panel stores the ticked dolls in her, from wherever they are, and each remembers her post (where she patrolled, with her anchor, or the block she stood by on). Her stored view sends them back to their posts, however far off, or to where you stand, on standby or on patrol; or makes where you stand their new standby post. Dolls you pick up remember their posts too. Dolls keep the dolls they carry when they empty into a chest."
+
+[[versions]]
 version = "0.55.1"
 published = "2026-12-22"
 game = "26.3"
