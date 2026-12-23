@@ -26,14 +26,6 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
-version = "0.59.0"
-published = "2026-12-23"
-game = "26.3"
-file = "alice_dolls_native-0.59.0.hmod"
-sha256 = "aa96b2af4eb7744fc94c4a93258a071ab7157f2d06c7b3f69c5de6e5baba7bcf"
-changelog = "A doll on the back rides in a case: black, with a glass window she looks out of and straps round the shoulders. Two back dolls get two smaller cases."
-
-[[versions]]
 version = "0.58.1"
 published = "2026-12-23"
 game = "26.3"
