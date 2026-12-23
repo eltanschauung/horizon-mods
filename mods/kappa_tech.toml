@@ -32,6 +32,14 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.20.2"
+published = "2026-12-23"
+game = "26.3"
+file = "kappa_tech-0.20.2.hmod"
+sha256 = "ac24060c04a50965df210e2b1e20d4d330a601133d06988badd99e0e671cf697"
+changelog = "Kappa Drives: Kappa (2,500 items), Upgraded (10,000, red) and Giga (40,000, gold) drives, never set down, stand face out on a Kappa Server's shelves in racks of drives alone; such a rack's green top turns red. The Kappa Terminal reaches it as one store. Each drive is a Diamond Chest Upgrade in eight cells of its tier. Every Kappa Cell recipe has a Kappa Alloy in the middle, and the rack's windows show the whole glass texture, as glass blocks do."
+
+[[versions]]
 version = "0.20.1"
 published = "2026-12-23"
 game = "26.3"
