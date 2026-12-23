@@ -10,7 +10,7 @@ Kappa machines that make power (FE) out of fairies and flowers, for the Touhou m
 - **Moisture Turbine:** turns steam into power, and each side in water gives a little more.
 - **Kappa Cell:** holds 6,400,000 FE, like Mekanism's Advanced Energy Cube.
 - **Kappa Server:** a glass-fronted rack three blocks tall for 20 Kappa Cells. Racks side by side join as one store, and every fifth holds 10 more.
-- **Kappa Drives:** item storage that is never set down: 2,500, 10,000 (Upgraded) and 40,000 (Giga) items. Drives stand face out on a Kappa Server's shelves, in racks of drives alone, and the Kappa Terminal reaches them as one store.
+- **Kappa Drives:** item storage that is never set down: 2,500, 10,000 (Upgraded) and 40,000 (Giga) items. Drives stand face out on a Kappa Server's shelves, in racks of drives alone, and a rack of drives shows a red top. The Kappa Terminal reaches them as one store.
 - **Doll Charger:** spends power to look after [Alice Dolls Restringed](https://playhorizon.dev/mods/alice_dolls_native)' dolls nearby.
 - **Metallurgic Infuser:** works like Mekanism's. Kappa Alloy (iron and gold) infused with diamond becomes Upgraded Kappa Alloy.
 - **Kappa pipes**, with Pipez's models: energy, item and gas pipes. The Kappa Wrench (Pipez's, in Kappa teal) sets each pipe end to giving, pulling or disconnected.
@@ -30,6 +30,14 @@ source = "https://github.com/mxpbxb/kappa-tech"
 icon = "icons/kappa_tech.png"
 categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
+
+[[versions]]
+version = "0.20.1"
+published = "2026-12-23"
+game = "26.3"
+file = "kappa_tech-0.20.1.hmod"
+sha256 = "204a7b256dbfce8ef94382198bc11fabeb3d963b82cf3d0816b38196bf854bd1"
+changelog = "Kappa Drives: Kappa (2,500 items), Upgraded (10,000, red) and Giga (40,000, gold) drives, never set down, stand face out on a Kappa Server's shelves in racks of drives alone; such a rack's green top turns red. The Kappa Terminal reaches it as one store. Each drive is a Diamond Chest Upgrade in eight cells of its tier. Every Kappa Cell recipe has a Kappa Alloy in the middle."
 
 [[versions]]
 version = "0.20.0"

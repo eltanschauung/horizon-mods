@@ -154,7 +154,7 @@ pub static BOOK: &[Category] = &[
             ] },
             Entry { name: "Kappa Drives", icon: k!("kappa_drive"), pages: &[
                 Row(&[k!("kappa_drive"), k!("upgraded_kappa_drive"), k!("giga_kappa_drive")], "2,500, 10,000 and 40,000 items. A drive keeps them when taken out."),
-                Note("Drives go on a Kappa Server's shelves, never set down.\n\nThey need racks of their own, not joined to racks of cells. Their lights show red there.\n\nThe Terminal reaches them as one store."),
+                Note("Drives go on a Kappa Server's shelves, never set down.\n\nThey need racks of their own, not joined to racks of cells. Their rack's top shows red.\n\nThe Terminal reaches them as one store."),
                 Craft(k!("kappa_drive"), "Eight cells round a Diamond Chest Upgrade."),
                 Craft(k!("upgraded_kappa_drive"), ""),
                 Craft(k!("giga_kappa_drive"), ""),

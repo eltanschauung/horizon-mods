@@ -502,17 +502,22 @@ fn settle(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) {
     let Some((racks, index)) = group(host, level, pos) else { return };
     let quiet = BlockUpdateFlags::CLIENTS | BlockUpdateFlags::KNOWN_SHAPE;
     let side = |there: bool| if there { "true" } else { "false" };
+    // A server with drives in shows red on its top.
+    let red = matches!(mode(host, level, &racks), Mode::Drives | Mode::Mixed);
     for dy in 0..3 {
         let at = [pos[0], pos[1] + dy, pos[2]];
         let Some(now) = level.block_state(host, at).and_then(|s| host.block_state_string(s)) else { continue };
         if !now.starts_with(SERVER) {
             continue;
         }
-        let Some(next) = with_property(&now, "left", side(index > 0))
+        let Some(mut next) = with_property(&now, "left", side(index > 0))
             .and_then(|s| with_property(&s, "right", side(index + 1 < racks.len())))
         else {
             continue;
         };
+        if let Some(lit) = with_property(&next, "drives", side(red)) {
+            next = lit;
+        }
         if next != now
             && let Some(state) = host.block_state_id(&next)
         {
@@ -1046,24 +1051,11 @@ impl BlockEntityPart for ServerPart {
             }
         }
         gui.inner_screen(NUMBERS[0], NUMBERS[1], NUMBERS[2], NUMBERS[3]);
-        // A server of drives shows red where one of cells shows green.
-        let red = matches!(s.mode, Mode::Drives | Mode::Mixed);
         for (i, line) in lines(&s).iter().enumerate() {
-            let (x, y) = (NUMBERS[0] + 4.0, NUMBERS[1] + 4.0 + 11.0 * i as f32);
-            if red { gui.text(line, x, y, DRIVE_RED) } else { gui.screen_text(line, x, y) }
+            gui.screen_text(line, NUMBERS[0] + 4.0, NUMBERS[1] + 4.0 + 11.0 * i as f32);
         }
         let fill = if s.capacity == 0 { 0.0 } else { (s.stored as f64 / s.capacity as f64) as f32 };
-        if red {
-            let height = BAR[3] - 2.0;
-            gui.frame(BAR[0], BAR[1], 6.0, height + 2.0);
-            let h = (height * fill.clamp(0.0, 1.0)).round();
-            let (gx, gy) = (gui.x, gui.y);
-            if h > 0.0 {
-                gui.draw.fill([gx + BAR[0] + 1.0, gy + BAR[1] + 1.0 + height - h, 4.0, h], DRIVE_RED);
-            }
-        } else {
-            gui.power_bar(BAR[0], BAR[1], BAR[3] - 2.0, fill);
-        }
+        gui.power_bar(BAR[0], BAR[1], BAR[3] - 2.0, fill);
         let here = slots_at(s.index);
         for i in 0..SLOTS + BONUS {
             let [x, y] = slot_at(i);
@@ -1081,7 +1073,7 @@ impl BlockEntityPart for ServerPart {
         let s = Shown::decode(event.data).unwrap_or_default();
         if gui_kit::over(event.at, BAR) && s.mode == Mode::Drives {
             let n = crate::drive::grouped;
-            event.lines.push(format!("§c{} / {} items", n(s.stored), n(s.capacity)));
+            event.lines.push(format!("§a{} / {} items", n(s.stored), n(s.capacity)));
         } else if gui_kit::over(event.at, BAR) {
             event.lines.extend(gui_kit::power_lines(s.stored, s.capacity));
         } else if s.index > 0 && gui_kit::over(event.at, PREV) {
@@ -1093,9 +1085,6 @@ impl BlockEntityPart for ServerPart {
         }
     }
 }
-
-/// The red a server of drives shows.
-const DRIVE_RED: u32 = 0xFFFF_4A4A;
 
 /// The screen's lines.
 pub fn lines(s: &Shown) -> [String; 3] {

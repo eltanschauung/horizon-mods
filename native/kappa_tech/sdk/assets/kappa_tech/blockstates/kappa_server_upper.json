@@ -128,10 +128,21 @@
     {
       "when": {
         "facing": "north",
-        "part": "top"
+        "part": "top",
+        "drives": "false"
       },
       "apply": {
         "model": "kappa_tech:block/kappa_server_top_core"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "part": "top",
+        "drives": "true"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_core_drives"
       }
     },
     {
@@ -157,10 +168,22 @@
     {
       "when": {
         "facing": "east",
-        "part": "top"
+        "part": "top",
+        "drives": "false"
       },
       "apply": {
         "model": "kappa_tech:block/kappa_server_top_core",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "part": "top",
+        "drives": "true"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_core_drives",
         "y": 90
       }
     },
@@ -189,10 +212,22 @@
     {
       "when": {
         "facing": "south",
-        "part": "top"
+        "part": "top",
+        "drives": "false"
       },
       "apply": {
         "model": "kappa_tech:block/kappa_server_top_core",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "part": "top",
+        "drives": "true"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_core_drives",
         "y": 180
       }
     },
@@ -221,10 +256,22 @@
     {
       "when": {
         "facing": "west",
-        "part": "top"
+        "part": "top",
+        "drives": "false"
       },
       "apply": {
         "model": "kappa_tech:block/kappa_server_top_core",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "part": "top",
+        "drives": "true"
+      },
+      "apply": {
+        "model": "kappa_tech:block/kappa_server_top_core_drives",
         "y": 270
       }
     },

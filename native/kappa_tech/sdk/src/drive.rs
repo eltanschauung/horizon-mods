@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use mod_api::{Compound, Host, ItemStack, Tag};
 
 /// A drive: its item, name, how many items and kinds it holds, the letter a rack's look gives it
-/// and the sprites drawn on the shelves: its face (its lights red there) and its sides.
+/// and the sprites drawn on the shelves: its face and its sides.
 pub struct Drive {
     pub item: &'static str,
     pub name: &'static str,
@@ -26,7 +26,7 @@ pub const DRIVES: [Drive; 3] = [
         items: 2_500,
         kinds: 32,
         letter: 'd',
-        face: "kappa_tech:item/kappa_drive_rack",
+        face: "kappa_tech:item/kappa_drive",
         side: "kappa_tech:item/kappa_drive_side",
     },
     Drive {
@@ -35,7 +35,7 @@ pub const DRIVES: [Drive; 3] = [
         items: 10_000,
         kinds: 48,
         letter: 'r',
-        face: "kappa_tech:item/upgraded_kappa_drive_rack",
+        face: "kappa_tech:item/upgraded_kappa_drive",
         side: "kappa_tech:item/upgraded_kappa_drive_side",
     },
     Drive {
@@ -44,7 +44,7 @@ pub const DRIVES: [Drive; 3] = [
         items: 40_000,
         kinds: 64,
         letter: 'o',
-        face: "kappa_tech:item/giga_kappa_drive_rack",
+        face: "kappa_tech:item/giga_kappa_drive",
         side: "kappa_tech:item/giga_kappa_drive_side",
     },
 ];
@@ -208,7 +208,6 @@ pub fn grouped(n: u64) -> String {
     }
     out
 }
-pub const THICK: f32 = 1.5;
 
 #[cfg(test)]
 mod tests {
