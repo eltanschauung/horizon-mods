@@ -43,6 +43,7 @@ mod jei;
 mod guide_book;
 mod guide_recipes;
 mod server;
+mod drive;
 pub mod hearts;
 
 use std::collections::{HashMap, HashSet};
@@ -99,7 +100,7 @@ fn pe_lines(id: &str, stack: &ItemStack) -> Option<Vec<String>> {
 
 pub fn tooltip_for(item: &str) -> Option<&'static str> {
     Some(match item {
-        server::SERVER => "A rack for 20 Kappa Cells, three blocks tall. Racks side by side join as one, and every fifth holds 10 more",
+        server::SERVER => "A rack for 20 Kappa Cells or Kappa Drives, never both, three blocks tall. Racks side by side join as one, and every fifth holds 10 more",
         "kappa_tech:pe_generator_recharge" | "kappa_tech:pe_generator_balanced" | "kappa_tech:pe_generator_capacity" => {
             "Goes in a Nitori Doll's slots: while it holds Point Energy she flies for free"
         }
@@ -737,6 +738,13 @@ impl ItemPart for Tooltips {
             }
             return;
         }
+        if let Some(d) = drive::drive(&id) {
+            let held = drive::contents(host, event.stack);
+            for line in drive::item_lines(d, drive::total(&held), held.len()) {
+                event.lines.push((Text::literal(line), u32::MAX));
+            }
+            return;
+        }
         if let Some((tier, energy)) = cell::stack_energy(host, event.stack) {
             for line in cell::item_lines(tier, energy) {
                 event.lines.push((Text::literal(line), u32::MAX));
@@ -865,6 +873,11 @@ impl mod_api::Hooks for Mod {
             if id == server::UPPER { r.block_part(block.clone(), server::ServerPart); }
             r.block_capability(&mod_api::ENERGY, &block, |host, side, _, _| {
                 server::ServerEnergy::new(host, side.level, side.pos).map(|h| Box::new(h) as Box<dyn mod_api::EnergyHandler>)
+            });
+            // A server of drives alone is an item store; one of cells is none, as before.
+            r.block_capability_before_game(&mod_api::ITEMS, &block, |host, side, _, _| {
+                server::DriveStore::new(host, side.level, side.pos)
+                    .map(|h| Box::new(h) as Box<dyn mod_api::ResourceHandler<mod_api::ItemResource>>)
             });
         }
         let server_block = r.block_key(server::SERVER);
