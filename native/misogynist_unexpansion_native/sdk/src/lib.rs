@@ -45,6 +45,7 @@
 mod anvil;
 mod babies;
 mod binding;
+mod combat;
 mod config;
 mod enchant;
 mod farming;
@@ -62,6 +63,7 @@ use mod_api::{
     InteractionResult, ItemStack, LevelTickPostEvent, LootDropsEvent, LootTableLoadEvent,
     PlayerBreakSpeedEvent, PrepareItemEnchantEvent, Registrar, RegistrationContext,
     RenderLivingPreEvent, RightClickBlockEvent, ServerHost, Tag, Text, serde_json::Value,
+    LevelRandomHost, LivingIncomingDamageEvent, LivingKnockbackEvent, ServerTickEvent,
 };
 use mod_api::client::fog::FogType;
 
@@ -217,12 +219,39 @@ fn more_tropical_fish(v: &mut Value) {
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
+        combat::register(r);
         let egg = r.item_key(villagers::ITEM);
         r.item_part(egg, villagers::CarriedVillager);
         for id in ["minecraft:turtle_scute", "minecraft:turtle_egg"] {
             let key = r.item_key(id);
             r.item_part(key, FishNames);
         }
+    }
+
+    /// Who is charging a spear, for the knockback hook.
+    fn server_tick(&self, host: &mut dyn ServerHost, _: &mut ServerTickEvent<'_>) {
+        combat::server_tick(host);
+    }
+
+    /// A spear's jab pushes nothing back (its charge still does).
+    fn living_knockback(&self, _: &mut dyn LevelRandomHost, event: &mut LivingKnockbackEvent<'_>) -> Flow {
+        if combat::jab_push(event.attacker, event.attacker_main) {
+            return Flow::Cancel;
+        }
+        Flow::Continue
+    }
+
+    /// A spear's hit: half what its Sharpness, Smite or Bane of Arthropods would add.
+    fn living_incoming_damage(&self, _: &mut dyn LevelRandomHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
+        if let Some(weapon) = event.weapon
+            && combat::is_spear(Some(weapon))
+            && event.source.causing != 0
+            && event.source.direct == event.source.causing
+        {
+            let harm = event.container.new_damage();
+            event.container.set_new_damage(combat::spear_damage(weapon, event.kind, harm));
+        }
+        Flow::Continue
     }
 
     fn entity_interact(&self, host: HostSide<'_>, event: &mut EntityInteractEvent<'_>) -> Option<InteractionResult> {
@@ -254,6 +283,7 @@ impl Hooks for Mod {
     /// Fish scales and fish eggs by name, wherever the name shows: the hotbar, a tooltip, a
     /// dropped item's label.
     fn modify_default_components(&self, _: &dyn DataLoadContext, event: &mut mod_api::ModifyDefaultComponentsEvent<'_>) {
+        combat::modify_components(event.item, &mut *event.components);
         if let Some((_, name)) = RENAMED.iter().find(|(id, _)| *id == event.item) {
             event.components.insert("minecraft:item_name".into(), mod_api::serde_json::json!({"text": name}));
         }

@@ -30,6 +30,14 @@ categories = ["adventure", "equipment"]
 tags = ["touhou", "weapons", "danmaku", "spell-cards"]
 
 [[versions]]
+version = "0.12.0"
+published = "2026-12-25"
+game = "26.3"
+file = "thkaguyamod_native-0.12.0.hmod"
+sha256 = "5ea23357d657dd4dfec1b73cabbe362b95f4bb513188adfe7f6b378d15bbf807"
+changelog = "The Mochi Hammer combos: its second hit lands on a mob still in the air from the first."
+
+[[versions]]
 version = "0.11.0"
 published = "2026-12-23"
 game = "26.3"

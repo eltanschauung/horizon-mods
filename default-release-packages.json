@@ -66,8 +66,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.11.2/thkaguyamod-0.11.2.hmod",
-    "sha256": "cda50d22adfed88a2443a9771c0825ab0d31eb8cc36f3e8307b35b926f2dcc36"
+    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.12.1/thkaguyamod-0.12.1.hmod",
+    "sha256": "ea053436fbf4abcd20beac2fa6f5c2c206eff6709128f6bc664f6df40cd2219e"
   },
   {
     "kind": "native",
@@ -86,8 +86,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.20.6/misogynist_unexpansion_native-0.20.6.hmod",
-    "sha256": "03fcd41dba5cb19ff1528de960692c9948bfca5149c8f39d01790d479d2b14c9"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.21.0/misogynist_unexpansion_native-0.21.0.hmod",
+    "sha256": "5787f664f6e44b4a88172728a0cb9d50aeb7e62efa0fe79cdd4e0a24a2c808f2"
   },
   {
     "kind": "content",

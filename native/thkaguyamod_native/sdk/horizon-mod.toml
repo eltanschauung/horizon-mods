@@ -1,6 +1,6 @@
 id = "thkaguyamod_native"
 name = "Touhou Items"
-version = "0.11.0"
+version = "0.12.0"
 description = "Touhou spell cards, danmaku, character weapons and Giga Torches."
 authors = ["kuro-anco", "mxpbxb"]
 api = "0.2"
