@@ -1,8 +1,11 @@
 // Adapted from Horizon 1db5e59 lan_waypoints.rs. Only the eye wearer's ranges change.
-fn eye_locator(game: &mut crate::game::Game<'_>) {
+fn eye_locator(game: &mut crate::game::Game<'_>) -> ::core::ops::ControlFlow<()> {
     let Some(host) = game.lan.as_mut() else {
-        return;
+        return ::core::ops::ControlFlow::Continue(());
     };
+    if !host.hub.guests.iter().any(|g| g.placed && ::mod_thkaguyamod_native::eye::worn_by(g.uuid)) {
+        return ::core::ops::ControlFlow::Continue(());
+    }
     let mut players: Vec<(&str, waypoints::Player)> = Vec::new();
     let mut respawned = Vec::new();
     for g in host
@@ -88,4 +91,5 @@ fn eye_locator(game: &mut crate::game::Game<'_>) {
             g.send(&packet);
         }
     }
+    ::core::ops::ControlFlow::Break(())
 }
