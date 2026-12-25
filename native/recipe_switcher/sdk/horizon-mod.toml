@@ -12,32 +12,3 @@ capabilities = ["registries"]
 game = "26.3"
 horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
-
-[[native.module]]
-id = "switcher-state"
-file = "crates/horizon-client/src/crafting/mod_kinds.rs"
-name = "recipe_switcher"
-source = "src/mixins/support.rs"
-
-[[native.mixin]]
-id = "a-find-every-match"
-kind = "HEAD"
-target = "horizon_client::crafting::mod_kinds::Recipes::find_with_dimensions"
-helper = "src/mixins/find_all.rs"
-bindings = [
-    { name = "recipes", ty = "&Recipes", value = "&*self" },
-    { name = "context", ty = "&LoopContext", value = "context" },
-    { name = "grid", ty = "&[Option<ItemStack>]", value = "grid" },
-    { name = "size", ty = "usize", value = "size" },
-    { name = "width", ty = "usize", value = "width" },
-    { name = "height", ty = "usize", value = "height" },
-    { name = "map_scale", ty = "&dyn Fn(i32) -> Option<u8>", value = "map_scale" },
-]
-
-[[native.mixin]]
-id = "b-make-the-chosen-one"
-kind = "HEAD"
-cancellable = true
-target = "horizon_client::crafting::mod_kinds::Recipes::find_with_dimensions"
-helper = "src/mixins/make_chosen.rs"
-bindings = [{ name = "recipes", ty = "&Recipes", value = "&*self" }]
