@@ -17,9 +17,9 @@ id = "eye-off-the-locator-bar"
 kind = "HEAD"
 priority = 100
 cancellable = true
-target = "horizon_client::game::lan_waypoints::Game::lan_update_waypoints"
+target = "horizon_client::game::lan_waypoints::guest_waypoint_attributes"
 helper = "src/mixins/eye_locator.rs"
-bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+bindings = [{ name = "guest", ty = "&horizon_client::lan::guest::Guest", value = "g" }]
 
 [[native.mixin]]
 id = "eye-off-the-minimap"
@@ -31,7 +31,6 @@ helper = "src/mixins/eye_minimap.rs"
 bindings = [
     { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
     { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
-    { name = "corners", ty = "&mut Corners", value = "&mut *corners" },
 ]
 
 [[native.mixin]]

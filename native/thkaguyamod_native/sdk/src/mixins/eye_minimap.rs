@@ -3,7 +3,6 @@
 fn eye_minimap(
     game: &mut crate::game::Game<'_>,
     batch: &mut HudBatch,
-    corners: &mut Corners,
 ) -> ::core::ops::ControlFlow<()> {
     let ids = ::mod_thkaguyamod_native::eye::untagged_ids();
     if ids.is_empty() {
@@ -22,7 +21,7 @@ fn eye_minimap(
     for &i in &hidden {
         game.mobs.update(i, |m| m.invisible = true);
     }
-    game.draw_extras(batch, corners);
+    game.draw_extras(batch);
     for &i in &hidden {
         game.mobs.update(i, |m| m.invisible = false);
     }
