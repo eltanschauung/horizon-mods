@@ -40,8 +40,10 @@ mod gadget;
 mod shrine_net;
 mod guide;
 mod jei;
-mod guide_pages;
+mod guide_book;
+mod guide_recipes;
 mod server;
+mod drive;
 pub mod hearts;
 
 use std::collections::{HashMap, HashSet};
@@ -98,11 +100,11 @@ fn pe_lines(id: &str, stack: &ItemStack) -> Option<Vec<String>> {
 
 pub fn tooltip_for(item: &str) -> Option<&'static str> {
     Some(match item {
-        server::SERVER => "A rack for 20 Kappa Cells, three blocks tall. Racks side by side join as one, and every fifth holds 10 more",
+        server::SERVER => "A rack for 20 Kappa Cells or Kappa Drives, never both, three blocks tall. Racks side by side join as one, and every fifth holds 10 more",
         "kappa_tech:pe_generator_recharge" | "kappa_tech:pe_generator_balanced" | "kappa_tech:pe_generator_capacity" => {
             "Goes in a Nitori Doll's slots: while it holds Point Energy she flies for free"
         }
-        guide::GUIDE => "Nitori's notes on all of Kappa Tech: it opens as a book once it is in your inventory",
+        guide::GUIDE => "Nitori's notes on all of Kappa Tech, with pictures and recipes. Right-click to read",
         FAIRY_JAR => "Right-click a fairy of Touhou Mobs to catch it: up to 8 of one kind",
         JAR_OF_FAIRY => "Fairies, ready for the Kappa Extractor",
         BLOOM => "A rare flower Yuuka and Wakasagi dolls find at their work",
@@ -736,6 +738,13 @@ impl ItemPart for Tooltips {
             }
             return;
         }
+        if let Some(d) = drive::drive(&id) {
+            let held = drive::contents(host, event.stack);
+            for line in drive::item_lines(d, drive::total(&held), held.len()) {
+                event.lines.push((Text::literal(line), u32::MAX));
+            }
+            return;
+        }
         if let Some((tier, energy)) = cell::stack_energy(host, event.stack) {
             for line in cell::item_lines(tier, energy) {
                 event.lines.push((Text::literal(line), u32::MAX));
@@ -766,6 +775,24 @@ impl ItemPart for GadgetPart {
     }
     fn item_bar(&self, _: &dyn ClientHost, event: &mut mod_api::ItemBarEvent<'_>) {
         *event.bar = gadget::bar(event.stack);
+    }
+}
+
+/// The Kappa Guide's right-click: its book, on the client.
+struct GuidePart;
+
+impl ItemPart for GuidePart {
+    fn item_subscribed(&self) -> &'static [Option<mod_api::HookId>] {
+        &[Some(mod_api::HookId::UseItem)]
+    }
+    fn use_item(&self, host: HostSide<'_>, _: &mut mod_api::UseItemEvent<'_>) -> Option<InteractionResult> {
+        match host {
+            HostSide::Client(host) => {
+                guide_book::open(host);
+                Some(InteractionResult::Success)
+            }
+            HostSide::Server(_) => Some(InteractionResult::SuccessServer),
+        }
     }
 }
 
@@ -803,6 +830,8 @@ impl mod_api::Hooks for Mod {
         // The Building Gadget: its use and bar, its FE for chargers, and its keys.
         let gadget_key = r.item_key(gadget::GADGET);
         r.item_part(gadget_key, GadgetPart);
+        let guide_key = r.item_key(guide::GUIDE);
+        r.item_part(guide_key, GuidePart);
         r.item_capability(&mod_api::ITEM_ENERGY, gadget::GADGET, |_, place| {
             gadget::GadgetEnergy::new(place.clone()).map(|h| Box::new(h) as Box<dyn mod_api::EnergyHandler>)
         });
@@ -844,6 +873,11 @@ impl mod_api::Hooks for Mod {
             if id == server::UPPER { r.block_part(block.clone(), server::ServerPart); }
             r.block_capability(&mod_api::ENERGY, &block, |host, side, _, _| {
                 server::ServerEnergy::new(host, side.level, side.pos).map(|h| Box::new(h) as Box<dyn mod_api::EnergyHandler>)
+            });
+            // A server of drives alone is an item store; one of cells is none, as before.
+            r.block_capability_before_game(&mod_api::ITEMS, &block, |host, side, _, _| {
+                server::DriveStore::new(host, side.level, side.pos)
+                    .map(|h| Box::new(h) as Box<dyn mod_api::ResourceHandler<mod_api::ItemResource>>)
             });
         }
         let server_block = r.block_key(server::SERVER);
@@ -1009,10 +1043,16 @@ impl mod_api::Hooks for Mod {
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderPostEvent<'_>) {
         if terminal::ours(event.screen) {
             terminal::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+        } else if guide_book::ours(host, event.screen) {
+            guide_book::draw(host, event.draw, event.screen.rect, event.screen.mouse);
         }
     }
 
     fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+        if guide_book::ours(host, event.screen) {
+            guide_book::pressed(event.screen.rect, event.screen.mouse, event.button);
+            return Flow::Cancel;
+        }
         let shift = event.modifiers & 1 != 0;
         if terminal::ours(event.screen) && terminal::pressed(host, event.screen.rect, event.screen.mouse, event.button, shift) {
             return Flow::Cancel;
@@ -1020,7 +1060,11 @@ impl mod_api::Hooks for Mod {
         Flow::Continue
     }
 
-    fn screen_mouse_scrolled_pre(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>) -> Flow {
+    fn screen_mouse_scrolled_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>) -> Flow {
+        if guide_book::ours(host, event.screen) {
+            guide_book::scrolled(event.scroll[1]);
+            return Flow::Cancel;
+        }
         if terminal::ours(event.screen) && terminal::scrolled(event.screen.rect, event.screen.mouse, event.scroll[1]) {
             return Flow::Cancel;
         }
@@ -1031,7 +1075,10 @@ impl mod_api::Hooks for Mod {
         if terminal::ours(event.screen) && terminal::typed(event.c) { Flow::Cancel } else { Flow::Continue }
     }
 
-    fn screen_key_pressed_pre(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenKeyPressedPreEvent<'_>) -> Flow {
+    fn screen_key_pressed_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenKeyPressedPreEvent<'_>) -> Flow {
+        if guide_book::ours(host, event.screen) && guide_book::key(event.key) {
+            return Flow::Cancel;
+        }
         if terminal::ours(event.screen) && terminal::key(event.key) { Flow::Cancel } else { Flow::Continue }
     }
 

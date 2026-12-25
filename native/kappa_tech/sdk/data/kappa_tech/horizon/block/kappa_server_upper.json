@@ -28,13 +28,17 @@
         "middle",
         "top"
       ]
+    },
+    "drives": {
+      "type": "boolean"
     }
   },
   "default_state": {
     "facing": "north",
     "left": "false",
     "right": "false",
-    "part": "middle"
+    "part": "middle",
+    "drives": "false"
   },
   "shapes": {
     "default": [

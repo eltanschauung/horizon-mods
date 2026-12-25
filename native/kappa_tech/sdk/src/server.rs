@@ -15,7 +15,7 @@ use std::sync::{LazyLock, Mutex};
 use mod_api::{
     BlockEntityPart, BlockEntityRef, BlockEntityRenderBoundingBoxEvent, BlockEntitySubmitEvent, BlockEntityTickEvent,
     BlockEntityTicksEvent, BlockEntityUpdateTagEvent, BlockPart, BlockState, BlockUpdateFlags, ClientHost, Compound,
-    CubeFace, Direction, Hand, Host, HostBlockStates, HostTransaction, ItemStack, LevelHost, LevelRef, LevelTicksHost,
+    CubeFace, Direction, Hand, Host, HostBlockStates, HostTransaction, ItemResource, ItemStack, LevelHost, LevelRef, LevelTicksHost,
     ModContainer, Screen, ScreenDrawEvent, ScreenEvent, ServerHost, SoundSource, StateForPlacementEvent, Tag,
     UpdateShapeEvent,
 };
@@ -201,6 +201,270 @@ impl mod_api::EnergyHandler for ServerEnergy {
     }
 }
 
+// ---- Its drives: racks of drives alone are one item store ----
+
+/// What a server's racks hold: nothing yet, cells, drives, or both (which neither works with).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Empty,
+    Cells,
+    Drives,
+    Mixed,
+}
+
+impl Mode {
+    fn code(self) -> i32 {
+        self as i32
+    }
+    fn of_code(n: i32) -> Self {
+        match n {
+            1 => Self::Cells,
+            2 => Self::Drives,
+            3 => Self::Mixed,
+            _ => Self::Empty,
+        }
+    }
+    /// With a stack of `item` in it too.
+    pub fn with(self, item: &str) -> Self {
+        let kind = if cell::tier(item).is_some() {
+            Self::Cells
+        } else if crate::drive::drive(item).is_some() {
+            Self::Drives
+        } else {
+            return self;
+        };
+        match self {
+            Self::Empty => kind,
+            m if m == kind => m,
+            _ => Self::Mixed,
+        }
+    }
+}
+
+/// What the joined `racks` hold.
+fn mode(host: &dyn ServerHost, level: LevelRef, racks: &[[i32; 3]]) -> Mode {
+    let mut m = Mode::Empty;
+    for (i, pos) in racks.iter().enumerate() {
+        let Some(rack) = host.block_entity(level, *pos) else { continue };
+        for slot in 0..slots_at(i) {
+            if let Ok(Some(stack)) = rack.item_slot(host, slot as u32) {
+                m = m.with(&stack.item().id(host));
+            }
+        }
+    }
+    m
+}
+
+/// The drives of `racks`, in order: the rack, its slot, the stack and its drive.
+fn drives_in(host: &dyn ServerHost, level: LevelRef, racks: &[[i32; 3]]) -> Vec<(BlockEntityRef, usize, ItemStack, &'static crate::drive::Drive)> {
+    let mut out = Vec::new();
+    for (i, pos) in racks.iter().enumerate() {
+        let Some(rack) = host.block_entity(level, *pos) else { continue };
+        for slot in 0..slots_at(i) {
+            if let Ok(Some(stack)) = rack.item_slot(host, slot as u32)
+                && let Some(d) = crate::drive::drive(&stack.item().id(host))
+            {
+                out.push((rack, slot, stack, d));
+            }
+        }
+    }
+    out
+}
+
+/// The items a server's drives hold, the most they can, and how many drives.
+fn drive_totals(host: &dyn ServerHost, level: LevelRef, racks: &[[i32; 3]]) -> (u64, u64, usize) {
+    let drives = drives_in(host, level, racks);
+    let have = drives.iter().map(|(_, _, s, _)| crate::drive::total(&crate::drive::contents(host, s))).sum();
+    (have, drives.iter().map(|d| d.3.items).sum(), drives.len())
+}
+
+/// The place a server is known by, whichever of its blocks is reached: its leftmost rack's lowest
+/// block, so the terminal counts it once.
+pub fn key_of(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], block: &str) -> Option<[i32; 3]> {
+    let base = base_of(host, level, pos, block)?;
+    group(host, level, base).and_then(|(racks, _)| racks.first().copied())
+}
+
+thread_local! {
+    /// The last store read: its dimension, place and tick, and what it held then.
+    static READ: std::cell::RefCell<Option<(String, [i32; 3], u64, std::rc::Rc<Vec<(ItemStack, u64)>>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A server of drives alone, as the game's item store: each kind its drives hold one index, and
+/// one more, empty, to put new things in.
+pub struct DriveStore {
+    level: LevelRef,
+    base: [i32; 3],
+}
+
+impl DriveStore {
+    pub fn new(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option<Self> {
+        let block = level.block(host, pos)?.id(host);
+        let base = key_of(host, level, pos, &block)?;
+        let (racks, _) = group(host, level, base)?;
+        (mode(host, level, &racks) == Mode::Drives).then_some(Self { level, base })
+    }
+
+    fn drives(&self, host: &dyn ServerHost) -> Vec<(BlockEntityRef, usize, ItemStack, &'static crate::drive::Drive)> {
+        group(host, self.level, self.base).map_or_else(Vec::new, |(racks, _)| drives_in(host, self.level, &racks))
+    }
+
+    /// Every kind held, with how many, read once a tick.
+    fn entries(&self, host: &dyn ServerHost) -> std::rc::Rc<Vec<(ItemStack, u64)>> {
+        let dim = self.level.dimension_id().to_owned();
+        let now = crate::ticks();
+        if let Some(hit) = READ.with(|r| {
+            r.borrow().as_ref().filter(|(d, p, t, _)| *d == dim && *p == self.base && *t == now).map(|e| e.3.clone())
+        }) {
+            return hit;
+        }
+        let mut list: Vec<(ItemStack, u64)> = Vec::new();
+        for (_, _, stack, _) in self.drives(host) {
+            for (item, n) in crate::drive::contents(host, &stack) {
+                match list.iter_mut().find(|e| ItemResource::of(&e.0).matches(&item)) {
+                    Some(e) => e.1 += n,
+                    None => list.push((item, n)),
+                }
+            }
+        }
+        let list = std::rc::Rc::new(list);
+        READ.with(|r| *r.borrow_mut() = Some((dim, self.base, now, list.clone())));
+        list
+    }
+
+    fn forget() {
+        READ.with(|r| *r.borrow_mut() = None);
+    }
+
+    /// How much more of `resource` the drives take.
+    fn room(&self, host: &dyn ServerHost, resource: &ItemResource) -> u64 {
+        if !crate::drive::storable(&resource.item().id(host)) {
+            return 0;
+        }
+        self.drives(host)
+            .iter()
+            .map(|(_, _, stack, d)| {
+                let list = crate::drive::contents(host, stack);
+                let free = d.items.saturating_sub(crate::drive::total(&list));
+                if list.iter().any(|e| resource.matches(&e.0)) || list.len() < d.kinds { free } else { 0 }
+            })
+            .sum()
+    }
+
+    /// Puts up to `amount` of `resource` in: first in drives that hold it, then wherever there is room.
+    fn put(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, resource: &ItemResource, amount: u32) -> u32 {
+        if amount == 0 || !crate::drive::storable(&resource.item().id(&*host)) {
+            return 0;
+        }
+        let drives = self.drives(&*host);
+        let mut left = u64::from(amount);
+        for holding in [true, false] {
+            for (rack, slot, stack, d) in &drives {
+                if left == 0 {
+                    break;
+                }
+                let mut list = crate::drive::contents(&*host, stack);
+                if list.iter().any(|e| resource.matches(&e.0)) != holding {
+                    continue;
+                }
+                let Some(one) = resource.to_stack(1) else { return 0 };
+                let n = crate::drive::add(&mut list, |s| resource.matches(s), || one, left, d.items, d.kinds);
+                if n == 0 {
+                    continue;
+                }
+                let Some(next) = crate::drive::with_contents(&*host, stack.clone(), &list) else { continue };
+                if matches!(rack.set_item_slot(host, tx, *slot as u32, Some(next)), Ok(true)) {
+                    left -= n;
+                    let _ = rack.set_changed(host);
+                }
+            }
+            // A drive written in the first pass is read again in the second.
+            if left > 0 && holding {
+                return amount - left as u32 + self.put_new(host, tx, resource, left as u32);
+            }
+        }
+        Self::forget();
+        amount - left as u32
+    }
+
+    /// The second pass of [`put`](Self::put), over the drives as they are now.
+    fn put_new(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, resource: &ItemResource, amount: u32) -> u32 {
+        let mut left = u64::from(amount);
+        for (rack, slot, stack, d) in self.drives(&*host) {
+            if left == 0 {
+                break;
+            }
+            let mut list = crate::drive::contents(&*host, &stack);
+            let Some(one) = resource.to_stack(1) else { break };
+            let n = crate::drive::add(&mut list, |s| resource.matches(s), || one, left, d.items, d.kinds);
+            if n == 0 {
+                continue;
+            }
+            let Some(next) = crate::drive::with_contents(&*host, stack.clone(), &list) else { continue };
+            if matches!(rack.set_item_slot(host, tx, slot as u32, Some(next)), Ok(true)) {
+                left -= n;
+                let _ = rack.set_changed(host);
+            }
+        }
+        Self::forget();
+        amount - left as u32
+    }
+
+    /// Takes up to `amount` of `resource` out, from whichever drives hold it.
+    fn take(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, resource: &ItemResource, amount: u32) -> u32 {
+        let mut left = u64::from(amount);
+        for (rack, slot, stack, _) in self.drives(&*host) {
+            if left == 0 {
+                break;
+            }
+            let mut list = crate::drive::contents(&*host, &stack);
+            let n = crate::drive::remove(&mut list, |s| resource.matches(s), left);
+            if n == 0 {
+                continue;
+            }
+            let Some(next) = crate::drive::with_contents(&*host, stack.clone(), &list) else { continue };
+            if matches!(rack.set_item_slot(host, tx, slot as u32, Some(next)), Ok(true)) {
+                left -= n;
+                let _ = rack.set_changed(host);
+            }
+        }
+        Self::forget();
+        amount - left as u32
+    }
+}
+
+impl mod_api::ResourceHandler<ItemResource> for DriveStore {
+    fn size(&self, host: &mut dyn ServerHost) -> usize {
+        self.entries(&*host).len() + 1
+    }
+    fn resource(&self, host: &mut dyn ServerHost, index: usize) -> Option<ItemResource> {
+        self.entries(&*host).get(index).map(|e| ItemResource::of(&e.0))
+    }
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u32 {
+        self.entries(&*host).get(index).map_or(0, |e| e.1.min(u64::from(u32::MAX)) as u32)
+    }
+    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: &ItemResource) -> u32 {
+        let have = self.entries(&*host).get(index).filter(|e| resource.matches(&e.0)).map_or(0, |e| e.1);
+        (have + self.room(&*host, resource)).min(u64::from(u32::MAX)) as u32
+    }
+    fn is_valid(&self, host: &mut dyn ServerHost, _: usize, resource: &ItemResource) -> bool {
+        crate::drive::storable(&resource.item().id(&*host))
+    }
+    fn insert(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, _: usize, resource: &ItemResource, amount: u32) -> u32 {
+        self.put(host, tx, resource, amount)
+    }
+    fn extract(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, _: usize, resource: &ItemResource, amount: u32) -> u32 {
+        self.take(host, tx, resource, amount)
+    }
+    fn insert_any(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, resource: &ItemResource, amount: u32) -> u32 {
+        self.put(host, tx, resource, amount)
+    }
+    fn extract_any(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, resource: &ItemResource, amount: u32) -> u32 {
+        self.take(host, tx, resource, amount)
+    }
+}
+
 /// Its slots: no side reaches them (hoppers and item pipes leave the cells alone).
 pub fn container() -> ModContainer {
     ModContainer {
@@ -238,17 +502,22 @@ fn settle(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) {
     let Some((racks, index)) = group(host, level, pos) else { return };
     let quiet = BlockUpdateFlags::CLIENTS | BlockUpdateFlags::KNOWN_SHAPE;
     let side = |there: bool| if there { "true" } else { "false" };
+    // A server with drives in shows red on its top.
+    let red = matches!(mode(host, level, &racks), Mode::Drives | Mode::Mixed);
     for dy in 0..3 {
         let at = [pos[0], pos[1] + dy, pos[2]];
         let Some(now) = level.block_state(host, at).and_then(|s| host.block_state_string(s)) else { continue };
         if !now.starts_with(SERVER) {
             continue;
         }
-        let Some(next) = with_property(&now, "left", side(index > 0))
+        let Some(mut next) = with_property(&now, "left", side(index > 0))
             .and_then(|s| with_property(&s, "right", side(index + 1 < racks.len())))
         else {
             continue;
         };
+        if let Some(lit) = with_property(&next, "drives", side(red)) {
+            next = lit;
+        }
         if next != now
             && let Some(state) = host.block_state_id(&next)
         {
@@ -420,6 +689,8 @@ pub struct Shown {
     pub cells: usize,
     /// The change a tick.
     pub net: i32,
+    /// Cells, drives, or both.
+    pub mode: Mode,
 }
 
 impl Shown {
@@ -432,6 +703,7 @@ impl Shown {
         out.extend([self.racks as i32, self.index as i32, self.cells as i32]);
         let net = self.net as u32;
         out.extend([(net & 0xFFFF) as i32, (net >> 16) as i32]);
+        out.push(self.mode.code());
         out.resize(15, 0);
         out
     }
@@ -449,6 +721,7 @@ impl Shown {
             index: half(9) as usize,
             cells: half(10) as usize,
             net: (half(11) | (half(12) << 16)) as u32 as i32,
+            mode: Mode::of_code(data.get(13).copied().unwrap_or(0)),
         })
     }
 }
@@ -459,10 +732,12 @@ const EVERY: u64 = 4;
 /// The rack's numbers put in its menu: the server's power now.
 fn show(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], before: Option<u64>) -> Option<u64> {
     let (racks, index) = group(host, level, pos)?;
-    let (stored, capacity, cells) = totals(host, level, &racks);
+    let mode = mode(host, level, &racks);
+    let (stored, capacity, cells) =
+        if mode == Mode::Drives { drive_totals(host, level, &racks) } else { totals(host, level, &racks) };
     let net = before.map_or(0, |b| (stored as i64 - b as i64) / EVERY as i64);
     let net = net.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    let data = Shown { stored, capacity, racks: racks.len(), index, cells, net }.encode();
+    let data = Shown { stored, capacity, racks: racks.len(), index, cells, net, mode }.encode();
     let entity = host.block_entity(level, pos)?;
     if entity.data_slots(host).as_ref() != Some(&data) {
         let _ = entity.set_data_slots(host, data);
@@ -539,18 +814,25 @@ pub fn slot_rules(host: &dyn Host, event: &mut mod_api::MenuSlotRulesEvent<'_>) 
         return;
     }
     event.max_stack = 1;
+    let id = event.stack.item().id(host);
     // Not the creative cells: a rack's power is the sum of its cells'.
-    if cell::tier(&event.stack.item().id(host)).is_none_or(|t| t.full) {
+    let is_cell = cell::tier(&id).is_some_and(|t| !t.full);
+    let is_drive = crate::drive::drive(&id).is_some();
+    if !is_cell && !is_drive {
         event.may_place = false;
     }
-    if event.slot < SLOTS {
-        return;
-    }
-    let index = event.context.player.zip(event.context.pos).and_then(|(player, pos)| {
+    let shown = event.context.player.zip(event.context.pos).and_then(|(player, pos)| {
         let level = host.player(player)?.level(host)?;
-        Shown::decode(&host.block_entity(level, pos)?.data_slots(host)?).map(|s| s.index)
+        Shown::decode(&host.block_entity(level, pos)?.data_slots(host)?)
     });
-    if index.is_some_and(|i| slots_at(i) == SLOTS) {
+    // Drives and cells never share a server: joined racks are all of one or of the other.
+    match shown.map(|s| s.mode) {
+        Some(Mode::Cells) if is_drive => event.may_place = false,
+        Some(Mode::Drives) if is_cell => event.may_place = false,
+        Some(Mode::Mixed) => event.may_place = false,
+        _ => {}
+    }
+    if event.slot >= SLOTS && shown.is_some_and(|s| slots_at(s.index) == SLOTS) {
         event.may_place = false;
     }
 }
@@ -588,11 +870,14 @@ pub fn whole(me: &str, direction: Direction, there: &str) -> bool {
     }
 }
 
-/// The cells a rack shows, a letter a slot: `k`, `u`, `g`, or `.` for none.
+/// The cells a rack shows, a letter a slot: `k`, `u`, `g`, a drive's own letter, or `.` for none.
 fn look(host: &dyn Host, items: &[Option<ItemStack>]) -> String {
     (0..SLOTS + BONUS)
         .map(|i| {
             let id = items.get(i).and_then(|s| s.as_ref()).map(|s| s.item().id(host));
+            if let Some(d) = id.as_deref().and_then(crate::drive::drive) {
+                return d.letter;
+            }
             match id.and_then(|id| cell::TIERS.iter().position(|t| t.block == id)) {
                 Some(0) => 'k',
                 Some(1) => 'u',
@@ -609,7 +894,7 @@ fn look_in(nbt: &Compound) -> Option<String> {
 
 /// How wide a cell on the shelves is, and the shelves' tops (`SHELVES` in art/server.py), in pixels.
 const CELL: f32 = 3.6;
-const SHELVES: [f32; 4] = [3.0, 14.0, 25.0, 36.0];
+pub const SHELVES: [f32; 4] = [3.0, 14.0, 25.0, 36.0];
 
 /// Where the cell in `slot` stands, facing north: its west, bottom and north corner, in pixels.
 /// Five to a shelf, from the viewer's left along the top shelf down: three in front and two behind,
@@ -685,6 +970,17 @@ impl BlockEntityPart for ServerPart {
         draw.push();
         draw.rotate_about([0.0, 1.0, 0.0], crate::wind::facing_degrees(&facing), [0.5, 0.5, 0.5]);
         for (slot, c) in cells.chars().enumerate().take(SLOTS + BONUS) {
+            if let Some(d) = crate::drive::of_letter(c) {
+                // Its face out, the user's side texture all round.
+                use crate::drive::{DEEP, HIGH, WIDE};
+                let from = crate::drive::lie(slot);
+                let to = [from[0] + WIDE, from[1] + HIGH, from[2] + DEEP];
+                let strip = [0.0, 6.0, 16.0, 15.0];
+                let face = Some(CubeFace::new(d.face).with_uv(strip));
+                let side = || Some(CubeFace::new(d.side).with_uv(strip));
+                draw.cube(from, to, [side(), side(), face, side(), side(), side()], 0xFF_FFFF);
+                continue;
+            }
             let sprite = match c {
                 'k' => "kappa_tech:block/kappa_cell",
                 'u' => "kappa_tech:block/upgraded_kappa_cell",
@@ -775,7 +1071,10 @@ impl BlockEntityPart for ServerPart {
 
     fn screen_tooltip(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenTooltipEvent<'_>) {
         let s = Shown::decode(event.data).unwrap_or_default();
-        if gui_kit::over(event.at, BAR) {
+        if gui_kit::over(event.at, BAR) && s.mode == Mode::Drives {
+            let n = crate::drive::grouped;
+            event.lines.push(format!("§a{} / {} items", n(s.stored), n(s.capacity)));
+        } else if gui_kit::over(event.at, BAR) {
             event.lines.extend(gui_kit::power_lines(s.stored, s.capacity));
         } else if s.index > 0 && gui_kit::over(event.at, PREV) {
             event.lines.push("The rack to the left".to_owned());
@@ -790,6 +1089,29 @@ impl BlockEntityPart for ServerPart {
 /// The screen's lines.
 pub fn lines(s: &Shown) -> [String; 3] {
     let fe = gui_kit::fe;
+    let n = crate::drive::grouped;
+    match s.mode {
+        Mode::Mixed => {
+            return [
+                "Drives and cells mixed:".to_owned(),
+                "neither works. Give drives".to_owned(),
+                "racks of their own".to_owned(),
+            ];
+        }
+        Mode::Drives => {
+            let moved = u64::from(s.net.unsigned_abs());
+            return [
+                format!("{} / {} items", n(s.stored), n(s.capacity)),
+                format!("Drives: {} / {}", s.cells, slots_of(s.racks.max(1))),
+                match s.net {
+                    0 => "Idle".to_owned(),
+                    m if m > 0 => format!("Storing: +{}/t", n(moved)),
+                    _ => format!("Giving out: -{}/t", n(moved)),
+                },
+            ];
+        }
+        _ => {}
+    }
     let net = u64::from(s.net.unsigned_abs());
     [
         format!("{} / {}", fe(s.stored), fe(s.capacity)),
@@ -848,8 +1170,8 @@ mod tests {
 
     #[test]
     fn the_screen_numbers_cross_in_16_bits() {
-        for net in [0, 5, -70_000, i32::MIN, i32::MAX] {
-            let s = Shown { stored: 225_280_000_123, capacity: 225_280_000_999, racks: 100, index: 99, cells: 2200, net };
+        for (net, mode) in [(0, Mode::Empty), (5, Mode::Cells), (-70_000, Mode::Drives), (i32::MIN, Mode::Mixed), (i32::MAX, Mode::Cells)] {
+            let s = Shown { stored: 225_280_000_123, capacity: 225_280_000_999, racks: 100, index: 99, cells: 2200, net, mode };
             let mut data = s.encode();
             assert_eq!(data.len(), 15);
             assert!(data.iter().all(|d| (0..=0xFFFF).contains(d)));
@@ -858,6 +1180,20 @@ mod tests {
             assert_eq!(Shown::decode(&data), Some(s));
         }
         assert_eq!(Shown::decode(&[]), None);
+    }
+
+    #[test]
+    fn drives_and_cells_never_share() {
+        let m = Mode::Empty.with("kappa_tech:kappa_drive");
+        assert_eq!(m, Mode::Drives);
+        assert_eq!(m.with("kappa_tech:giga_kappa_drive"), Mode::Drives);
+        assert_eq!(m.with("kappa_tech:kappa_cell"), Mode::Mixed);
+        assert_eq!(Mode::Empty.with("kappa_tech:upgraded_kappa_cell").with("minecraft:dirt"), Mode::Cells);
+        assert_eq!(Mode::Cells.with("kappa_tech:upgraded_kappa_drive"), Mode::Mixed);
+        let s = Shown { stored: 1_250, capacity: 2_500, racks: 1, index: 0, cells: 1, net: 0, mode: Mode::Drives };
+        assert_eq!(lines(&s)[0], "1,250 / 2,500 items");
+        assert_eq!(lines(&s)[1], "Drives: 1 / 20");
+        assert!(lines(&Shown { mode: Mode::Mixed, ..s })[0].contains("mixed"));
     }
 
     #[test]

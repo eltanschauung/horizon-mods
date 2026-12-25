@@ -8,6 +8,7 @@
 //!
 //! The Giga Torch (`torch.rs`) is Torchmaster's Mega Torch, by Xalcon (MIT), brought in here.
 
+mod combo;
 mod rope;
 mod cards;
 pub mod eye;
@@ -38,6 +39,7 @@ use mod_api::{
     LivingEntityUseItemFinishEvent, PotentialSpawnsEvent, Registrar, RegistrationContext,
     ReleaseUsingEvent, RightClickBlockEvent, ServerHost, ServerTickEvent,
     SubmitCustomGeometryEvent, Text, TooltipEvent, UseItemEvent, VillageSiegeEvent,
+    LevelRandomHost, LivingIncomingDamageEvent,
     WorldDrawContext,
 };
 
@@ -1144,6 +1146,7 @@ impl Hooks for Mod {
             .registrar("1")
             .optional()
             .play_to_client(mod_api::PayloadId(eye::WEARERS_PAYLOAD.into()), Some(std::sync::Arc::new(EyeWearers)));
+        combo::register(r);
         for &id in sdk::ITEMS {
             let key = r.item_key(id);
             r.item_part(key, TouhouItem);
@@ -1269,6 +1272,20 @@ impl Hooks for Mod {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         eye::tick(host);
         torch::server_tick(host, event);
+        combo::server_tick(host);
+    }
+
+    /// The Mochi Hammer's combo (`combo`): its first hit leaves no invulnerability, so a second
+    /// lands while the mob is in the air; any other hammer hit within the first's 10 ticks is held off.
+    fn living_incoming_damage(&self, _: &mut dyn LevelRandomHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
+        if combo::is_hammer(event.weapon) && event.source.causing != 0 && event.source.direct == event.source.causing {
+            match combo::hit(event.entity) {
+                combo::Hit::First => event.container.set_post_attack_invulnerability_ticks(0),
+                combo::Hit::Second => {}
+                combo::Hit::Held => return Flow::Cancel,
+            }
+        }
+        Flow::Continue
     }
 
     /// A Closed 3rd Eye's wearer has no name tag (`eye`).

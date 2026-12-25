@@ -34,6 +34,14 @@ categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
 
 [[versions]]
+version = "0.21.0"
+published = "2026-12-25"
+game = "26.3"
+file = "misogynist_unexpansion_native-0.21.0.hmod"
+sha256 = "5787f664f6e44b4a88172728a0cb9d50aeb7e62efa0fe79cdd4e0a24a2c808f2"
+changelog = "Spear jabs no longer knock back (the held charge still does) and their stab plays as fast as a sword swing; Lunge works at most once a second; Sharpness, Smite and Bane of Arthropods give spears half their damage. The mace hits 1 harder, and its smash adds three quarters of vanilla's for the height fallen (Density unchanged). Axes reach half a block less than a sword."
+
+[[versions]]
 version = "0.20.6"
 published = "2026-12-22"
 game = "26.3"

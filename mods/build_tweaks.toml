@@ -22,6 +22,14 @@ categories = ["utility", "game-mechanics"]
 tags = ["building", "placement", "scaffolding"]
 
 [[versions]]
+version = "0.2.0"
+published = "2026-12-23"
+game = "26.3"
+file = "build_tweaks-0.2.0.hmod"
+sha256 = "da0a082594706ac17bf5735910104c88d139fe8a7924992d95b83156874c9a69"
+changelog = "Flip Placed Blocks (unbound by default) puts the slabs, stairs and trapdoors you place next in the top or bottom half; with a direction from Turn Placed Blocks, stairs go upside down facing that way. Build Beneath is on Y (B is the backpack key), and the turning key starts unbound."
+
+[[versions]]
 version = "0.1.0"
 published = "2026-12-01"
 game = "26.3"

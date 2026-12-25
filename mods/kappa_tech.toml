@@ -10,6 +10,7 @@ Kappa machines that make power (FE) out of fairies and flowers, for the Touhou m
 - **Moisture Turbine:** turns steam into power, and each side in water gives a little more.
 - **Kappa Cell:** holds 6,400,000 FE, like Mekanism's Advanced Energy Cube.
 - **Kappa Server:** a glass-fronted rack three blocks tall for 20 Kappa Cells. Racks side by side join as one store, and every fifth holds 10 more.
+- **Kappa Drives:** item storage that is never set down: 2,500, 10,000 (Upgraded) and 40,000 (Giga) items. Drives stand face out on a Kappa Server's shelves, in racks of drives alone, and a rack of drives shows a red top. The Kappa Terminal reaches them as one store.
 - **Doll Charger:** spends power to look after [Alice Dolls Restringed](https://playhorizon.dev/mods/alice_dolls_native)' dolls nearby.
 - **Metallurgic Infuser:** works like Mekanism's. Kappa Alloy (iron and gold) infused with diamond becomes Upgraded Kappa Alloy.
 - **Kappa pipes**, with Pipez's models: energy, item and gas pipes. The Kappa Wrench (Pipez's, in Kappa teal) sets each pipe end to giving, pulling or disconnected.
@@ -29,6 +30,46 @@ source = "https://github.com/mxpbxb/kappa-tech"
 icon = "icons/kappa_tech.png"
 categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
+
+[[versions]]
+version = "0.20.2"
+published = "2026-12-23"
+game = "26.3"
+file = "kappa_tech-0.20.2.hmod"
+sha256 = "ac24060c04a50965df210e2b1e20d4d330a601133d06988badd99e0e671cf697"
+changelog = "Kappa Drives: Kappa (2,500 items), Upgraded (10,000, red) and Giga (40,000, gold) drives, never set down, stand face out on a Kappa Server's shelves in racks of drives alone; such a rack's green top turns red. The Kappa Terminal reaches it as one store. Each drive is a Diamond Chest Upgrade in eight cells of its tier. Every Kappa Cell recipe has a Kappa Alloy in the middle, and the rack's windows show the whole glass texture, as glass blocks do."
+
+[[versions]]
+version = "0.20.1"
+published = "2026-12-23"
+game = "26.3"
+file = "kappa_tech-0.20.1.hmod"
+sha256 = "204a7b256dbfce8ef94382198bc11fabeb3d963b82cf3d0816b38196bf854bd1"
+changelog = "Kappa Drives: Kappa (2,500 items), Upgraded (10,000, red) and Giga (40,000, gold) drives, never set down, stand face out on a Kappa Server's shelves in racks of drives alone; such a rack's green top turns red. The Kappa Terminal reaches it as one store. Each drive is a Diamond Chest Upgrade in eight cells of its tier. Every Kappa Cell recipe has a Kappa Alloy in the middle."
+
+[[versions]]
+version = "0.20.0"
+published = "2026-12-23"
+game = "26.3"
+file = "kappa_tech-0.20.0.hmod"
+sha256 = "237f47f23a47e9106f4f30578002125bcec32f024b101d594c36cde2b7d27768"
+changelog = "Kappa Drives: Kappa (2,500 items), Upgraded (10,000, red) and Giga (40,000, gold) drives, never set down, stand face out on a Kappa Server's shelves in racks of drives alone. A server of drives shows red, and the Kappa Terminal reaches it as one store. Each is a Diamond Chest Upgrade in eight cells of its tier. Every Kappa Cell recipe has a Kappa Alloy in the middle."
+
+[[versions]]
+version = "0.19.1"
+published = "2026-12-23"
+game = "26.3"
+file = "kappa_tech-0.19.1.hmod"
+sha256 = "458b3ece4d3b4e049008d2a56ff8c370aae9760a8c4c39a48fcf1c84e7db81e9"
+changelog = "The Kappa Guide is a guide book with pictures, as Java modpacks' guide books are: chapters, items with tooltips, crafting grids, infuser recipes, the faith altar, and a chapter on your heart and VEXP. Its text keeps clear of the book's binding and its page arrows clear of the curled corners."
+
+[[versions]]
+version = "0.19.0"
+published = "2026-12-23"
+game = "26.3"
+file = "kappa_tech-0.19.0.hmod"
+sha256 = "4d4d9bfb91fc59d7d92cf4e23bdf8fe91ca558fa0c46513fbf5f45bada9f0b2e"
+changelog = "The Kappa Guide is a guide book with pictures, as Java modpacks' guide books are: chapters, items with tooltips, crafting grids, infuser recipes, the faith altar, and a chapter on your heart and VEXP."
 
 [[versions]]
 version = "0.18.0"

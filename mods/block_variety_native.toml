@@ -25,6 +25,14 @@ categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
 
 [[versions]]
+version = "0.9.4"
+published = "2026-12-23"
+game = "26.3"
+file = "block_variety_native-0.9.4.hmod"
+sha256 = "a90986d1c853479eb3acbf298fa969f66111b9a9c75dd6b1cb14c3e8cc4aaac6"
+changelog = "The chisel always opens its menu: right-click with it at the air or at any block, put blocks in and pick what they become. It no longer changes a placed block by itself."
+
+[[versions]]
 version = "0.9.3"
 published = "2026-12-22"
 game = "26.3"

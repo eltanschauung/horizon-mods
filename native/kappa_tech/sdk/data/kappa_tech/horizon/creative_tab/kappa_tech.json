@@ -53,6 +53,9 @@
     "kappa_tech:iron_to_gold_chest_upgrade",
     "kappa_tech:gold_to_diamond_chest_upgrade",
     "kappa_tech:diamond_to_obsidian_chest_upgrade",
-    "kappa_tech:netherite_chest_upgrade"
+    "kappa_tech:netherite_chest_upgrade",
+    "kappa_tech:kappa_drive",
+    "kappa_tech:upgraded_kappa_drive",
+    "kappa_tech:giga_kappa_drive"
   ]
 }

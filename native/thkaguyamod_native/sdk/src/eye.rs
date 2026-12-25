@@ -1,5 +1,6 @@
-//! Koishi's Closed 3rd Eye, worn on the belt (Curios' slot): nobody's locator bar shows its wearer,
-//! their name tag isn't drawn over their head, and their deaths aren't told in chat. Until 0.10.0 it was the 3rd Eye's; one of those still worn
+//! Koishi's Closed 3rd Eye, worn on the belt (Curios' slot): nobody's locator bar or minimap shows
+//! its wearer, their own locator bar gives way to the experience bar, their name tag isn't drawn
+//! over their head, and their deaths aren't told in chat. Until 0.10.0 it was the 3rd Eye's; one of those still worn
 //! hides its wearer too, and one carried turns into a Closed 3rd Eye (`turn_eye`).
 //!
 //! The game has no hook for the locator bar or the death message, so the mixins in `mixins/` ask
@@ -101,6 +102,23 @@ pub fn untagged(id: u32) -> bool {
     UNTAGGED.lock().unwrap().contains(&id)
 }
 
+/// On the client: the entities that wear one, left off the minimap as well.
+pub fn untagged_ids() -> HashSet<u32> {
+    UNTAGGED.lock().unwrap().clone()
+}
+
+/// Whether the HUD is being drawn with the wearers left off the minimap.
+static UNMAPPING: AtomicBool = AtomicBool::new(false);
+
+/// True when the wearers aren't left off the minimap yet.
+pub fn start_unmapping() -> bool {
+    !UNMAPPING.swap(true, Ordering::Relaxed)
+}
+
+pub fn stop_unmapping() {
+    UNMAPPING.store(false, Ordering::Relaxed);
+}
+
 pub(crate) fn forget() {
     WEARERS.lock().unwrap().clear();
     SENT.lock().unwrap().clear();
@@ -153,8 +171,11 @@ mod tests {
     fn the_client_hears_whose_tags_to_leave_out() {
         receive_wearers(&encode_ids(&[3, 41]));
         assert!(untagged(3) && untagged(41) && !untagged(4));
+        assert_eq!(untagged_ids().len(), 2);
+        assert!(start_unmapping() && !start_unmapping());
+        stop_unmapping();
         receive_wearers(&encode_ids(&[]));
-        assert!(!untagged(3));
+        assert!(!untagged(3) && untagged_ids().is_empty());
         assert_eq!(decode_ids(b"x\n"), None);
     }
 }

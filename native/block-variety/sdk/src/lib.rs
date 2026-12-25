@@ -1,12 +1,11 @@
 //! Block Variety's native part: the chisel, the one way between a group's blocks of Chipped and
 //! Chisel (there are no Chipped workbenches), and Block Carpentry's frames (`frames`).
 //!
-//! - Right-click with the chisel: its menu (`chisel_menu`), as Chisel's own: put blocks in its slot
-//!   and every block of their group shows beside it, with a search. Click one, and the stack in
-//!   the slot becomes it; right-click, and one block does; Ctrl-click, and every stack of that
-//!   block in your inventory does too.
-//! - Right-click a placed block of a group with the chisel: it becomes the group's next block
-//!   (sneaking, the one before), keeping its facing, connections and the rest of its state.
+//! - Right-click with the chisel, at the air or at any block: its menu (`chisel_menu`), as Chisel's
+//!   own: put blocks in its slot and every block of their group shows beside it, with a search.
+//!   Click one, and the stack in the slot becomes it; right-click, and one block does; Ctrl-click,
+//!   and every stack of that block in your inventory does too. The chisel opens the menu through its
+//!   own item part's use (`ChiselPart`), as the backpack's opens, and on a block before the block's.
 //! - The scaffolds are a group of their own (`scaffolds`): a metal's blocks chisel into its
 //!   scaffold, but a scaffold only chisels into other scaffolds, so they can't turn iron into gold.
 //! - Copper never ages, and honeycomb doesn't wax it (`copper`); every stage chisels into every other.
@@ -44,12 +43,42 @@ fn group_of(block: &str) -> Option<&'static [&'static str]> {
     groups::GROUPS.iter().copied().find(|g| g.contains(&block))
 }
 
-/// The block after `block` in its group (before it when `back`), round to the start.
-fn step(block: &str, back: bool) -> Option<&'static str> {
-    let g = group_of(block)?;
-    let i = g.iter().position(|b| *b == block)?;
-    let n = g.len();
-    Some(g[if back { (i + n - 1) % n } else { (i + 1) % n }])
+/// Both hands' clicks, and a block's click and the use after it, arrive together: only the first
+/// of a quick run counts, so the menu opens once.
+fn fresh_click(player: u128) -> bool {
+    use std::time::{Duration, Instant};
+    static LAST: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u128, Instant>>> =
+        std::sync::LazyLock::new(Default::default);
+    let Ok(mut clicks) = LAST.lock() else { return true };
+    let now = Instant::now();
+    let fresh = clicks.get(&player).is_none_or(|at| now.duration_since(*at) >= Duration::from_millis(250));
+    clicks.insert(player, now);
+    fresh
+}
+
+/// Opens the chisel's menu for `player`, once for a quick run of clicks.
+fn open_chisel(host: &mut dyn ServerHost, player: PlayerRef) {
+    if fresh_click(player.uuid()) && chisel_menu::open(host, player) {
+        play(host, player, CLICK);
+    }
+}
+
+/// The chisel's own use: its menu, at the air (the block click opens it on a block).
+struct ChiselPart;
+
+impl ItemPart for ChiselPart {
+    fn item_subscribed(&self) -> &'static [Option<HookId>] {
+        &[Some(HookId::UseItem)]
+    }
+    fn use_item(&self, host: HostSide<'_>, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
+        let HostSide::Server(host) = host else { return Some(InteractionResult::Success) };
+        if event.hand == Hand::Main
+            && let Some(player) = host.player(event.player)
+        {
+            open_chisel(host, player);
+        }
+        Some(InteractionResult::SuccessServer)
+    }
 }
 
 /// What the menu offers of a group: its blocks that have an item.
@@ -212,6 +241,7 @@ impl Hooks for Mod {
         // The chisel keeps one stack, its menu's slot.
         let chisel = r.item_key(CHISEL);
         r.item_container(&chisel, |_: &dyn Host| Some(1));
+        r.item_part(chisel, ChiselPart);
     }
 
     /// Seats whose sitters got up go.
@@ -248,7 +278,7 @@ impl Hooks for Mod {
         else {
             return Flow::Continue;
         };
-        let (block, props) = match state.find('[') {
+        let (block, _) = match state.find('[') {
             Some(i) => state.split_at(i),
             None => (state.as_str(), ""),
         };
@@ -275,61 +305,19 @@ impl Hooks for Mod {
             *event.cancellation_result = InteractionResult::Pass;
             return Flow::Cancel;
         }
-        let chisel = click
-            .stack
-            .is_some_and(|stack| stack.item().id(host) == CHISEL);
-        let used = if chisel {
-            if let Some(next) = step(block, player.is_secondary_use_active(host).unwrap_or(false))
-                && let Some(state) = host
-                    .block_state_id(&format!("{next}{props}"))
-                    .or_else(|| host.block_state_id(next))
-                && level
-                    .set_block(
-                        host,
-                        click.pos,
-                        state,
-                        BlockUpdateFlags::CLIENTS | BlockUpdateFlags::NEIGHBORS,
-                    )
-                    .unwrap_or(false)
-            {
-                level.play_sound(
-                    host,
-                    CHIP,
-                    click.pos.map(|x| f64::from(x) + 0.5),
-                    SoundSource::Blocks,
-                    0.6,
-                    1.0,
-                );
-                true
-            } else {
-                false
-            }
-        } else {
-            frames::is_frame(block) && frames::click(host, player, level, &state, click)
-        };
+        // The chisel in the main hand always opens its menu, whatever block it is used on.
+        if click.hand == Hand::Main && click.stack.is_some_and(|stack| stack.item().id(host) == CHISEL) {
+            open_chisel(host, player);
+            *event.cancellation_result = InteractionResult::SuccessServer;
+            return Flow::Cancel;
+        }
+        let used = frames::is_frame(block) && frames::click(host, player, level, &state, click);
         if used {
             *event.cancellation_result = InteractionResult::SuccessServer;
             Flow::Cancel
         } else {
             Flow::Continue
         }
-    }
-
-    fn right_click_item(&self, host: HostSide, event: &mut RightClickItemEvent<'_>) -> Flow {
-        let HostSide::Server(host) = host else {
-            return Flow::Continue;
-        };
-        if event.click.hand != Hand::Main || event.click.stack.item().id(host) != CHISEL {
-            return Flow::Continue;
-        }
-        let Some(player) = host.player(event.click.player) else {
-            return Flow::Continue;
-        };
-        if chisel_menu::open(host, player) {
-            play(host, player, CLICK);
-        }
-        *event.cancellation_result = InteractionResult::Consume;
-        Flow::Cancel
     }
 
     /// The chisel's groups handed to JEI, when it is installed (`jei`).
@@ -442,13 +430,8 @@ mod tests {
         let g = group_of("minecraft:obsidian").expect("obsidian is a group");
         assert!(g.len() > 30, "{}", g.len());
         assert_eq!(g[0], "minecraft:obsidian");
-        let last = g[g.len() - 1];
-        assert_eq!(step(last, false), Some("minecraft:obsidian"));
-        assert_eq!(step("minecraft:obsidian", true), Some(last));
-        assert_eq!(
-            step("block_variety:obsidian_1", false).map(|b| b != "block_variety:obsidian_1"),
-            Some(true)
-        );
+        assert!(g.contains(&"block_variety:obsidian_1"));
+        assert_eq!(group_of("block_variety:obsidian_1"), Some(g));
     }
 
     #[test]
