@@ -1,0 +1,29 @@
+id = "coreprotect_horizon"
+kind = "native-mod"
+name = "CoreProtect Horizon"
+summary = "Block logging and rollback for servers, after CoreProtect: see who changed a block, and roll back griefing by player, time, radius or a selected area."
+description = """
+Logs the blocks players break and place, blocks destroyed by explosions, and the items players put into and take out of containers. The log is kept in the world's folder, so backups carry it. Broken blocks keep their block entity data, so a rollback puts a chest's items or a sign's text back too.
+
+Operators use CoreProtect's commands and parameters: /co inspect (click blocks to see their history), /co lookup, /co rollback, /co restore, /co undo, /co near and /co purge, with u: (users), t: (time), r: (radius, #world, #global or #sel), a: (action), b: (blocks) and e: (excluded). Pick an area with /co sel and two clicks, or /co pos1 and /co pos2, then use r:#sel.
+
+Server-side only. Fluids, fire and mob griefing other than explosions are not logged yet, and a rollback changes only blocks in loaded chunks.
+
+After CoreProtect by Intelli, written anew for Horizon with the author's permission; no CoreProtect code is included.
+
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. No Minecraft code or assets are included."""
+authors = ["mxpbxb"]
+owners = ["mxpbxb"]
+owner_ids = [73505523]
+license = "MIT"
+source = "https://github.com/mxpbxb/coreprotect-horizon"
+categories = ["utility"]
+tags = ["server", "admin", "logging", "rollback", "anti-grief"]
+
+[[versions]]
+version = "0.1.0"
+published = "2026-12-23"
+game = "26.3"
+file = "coreprotect_horizon-0.1.0.hmod"
+sha256 = "0e712ae5c787fc66a9682002fa5cb8015a9948774aae378168a39b8694338f55"
+changelog = "First release: block and container logging, the inspector, lookups, rollback, restore and undo by player, time, radius or a selected area."

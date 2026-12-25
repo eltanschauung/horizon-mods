@@ -25,6 +25,22 @@ categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
 
 [[versions]]
+version = "0.9.4"
+published = "2026-12-23"
+game = "26.3"
+file = "block_variety_native-0.9.4.hmod"
+sha256 = "a90986d1c853479eb3acbf298fa969f66111b9a9c75dd6b1cb14c3e8cc4aaac6"
+changelog = "The chisel always opens its menu: right-click with it at the air or at any block, put blocks in and pick what they become. It no longer changes a placed block by itself."
+
+[[versions]]
+version = "0.9.3"
+published = "2026-12-22"
+game = "26.3"
+file = "block_variety_native-0.9.3.hmod"
+sha256 = "3bcf8661c9605e4d5ba9b35a1c321ea99949f4b19958cefa0075926a71dc8d82"
+changelog = "The chisel opens a menu: put blocks in and pick what they become; Ctrl-click converts them all. Chisel groups show in JEI. Scaffolds chisel only into scaffolds. The Item Trash Can works as Trash Cans': one dump slot, a 9-item filter, whitelist or blacklist. Keeps the index's dirt, grass and glass slabs and loot fixes."
+
+[[versions]]
 version = "0.8.0"
 published = "2026-12-01"
 game = "26.3"

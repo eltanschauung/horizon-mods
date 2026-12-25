@@ -1,0 +1,14 @@
+id = "coreprotect_horizon"
+name = "CoreProtect Horizon"
+version = "0.1.0"
+description = "Block logging and rollback for servers, after CoreProtect: inspect who changed a block, look up changes, and roll back or restore griefing by player, time, radius or a selected area."
+authors = ["mxpbxb", "Intelli (CoreProtect, the original)"]
+license = "MIT"
+api = "0.2"
+side = "server"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "71156c86c351fa42a77f616c8422412eaaae0760"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"

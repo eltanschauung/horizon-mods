@@ -9,6 +9,7 @@ mod menu;
 pub mod overlay;
 mod runtime;
 mod settings;
+mod share;
 mod store;
 mod ui;
 mod world;
@@ -22,7 +23,7 @@ use mod_api::{
 use world::World;
 
 pub const ID: &str = "horizonmatica";
-pub const VERSION: &str = "0.4.0";
+pub const VERSION: &str = "0.5.0";
 /// The data version of the game the mod is pinned to (26.3), written into saved files.
 pub const DATA_VERSION: i32 = 5023;
 
@@ -51,6 +52,10 @@ impl Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
         settings::register(r);
         completion::register(r);
+        let mut handlers = r.payload_handlers();
+        let payloads = handlers.registrar("1");
+        payloads.optional().play_to_server(mod_api::PayloadId(share::TO_SERVER.into()), std::sync::Arc::new(share::Packet(share::TO_SERVER)));
+        payloads.optional().play_to_client(mod_api::PayloadId(share::TO_CLIENT.into()), Some(std::sync::Arc::new(share::Packet(share::TO_CLIENT))));
         for (id, _, key) in runtime::BINDS {
             let mut k = KeyRegistration::new(id, key);
             k.label = format!("{ID}.key.{id}");
@@ -85,9 +90,16 @@ impl Hooks for Mod {
         } else {
             Vec::new()
         };
+        let (received, notes) = share::client_tick(host);
         {
             let w = World::new(&*host);
             runtime::tick(&w);
+            for line in notes {
+                runtime::say(&line);
+            }
+            for got in received {
+                runtime::load_shared(&w, got);
+            }
             for id in pressed {
                 runtime::key_clicked(&w, id);
             }

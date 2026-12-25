@@ -1,53 +1,84 @@
 //! Block Variety's native part: the chisel, the one way between a group's blocks of Chipped and
 //! Chisel (there are no Chipped workbenches), and Block Carpentry's frames (`frames`).
 //!
-//! - Right-click with the chisel: the chisel's screen (`chisel_ui`), every block of the group of
-//!   what is in your other hand as icons, with a search. Click one, and that whole stack becomes
-//!   it; right-click, and one block does.
-//! - Right-click a placed block of a group with the chisel: it becomes the group's next block
-//!   (sneaking, the one before), keeping its facing, connections and the rest of its state.
-//! - Every scaffold chisels into every other (`scaffolds`).
+//! - Right-click with the chisel, at the air or at any block: its menu (`chisel_menu`), as Chisel's
+//!   own: put blocks in its slot and every block of their group shows beside it, with a search.
+//!   Click one, and the stack in the slot becomes it; right-click, and one block does; Ctrl-click,
+//!   and every stack of that block in your inventory does too. The chisel opens the menu through its
+//!   own item part's use (`ChiselPart`), as the backpack's opens, and on a block before the block's.
+//! - The scaffolds are a group of their own (`scaffolds`): a metal's blocks chisel into its
+//!   scaffold, but a scaffold only chisels into other scaffolds, so they can't turn iron into gold.
 //! - Copper never ages, and honeycomb doesn't wax it (`copper`); every stage chisels into every other.
 //! - MrCrayfish's Furniture Mod: Refurbished's furniture (`furniture`): its seats are sat on, its sinks
 //!   give water, and its tables join up.
 use mod_api::*;
 use std::sync::Arc;
 
+mod chisel_menu;
 mod chisel_ui;
 mod copper;
 mod frames;
-mod loot;
 mod furniture;
 mod furniture_ids;
 mod groups;
+mod jei;
+mod loot;
+mod slabs;
 mod names;
 mod scaffolds;
-mod slabs;
 mod trash;
-
-use chisel_ui::{MOD_ID, UI, Ui};
 
 #[derive(Default)]
 struct Mod;
 
 const CHISEL: &str = "block_variety:chisel";
-/// The screen's sound and the chisel's, on a block.
+/// The menu's sound and the chisel's, on a block.
 const CLICK: &str = "minecraft:ui.button.click";
 const CHIP: &str = "minecraft:block.stone.hit";
 /// The group `block` is in, if any.
 fn group_of(block: &str) -> Option<&'static [&'static str]> {
-    if let Some(g) = scaffolds::GROUPS.get(block) {
+    if let Some(g) = scaffolds::group(block) {
         return Some(g);
     }
     groups::GROUPS.iter().copied().find(|g| g.contains(&block))
 }
 
-/// The block after `block` in its group (before it when `back`), round to the start.
-fn step(block: &str, back: bool) -> Option<&'static str> {
-    let g = group_of(block)?;
-    let i = g.iter().position(|b| *b == block)?;
-    let n = g.len();
-    Some(g[if back { (i + n - 1) % n } else { (i + 1) % n }])
+/// Both hands' clicks, and a block's click and the use after it, arrive together: only the first
+/// of a quick run counts, so the menu opens once.
+fn fresh_click(player: u128) -> bool {
+    use std::time::{Duration, Instant};
+    static LAST: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u128, Instant>>> =
+        std::sync::LazyLock::new(Default::default);
+    let Ok(mut clicks) = LAST.lock() else { return true };
+    let now = Instant::now();
+    let fresh = clicks.get(&player).is_none_or(|at| now.duration_since(*at) >= Duration::from_millis(250));
+    clicks.insert(player, now);
+    fresh
+}
+
+/// Opens the chisel's menu for `player`, once for a quick run of clicks.
+fn open_chisel(host: &mut dyn ServerHost, player: PlayerRef) {
+    if fresh_click(player.uuid()) && chisel_menu::open(host, player) {
+        play(host, player, CLICK);
+    }
+}
+
+/// The chisel's own use: its menu, at the air (the block click opens it on a block).
+struct ChiselPart;
+
+impl ItemPart for ChiselPart {
+    fn item_subscribed(&self) -> &'static [Option<HookId>] {
+        &[Some(HookId::UseItem)]
+    }
+    fn use_item(&self, host: HostSide<'_>, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
+        let HostSide::Server(host) = host else { return Some(InteractionResult::Success) };
+        if event.hand == Hand::Main
+            && let Some(player) = host.player(event.player)
+        {
+            open_chisel(host, player);
+        }
+        Some(InteractionResult::SuccessServer)
+    }
 }
 
 /// What the menu offers of a group: its blocks that have an item.
@@ -63,70 +94,9 @@ pub fn item_key(host: &dyn Host, id: &str) -> Option<ItemKey> {
     host.item_key(&Identifier::parse_namespaced(id)?)
 }
 
-fn held(host: &mut dyn ServerHost, player: PlayerRef, hand: Hand) -> Option<ItemStack> {
-    ItemPlace::PlayerHand {
-        player: player.uuid(),
-        hand,
-    }
-    .stack(host)
-}
-
 fn play(host: &mut dyn ServerHost, player: PlayerRef, sound: &str) {
     if let (Some(level), Some(at)) = (player.level(host), player.entity().position(host)) {
         level.play_sound(host, sound, at, SoundSource::Blocks, 0.6, 1.0);
-    }
-}
-
-fn show(host: &mut dyn ServerHost, player: PlayerRef) {
-    let stack = held(host, player, Hand::Off);
-    let (id, count) = stack
-        .as_ref()
-        .map(|stack| (stack.item().id(host), stack.count()))
-        .filter(|(id, _)| group_of(id).is_some())
-        .unwrap_or_default();
-    let _ = player.send_payload(
-        host,
-        &PayloadId(chisel_ui::OPEN.into()),
-        PayloadBytes(chisel_ui::encode_open(&id, count)),
-    );
-}
-
-fn chisel(host: &mut dyn ServerHost, player: PlayerRef, target: &str, whole: bool) {
-    if !held(host, player, Hand::Main).is_some_and(|stack| stack.item().id(host) == CHISEL) {
-        return;
-    }
-    let Some(stack) = held(host, player, Hand::Off) else {
-        return;
-    };
-    let id = stack.item().id(host);
-    let Some(group) = group_of(&id) else { return };
-    if id == target || !group.contains(&target) || groups::ITEMLESS.contains(&target) {
-        return;
-    }
-    let Some(key) = item_key(host, target) else {
-        return;
-    };
-    let split = !whole && stack.count() > 1;
-    let changed = host
-        .transaction(|host, _| -> Result<(), ()> {
-            if split {
-                player
-                    .set_inventory_slot(host, 40, stack.clone().shrink(1))
-                    .map_err(|_| ())?;
-                player
-                    .give_stack(host, ItemStack::of(key))
-                    .map_err(|_| ())?;
-            } else {
-                let next = ItemStack::new(key, stack.count()).ok_or(())?;
-                player
-                    .set_inventory_slot(host, 40, Some(next))
-                    .map_err(|_| ())?;
-            }
-            Ok(())
-        })
-        .is_ok();
-    if changed {
-        play(host, player, CHIP);
     }
 }
 
@@ -169,8 +139,24 @@ impl BlockEntityPart for Trash {
         event.ticks |= trash::ticks(event.block);
     }
 
-    fn block_entity_tick(&self, _: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
-        trash::tick(event);
+    fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
+        trash::tick(host, event);
+    }
+
+    fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
+        trash::menu_button(host, event);
+    }
+
+    fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
+        trash::screen(event.block)
+    }
+
+    fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+        trash::draw(host, event.block, event.data, event.draw, event.origin);
+    }
+
+    fn screen_click(&self, _: &dyn ClientHost, event: &mut ScreenClickEvent<'_>) -> Option<i32> {
+        trash::click(event.block, event.at)
     }
 }
 
@@ -182,43 +168,31 @@ impl IPayloadHandler for Choose {
         ctx: &mut dyn IPayloadContext,
     ) -> Result<(), PayloadHandleError> {
         if bytes.0.len() <= 300
-            && let Some((target, whole)) = chisel_ui::decode_choose(&bytes.0)
+            && let Some((target, how)) = chisel_ui::decode_choose(&bytes.0)
             && let Ok(player) = ctx.player()
             && let Ok(host) = ctx.server_host()
+            && chisel_menu::is_open(player.uuid())
+            && chisel_menu::choose(host, player, &target, how)
         {
-            chisel(host, player, &target, whole);
-            show(host, player);
+            play(host, player, CHIP);
+            chisel_menu::watch(host, player);
         }
         Ok(())
     }
 }
 
-struct Open;
-impl IPayloadHandler for Open {
+struct Held;
+impl IPayloadHandler for Held {
     fn handle(
         &self,
         bytes: PayloadBytes,
-        ctx: &mut dyn IPayloadContext,
+        _: &mut dyn IPayloadContext,
     ) -> Result<(), PayloadHandleError> {
-        let (Some((held, count)), Ok(host)) = (chisel_ui::decode_open(&bytes.0), ctx.client_host())
-        else {
-            return Ok(());
-        };
-        if !chisel_ui::set_held(held, count) {
-            host.mod_screen_close(MOD_ID);
-        } else if host.mod_screen() != Some(MOD_ID)
-            && !host.mod_screen_open(MOD_ID)
-            && let Ok(mut ui) = UI.lock()
-        {
-            *ui = Ui::Closed;
+        if let Some((held, count)) = chisel_ui::decode_open(&bytes.0) {
+            chisel_menu::set_held(held, count);
         }
         Ok(())
     }
-}
-
-/// Whether the screen open is the chisel's.
-fn ours(host: &dyn ClientHost, id: &str) -> bool {
-    id == "mod" && host.mod_screen() == Some(MOD_ID)
 }
 
 fn blink() -> bool {
@@ -263,7 +237,11 @@ impl Hooks for Mod {
             .registrar("1")
             .optional()
             .play_to_server(PayloadId(chisel_ui::CHOOSE.into()), Arc::new(Choose))
-            .play_to_client(PayloadId(chisel_ui::OPEN.into()), Some(Arc::new(Open)));
+            .play_to_client(PayloadId(chisel_ui::HELD.into()), Some(Arc::new(Held)));
+        // The chisel keeps one stack, its menu's slot.
+        let chisel = r.item_key(CHISEL);
+        r.item_container(&chisel, |_: &dyn Host| Some(1));
+        r.item_part(chisel, ChiselPart);
     }
 
     /// Seats whose sitters got up go.
@@ -271,10 +249,6 @@ impl Hooks for Mod {
         if matches!(event.phase, ServerTickPhase::ServerTickEnd { .. }) {
             furniture::tick(host);
         }
-    }
-
-    fn loot_table_load(&self, _: &dyn DataLoadContext, event: &mut LootTableLoadEvent<'_>) {
-        loot::fix_block_loot_conditions(event.id, event.table);
     }
 
     fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
@@ -304,7 +278,7 @@ impl Hooks for Mod {
         else {
             return Flow::Continue;
         };
-        let (block, props) = match state.find('[') {
+        let (block, _) = match state.find('[') {
             Some(i) => state.split_at(i),
             None => (state.as_str(), ""),
         };
@@ -331,38 +305,13 @@ impl Hooks for Mod {
             *event.cancellation_result = InteractionResult::Pass;
             return Flow::Cancel;
         }
-        let chisel = click
-            .stack
-            .is_some_and(|stack| stack.item().id(host) == CHISEL);
-        let used = if chisel {
-            if let Some(next) = step(block, player.is_secondary_use_active(host).unwrap_or(false))
-                && let Some(state) = host
-                    .block_state_id(&format!("{next}{props}"))
-                    .or_else(|| host.block_state_id(next))
-                && level
-                    .set_block(
-                        host,
-                        click.pos,
-                        state,
-                        BlockUpdateFlags::CLIENTS | BlockUpdateFlags::NEIGHBORS,
-                    )
-                    .unwrap_or(false)
-            {
-                level.play_sound(
-                    host,
-                    CHIP,
-                    click.pos.map(|x| f64::from(x) + 0.5),
-                    SoundSource::Blocks,
-                    0.6,
-                    1.0,
-                );
-                true
-            } else {
-                false
-            }
-        } else {
-            frames::is_frame(block) && frames::click(host, player, level, &state, click)
-        };
+        // The chisel in the main hand always opens its menu, whatever block it is used on.
+        if click.hand == Hand::Main && click.stack.is_some_and(|stack| stack.item().id(host) == CHISEL) {
+            open_chisel(host, player);
+            *event.cancellation_result = InteractionResult::SuccessServer;
+            return Flow::Cancel;
+        }
+        let used = frames::is_frame(block) && frames::click(host, player, level, &state, click);
         if used {
             *event.cancellation_result = InteractionResult::SuccessServer;
             Flow::Cancel
@@ -371,35 +320,20 @@ impl Hooks for Mod {
         }
     }
 
-    fn right_click_item(&self, host: HostSide, event: &mut RightClickItemEvent<'_>) -> Flow {
-        let HostSide::Server(host) = host else {
-            return Flow::Continue;
-        };
-        if event.click.hand != Hand::Main || event.click.stack.item().id(host) != CHISEL {
-            return Flow::Continue;
-        }
-        let Some(player) = host.player(event.click.player) else {
-            return Flow::Continue;
-        };
-        let stack = held(host, player, Hand::Off);
-        if stack
-            .as_ref()
-            .and_then(|stack| group_of(&stack.item().id(host)))
-            .is_none_or(|group| entries(group).len() < 2)
-        {
-            let _ = player.action_bar(
-                host,
-                Text::literal("Chisel: hold the blocks to chisel in your other hand"),
-            );
-        } else {
-            show(host, player);
-            play(host, player, CLICK);
-        }
-        *event.cancellation_result = InteractionResult::Consume;
-        Flow::Cancel
+    /// The chisel's groups handed to JEI, when it is installed (`jei`).
+    fn loot_table_load(&self, _: &dyn DataLoadContext, event: &mut LootTableLoadEvent<'_>) {
+        loot::fix_block_loot_conditions(event.id, event.table);
     }
 
-    /// Sends what the screen chose, and forgets a screen Escape closed.
+    fn client_setup(&self, host: &mut dyn ClientHost, _: &mut ClientSetupEvent) {
+        jei::publish(host);
+    }
+
+    fn client_resources_reloaded(&self, host: &mut dyn ClientHost, _: &mut ClientResourcesReloadedEvent) {
+        jei::publish(host);
+    }
+
+    /// Sends what the menu chose.
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
         let out = chisel_ui::OUTBOX
             .lock()
@@ -408,96 +342,83 @@ impl Hooks for Mod {
         for (channel, data) in out {
             let _ = host.send_payload_to_server(&PayloadId(channel.into()), PayloadBytes(data));
         }
-        if host.mod_screen() != Some(MOD_ID)
-            && let Ok(mut ui) = UI.lock()
-        {
-            *ui = Ui::Closed;
+    }
+
+    /// The client hears what is in the chisel's slot as it changes.
+    fn player_tick_post(&self, host: HostSide, event: &mut PlayerTickPostEvent) {
+        if let HostSide::Server(host) = host {
+            chisel_menu::watch(host, event.player);
         }
+    }
+
+    fn menu_closed(&self, _: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
+        chisel_menu::closed(event.uuid);
     }
 
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
-        if ours(host, event.screen.id) {
-            chisel_ui::draw(
-                host,
-                event.draw,
-                event.screen.rect,
-                event.screen.mouse,
-                blink(),
-            );
+        if chisel_menu::ours(event.screen.menu) {
+            chisel_menu::draw(host, event.draw, event.screen.rect, event.screen.mouse, blink());
         }
     }
 
-    fn screen_char_typed_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenCharTypedPreEvent<'_>,
-    ) -> Flow {
-        if !ours(host, event.screen.id) {
+    fn screen_char_typed_pre(&self, _: &dyn ClientHost, event: &mut ScreenCharTypedPreEvent<'_>) -> Flow {
+        if !chisel_menu::ours(event.screen.menu) || !chisel_menu::typing() {
             return Flow::Continue;
         }
-        chisel_ui::typed(event.c);
+        chisel_menu::typed(event.c);
         Flow::Cancel
     }
 
-    fn screen_key_pressed_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenKeyPressedPreEvent<'_>,
-    ) -> Flow {
-        if !ours(host, event.screen.id) || event.key == "key.keyboard.escape" {
+    /// While the search is being typed in, keys are its (E doesn't close the menu); Escape still
+    /// closes it.
+    fn screen_key_pressed_pre(&self, _: &dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
+        if !chisel_menu::ours(event.screen.menu) || !chisel_menu::typing() || event.key == "key.keyboard.escape" {
             return Flow::Continue;
         }
-        chisel_ui::key(event.key);
+        chisel_menu::key(event.key);
         Flow::Cancel
     }
 
-    fn screen_mouse_button_pressed_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenMouseButtonPressedPreEvent<'_>,
-    ) -> Flow {
-        if !ours(host, event.screen.id) {
-            return Flow::Continue;
+    fn screen_mouse_button_pressed_pre(&self, _: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+        let ctrl = event.modifiers & 2 != 0;
+        if chisel_menu::ours(event.screen.menu)
+            && chisel_menu::pressed(event.screen.rect, event.screen.mouse, event.button, ctrl)
+        {
+            Flow::Cancel
+        } else {
+            Flow::Continue
         }
-        chisel_ui::pressed(event.screen.rect, event.screen.mouse, event.button);
-        Flow::Cancel
     }
 
-    fn screen_mouse_button_released_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenMouseButtonReleasedPreEvent<'_>,
-    ) -> Flow {
-        if !ours(host, event.screen.id) {
-            return Flow::Continue;
+    fn screen_mouse_button_released_pre(&self, _: &dyn ClientHost, event: &mut ScreenMouseButtonReleasedPreEvent<'_>) -> Flow {
+        if chisel_menu::ours(event.screen.menu) {
+            chisel_menu::released();
         }
-        chisel_ui::released();
-        Flow::Cancel
+        Flow::Continue
     }
 
-    fn screen_mouse_dragged_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenMouseDraggedPreEvent<'_>,
-    ) -> Flow {
-        if !ours(host, event.screen.id) {
-            return Flow::Continue;
+    fn screen_mouse_dragged_pre(&self, _: &dyn ClientHost, event: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
+        if chisel_menu::ours(event.screen.menu) && chisel_menu::dragged(event.screen.rect, event.screen.mouse) {
+            Flow::Cancel
+        } else {
+            Flow::Continue
         }
-        chisel_ui::dragged(event.screen.rect, event.screen.mouse);
-        Flow::Cancel
     }
 
-    fn screen_mouse_scrolled_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenMouseScrolledPreEvent<'_>,
-    ) -> Flow {
-        if !ours(host, event.screen.id) {
-            return Flow::Continue;
+    fn screen_mouse_scrolled_pre(&self, _: &dyn ClientHost, event: &mut ScreenMouseScrolledPreEvent<'_>) -> Flow {
+        if chisel_menu::ours(event.screen.menu)
+            && chisel_menu::scrolled(event.screen.rect, event.screen.mouse, event.scroll[1])
+        {
+            Flow::Cancel
+        } else {
+            Flow::Continue
         }
-        chisel_ui::scrolled(event.screen.rect, event.scroll[1]);
-        Flow::Cancel
     }
+}
+
+/// The chisel menu's screen, for the `chisel-menu-screen` mixin.
+pub fn menu_screen(menu: &str) -> Option<mod_api::Screen> {
+    chisel_menu::screen(menu)
 }
 
 #[cfg(test)]
@@ -509,13 +430,8 @@ mod tests {
         let g = group_of("minecraft:obsidian").expect("obsidian is a group");
         assert!(g.len() > 30, "{}", g.len());
         assert_eq!(g[0], "minecraft:obsidian");
-        let last = g[g.len() - 1];
-        assert_eq!(step(last, false), Some("minecraft:obsidian"));
-        assert_eq!(step("minecraft:obsidian", true), Some(last));
-        assert_eq!(
-            step("block_variety:obsidian_1", false).map(|b| b != "block_variety:obsidian_1"),
-            Some(true)
-        );
+        assert!(g.contains(&"block_variety:obsidian_1"));
+        assert_eq!(group_of("block_variety:obsidian_1"), Some(g));
     }
 
     #[test]

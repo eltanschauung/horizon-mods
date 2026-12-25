@@ -5,22 +5,23 @@ pub type Key = (String, [i32; 3]);
 
 pub const DEFAULT_BOW: u32 = 0xb02e26;
 
-/// Gaps this close to each other (in blocks) are free to travel between.
+/// Gaps this close to each other (in blocks, across: height doesn't count) are free to travel between.
 pub const FREE_WITHIN: f64 = 50.0;
 
+/// A trip's hunger, by how far across it goes: up or down costs nothing.
 pub fn hunger_cost(from: [f64; 3], to: [i32; 3]) -> i32 {
-    let [x, y, z] = std::array::from_fn(|i| from[i] - f64::from(to[i]));
-    let distance = x.hypot(y).hypot(z);
+    let [x, _, z] = std::array::from_fn(|i| from[i] - f64::from(to[i]));
+    let distance = x.hypot(z);
     if distance <= FREE_WITHIN {
         return 0;
     }
     ((distance.min(5000.0) * 15.0 / 5000.0) as i32).clamp(1, 15)
 }
 
-/// What a trip costs in hunger: half, rounded up, when Virtual Experience eases it.
-pub fn trip_cost(from: [f64; 3], to: [i32; 3], eased: bool) -> i32 {
-    let cost = hunger_cost(from, to);
-    if eased { (cost + 1) / 2 } else { cost }
+/// What a trip costs in hunger: half, rounded up, for each thing that eases it (Virtual
+/// Experience, a Yukari Doll on the back).
+pub fn trip_cost(from: [f64; 3], to: [i32; 3], halves: u32) -> i32 {
+    (0..halves).fold(hunger_cost(from, to), |cost, _| (cost + 1) / 2)
 }
 
 pub fn block_origin(pos: [i32; 3]) -> [f64; 3] {
@@ -313,6 +314,9 @@ pub const LIST: &str = "yukari_gap_native:list";
 pub const NAMED: &str = "yukari_gap_native:named";
 /// Client to server: go to this gap.
 pub const GO: &str = "yukari_gap_native:go";
+/// Client to server: the travel screen from this Yukari Doll (her entity id, u32 LE). Alice Dolls
+/// Restringed's client sends it when her menu's Gaps button is clicked.
+pub const DOLL: &str = "yukari_gap_native:doll";
 /// Client to server: share the locked gap with a player, or stop.
 pub const SHARE: &str = "yukari_gap_native:share";
 
@@ -511,20 +515,23 @@ mod tests {
 
     #[test]
     fn virtual_experience_halves_a_trips_hunger() {
-        assert_eq!(trip_cost([0.0; 3], [3000, 0, 4000], false), 15);
-        assert_eq!(trip_cost([0.0; 3], [3000, 0, 4000], true), 8);
-        assert_eq!(trip_cost([0.0; 3], [0, 2500, 1600], true), 4);
-        assert_eq!(trip_cost([0.0; 3], [30, 0, 40], true), 0);
+        assert_eq!(trip_cost([0.0; 3], [3000, 0, 4000], 0), 15);
+        assert_eq!(trip_cost([0.0; 3], [3000, 0, 4000], 1), 8);
+        assert_eq!(trip_cost([0.0; 3], [3000, 0, 4000], 2), 4);
+        assert_eq!(trip_cost([0.0; 3], [0, 2500, 1600], 1), 2);
+        assert_eq!(trip_cost([0.0; 3], [30, 0, 40], 2), 0);
     }
 
     #[test]
-    fn hunger_scales_with_direct_distance() {
+    fn hunger_scales_with_distance_across_not_height() {
         assert_eq!(hunger_cost([0.0; 3], [0, 0, 0]), 0);
         assert_eq!(hunger_cost([0.0; 3], [30, 0, 40]), 0);
         assert_eq!(hunger_cost([0.0; 3], [51, 0, 0]), 1);
         assert_eq!(hunger_cost([0.0; 3], [3000, 0, 4000]), 15);
         assert_eq!(hunger_cost([0.0; 3], [4999, 0, 0]), 14);
-        assert_eq!(hunger_cost([0.0; 3], [0, 2500, 0]), 7);
+        assert_eq!(hunger_cost([0.0; 3], [0, 2500, 0]), 0);
+        assert_eq!(hunger_cost([0.0; 3], [0, -64, 51]), 1);
+        assert_eq!(hunger_cost([0.0, 300.0, 0.0], [3000, -60, 4000]), 15);
         assert_eq!(hunger_cost([0.0; 3], [10000, 0, 0]), 15);
     }
 

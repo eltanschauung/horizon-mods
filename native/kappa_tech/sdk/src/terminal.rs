@@ -179,6 +179,10 @@ fn step(d: &str) -> Option<[i32; 3]> {
 /// A double chest's two halves each give the whole chest: the half its other half names it by
 /// (the lower position), so it is counted once.
 fn chest_key(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], block: &str) -> [i32; 3] {
+    // A Kappa Server's blocks, and joined racks, are one store.
+    if let Some(key) = crate::server::key_of(host, level, pos, block) {
+        return key;
+    }
     if !matches!(block, "minecraft:chest" | "minecraft:trapped_chest") {
         return pos;
     }

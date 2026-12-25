@@ -1,6 +1,6 @@
 id = "misogynist_unexpansion_native"
 name = "Minecraft Misogynist Unexpansion"
-version = "0.20.5+sdk.1"
+version = "0.21.0+sdk.1"
 description = "Restores classic mob variants and sounds and adds survival rules for crafting, farming and exploration."
 authors = ["mxpbxb"]
 api = "0.2"
@@ -146,3 +146,28 @@ cancellable = true
 target = "horizon_client_render::key_mapping_search::matches"
 helper = "src/mixins/keybind_search.rs"
 bindings = [{ name = "key", ty = "&str", value = "_bound_key" }, { name = "query", ty = "&str", value = "query" }]
+
+[[native.mixin]]
+id = "spear-stab"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::hand::Game::try_swing_hand"
+selector = "swing_duration(animation, dig_speed, fatigue)"
+ordinal = 0
+require = 1
+helper = "src/mixins/spear_stab.rs"
+bindings = [{ name = "duration", ty = "i32", value = "$value" }, { name = "animation", ty = "SwingAnimation", value = "animation" }]
+
+[[native.mixin]]
+id = "mace-fall"
+kind = "RETURN"
+target = "horizon_client::game::mace::stack_smash_damage"
+helper = "src/mixins/mace_fall.rs"
+bindings = [{ name = "value", ty = "f32", value = "$value" }, { name = "fall", ty = "f64", value = "fall" }]
+
+[[native.mixin]]
+id = "lunge-cooldown"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::enchant_effects::Game::post_piercing_attack"
+helper = "src/mixins/lunge_cooldown.rs"
+bindings = [{ name = "game", ty = "&crate::game::Game<'_>", value = "&*self" }]

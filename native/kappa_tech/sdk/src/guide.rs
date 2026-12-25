@@ -1,46 +1,33 @@
-//! The Kappa Guide: crafted (and listed in JEI) as its own item, and turned into the written
-//! book it stands for once it is in a player's inventory, since only written books open.
+//! The Kappa Guide: crafted (and listed in JEI) as its own item, which opens the guide book's
+//! screen on the client (`guide_book.rs`) when used.
+//!
+//! Until 0.19.0 it became a written book in its owner's inventory. Those books, told apart by the
+//! guide's item model, turn back into the guide.
 
-use mod_api::{Compound, Host, ItemStack, ServerHost, Tag};
+use mod_api::{ServerHost, Tag};
 
 pub const GUIDE: &str = "kappa_tech:kappa_guide";
 
-/// The readable guide: a written book with the guide's pages and its teal cover.
-pub fn book(host: &dyn Host, count: u32) -> Option<ItemStack> {
-    let item = host.item_key(&mod_api::Identifier::parse("minecraft:written_book").ok()?)?;
-    let mut stack = ItemStack::new(item, count.max(1))?;
-    let mut patch = Compound::new();
-    patch.insert("minecraft:written_book_content".into(), crate::guide_pages::content());
-    patch.insert("minecraft:item_model".into(), Tag::String(GUIDE.into()));
-    stack.apply_components(&patch).ok()?;
-    Some(stack)
+/// Whether `stack` is one of the written books the guide used to become.
+fn old_book(host: &dyn ServerHost, stack: &mod_api::ItemStack) -> bool {
+    stack.item().id(host) == "minecraft:written_book"
+        && stack
+            .components()
+            .and_then(|c| c.as_nbt().get(&"minecraft:item_model".into()).cloned())
+            .is_some_and(|t| matches!(t, Tag::String(s) if s.to_string_lossy() == GUIDE))
 }
 
-/// Every 10 ticks: each Kappa Guide in a player's inventory becomes the book.
+/// Every 10 ticks: each old guide book in a player's inventory becomes the guide again.
 pub fn tick(host: &mut dyn ServerHost) {
+    let Some(key) = mod_api::Identifier::parse(GUIDE).ok().and_then(|id| host.item_key(&id)) else { return };
     for player in host.players().server_players() {
         let Some(slots) = player.inventory_slots(host) else { continue };
         for (slot, stack) in slots {
-            if stack.item().id(host) == GUIDE
-                && let Some(book) = book(host, stack.count())
+            if old_book(host, &stack)
+                && let Some(guide) = mod_api::ItemStack::new(key, stack.count())
             {
-                let _ = player.set_inventory_slot(host, slot, Some(book));
+                let _ = player.set_inventory_slot(host, slot, Some(guide));
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use mod_api::Tag;
-
-    #[test]
-    fn the_book_has_its_title_author_and_pages() {
-        let Tag::Compound(book) = crate::guide_pages::content() else { panic!("a compound") };
-        let get = |k: &'static str| book.iter().find(|(key, _)| key.to_string_lossy() == k).map(|(_, v)| v.clone());
-        assert!(matches!(get("author"), Some(Tag::String(a)) if a.to_string_lossy() == "Nitori Kawashiro"));
-        assert!(matches!(get("resolved"), Some(Tag::Byte(1))));
-        let Some(Tag::List(pages)) = get("pages") else { panic!("pages") };
-        assert!(pages.len() > 30);
     }
 }

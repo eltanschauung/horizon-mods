@@ -18,6 +18,9 @@ pub const BOILER: &str = "kappa_tech:kappa_boiler";
 pub const CELL: &str = "kappa_tech:kappa_cell";
 pub const UPGRADED_CELL: &str = "kappa_tech:upgraded_kappa_cell";
 pub const GIGA_CELL: &str = "kappa_tech:giga_kappa_cell";
+/// Creative only: a Giga Kappa Cell that comes full, and one that never runs out.
+pub const CREATIVE_CELL: &str = "kappa_tech:creative_kappa_cell";
+pub const INFINITE_CELL: &str = "kappa_tech:infinite_kappa_cell";
 pub const SOLAR: &str = "kappa_tech:solar_generator";
 pub const WIND: &str = "kappa_tech:wind_generator";
 pub const GIGA_ALLOY: &str = "kappa_tech:giga_kappa_alloy";

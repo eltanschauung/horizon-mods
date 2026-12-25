@@ -3,7 +3,8 @@
 //! infused into its output over 200 ticks, 20 FE a tick (Mekanism's 50 J/t).
 //!
 //! - Upgraded Kappa Alloy: a Kappa Alloy (crafted from iron and gold) and 20 mB of diamond
-//!   infuse, as Mekanism's Reinforced Alloy takes. Fairy Milk and Bloom Nectar are not infuse:
+//!   infuse, as Mekanism's Reinforced Alloy takes.
+//! - Giga Kappa Alloy: an Upgraded Kappa Alloy and 80 mB of diamond infuse. Fairy Milk and Bloom Nectar are not infuse:
 //!   they go in the Kappa Boiler, for power.
 //!
 //! Its power is the game's own, so pipes, cells and boilers reach it, and its slots are a
@@ -19,6 +20,7 @@ use crate::machines::fe;
 pub const INFUSER: &str = "kappa_tech:metallurgic_infuser";
 pub const KAPPA_ALLOY: &str = "kappa_tech:kappa_alloy";
 pub const UPGRADED_ALLOY: &str = "kappa_tech:upgraded_kappa_alloy";
+pub const GIGA_ALLOY: &str = crate::machines::GIGA_ALLOY;
 /// Its menu type (`data/kappa_tech/horizon/menu/metallurgic_infuser.json`).
 pub const MENU: &str = "kappa_tech:metallurgic_infuser";
 /// Mekanism's infuser holds 20,000 J.
@@ -90,6 +92,7 @@ pub struct Recipe {
 
 pub const RECIPES: &[Recipe] = &[
     Recipe { input: KAPPA_ALLOY, infuse: Infuse::Diamond, amount: 20, output: UPGRADED_ALLOY },
+    Recipe { input: UPGRADED_ALLOY, infuse: Infuse::Diamond, amount: 80, output: GIGA_ALLOY },
 ];
 
 /// What it keeps besides its slots.

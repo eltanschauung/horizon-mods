@@ -1,30 +1,95 @@
-// The locator bar leaves out whoever wears a carved pumpkin. While it is worked out, so do the 3rd
-// Eye's wearers; nothing else runs in between, and their own headwear is back before it returns.
+// Adapted from Horizon 1db5e59 lan_waypoints.rs. Only the eye wearer's ranges change.
 fn eye_locator(game: &mut crate::game::Game<'_>) -> ::core::ops::ControlFlow<()> {
-    if !::mod_thkaguyamod_native::eye::start_hiding() {
+    let Some(host) = game.lan.as_mut() else {
+        return ::core::ops::ControlFlow::Continue(());
+    };
+    if !host.hub.guests.iter().any(|g| g.placed && ::mod_thkaguyamod_native::eye::worn_by(g.uuid)) {
         return ::core::ops::ControlFlow::Continue(());
     }
-    let mut worn = Vec::new();
-    if let Some(host) = game.lan.as_mut() {
-        let wearers: Vec<usize> = host
-            .hub
-            .guests
+    let mut players: Vec<(&str, waypoints::Player)> = Vec::new();
+    let mut respawned = Vec::new();
+    for g in host
+        .hub
+        .guests
+        .iter()
+        .filter(|g| g.placed && g.participates_online())
+    {
+        // PlayerList.respawn makes a new ServerPlayer.
+        if g.dead {
+            host.waypoint_dead.insert(g.uuid);
+        } else if host.waypoint_dead.remove(&g.uuid) {
+            respawned.push(g.uuid);
+        }
+        // Player.updatePlayerPose: the shift key crouches unless flying.
+        let crouching = g.sneaking && !g.abilities.flying && !g.fall_flying && !g.sleeping;
+        let hidden = ::mod_thkaguyamod_native::eye::worn_by(g.uuid);
+        players.push((
+            &g.dimension,
+            waypoints::Player {
+                uuid: g.uuid,
+                conn: Some(g.conn),
+                position: g.position,
+                spectator: g.spectator(),
+                transmit_range: transmit_range(
+                    hidden || crouching,
+                    g.effects.get("invisibility").is_some(),
+                    g.armor[0].as_ref(),
+                ),
+                receive_range: if hidden { 0.0 } else { PLAYER_RANGE },
+                first_tick: g.ticks == 0,
+                view_distance: g.view_distance,
+                team: game.score.board.players_team(&g.name).map(|team| {
+                    (
+                        team.name.clone(),
+                        team.color.as_deref().and_then(waypoints::team_rgb),
+                    )
+                }),
+                // `/waypoint modify` and a mod's writes, kept by connection.
+                icon: game
+                    .cmds
+                    .waypoint_icons
+                    .get(&Target::Guest(g.conn))
+                    .cloned()
+                    .unwrap_or_default(),
+            },
+        ));
+    }
+    host.waypoint_dead
+        .retain(|uuid| players.iter().any(|(_, p)| p.uuid == *uuid));
+    let locator_bar = game
+        .ui
+        .rules
+        .bool_at(horizon_client::gamerules::vanilla::LOCATOR_BAR);
+    let mut levels: Vec<String> = host.waypoints.keys().cloned().collect();
+    for (level, _) in &players {
+        if !levels.iter().any(|l| l == level) {
+            levels.push((*level).to_owned());
+        }
+    }
+    levels.sort();
+    let mut out = Vec::new();
+    for level in levels {
+        let here: Vec<waypoints::Player> = players
             .iter()
-            .enumerate()
-            .filter(|(_, g)| ::mod_thkaguyamod_native::eye::worn_by(g.uuid))
-            .map(|(i, _)| i)
+            .filter(|(l, _)| *l == level)
+            .map(|(_, p)| p.clone())
             .collect();
-        for i in wearers {
-            let pumpkin = ItemStack::new("minecraft:carved_pumpkin", 1);
-            worn.push((i, host.hub.guests.update(i, |g| g.armor[0].replace(pumpkin))));
+        let away: Vec<(u128, u32)> = players
+            .iter()
+            .filter(|(l, _)| *l != level)
+            .filter_map(|(_, p)| Some((p.uuid, p.conn?)))
+            .collect();
+        let manager = host.waypoints.entry(level.clone()).or_default();
+        out.extend(manager.tick_level(&here, &away, &respawned, locator_bar));
+        // Nobody left in the level: nothing to remember there.
+        if here.is_empty() {
+            host.waypoints.remove(&level);
         }
     }
-    game.lan_update_waypoints();
-    if let Some(host) = game.lan.as_mut() {
-        for (i, head) in worn {
-            host.hub.guests.update(i, |g| g.armor[0] = head);
+    for (conn, packet) in out {
+        if let Some(g) = host.hub.guest(conn) {
+            g.send(&packet);
         }
     }
-    ::mod_thkaguyamod_native::eye::stop_hiding();
     ::core::ops::ControlFlow::Break(())
 }

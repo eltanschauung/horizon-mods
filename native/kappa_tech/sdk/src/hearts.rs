@@ -10,7 +10,7 @@
 //! ever a picture of it: one is put back each second where it is missing, any elsewhere is taken
 //! away, and Curios (0.1.3 on) lets nothing out of the slot that is tagged `curios:bound`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
 
 use mod_api::{
@@ -110,9 +110,37 @@ pub fn points_cap(player: u128) -> u64 {
     if is_kappa(player) { KAPPA_POINTS } else { POINTS }
 }
 
-/// What a tool's `cost` in FE is to `player`: a tenth less to a kappa, rounded up.
+/// What a tool's `cost` in FE is to `player`: a tenth less to a kappa, and a twentieth less with a
+/// Nitori Doll on their back, rounded up.
 pub fn tool_cost(player: u128, cost: u32) -> u32 {
-    if is_kappa(player) { (cost * 9).div_ceil(10) } else { cost }
+    let cost = if is_kappa(player) { (cost * 9).div_ceil(10) } else { cost };
+    if wears_nitori(player) { (cost * 19).div_ceil(20) } else { cost }
+}
+
+/// Alice Dolls' Nitori Doll, and the back slots Curios has.
+const NITORI: &str = "alice_dolls:nitori_doll";
+const BACK: [usize; 2] = [3, 10];
+
+/// Who wears a Nitori Doll on their back, as of the last second.
+static NITORI_WEARERS: LazyLock<Mutex<HashSet<u128>>> = LazyLock::new(Default::default);
+
+pub fn wears_nitori(player: u128) -> bool {
+    NITORI_WEARERS.lock().is_ok_and(|w| w.contains(&player))
+}
+
+fn note_backs(host: &mut dyn ServerHost) {
+    let mut wearers = HashSet::new();
+    for player in host.players().server_players() {
+        let holder = Holder::Player(player.uuid());
+        let Ok(Some(items)) = ACCESSORIES.get_existing(host, holder) else { continue };
+        let on_back = BACK.iter().filter_map(|&i| items.get(i).cloned().flatten()).any(|(item, _)| item.item().id(host) == NITORI);
+        if on_back {
+            wearers.insert(player.uuid());
+        }
+    }
+    if let Ok(mut w) = NITORI_WEARERS.lock() {
+        *w = wearers;
+    }
 }
 
 /// Whether a kappa's heart has `cost` FE for a tool.
@@ -203,6 +231,7 @@ fn is_heart(host: &dyn ServerHost, stack: &ItemStack) -> bool {
 
 /// Each second: everyone's heart in its slot, saying what it holds, and nowhere else.
 pub fn tick(host: &mut dyn ServerHost) {
+    note_backs(host);
     for player in host.players().server_players() {
         // Not before the game has said who they are: a moment after they join.
         let Some(race) = race_of(player.uuid()) else { continue };

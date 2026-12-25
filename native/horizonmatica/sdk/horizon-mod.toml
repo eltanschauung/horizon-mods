@@ -1,10 +1,10 @@
 id = "horizonmatica"
 name = "Horizonmatica"
-version = "0.4.0"
-description = "Litematica for Horizon: load .litematic schematics as a ghost overlay, verify, save areas, material list and printer."
+version = "0.5.0"
+description = "Litematica for Horizon: load .litematic schematics as a ghost overlay, verify, save areas, material list, printer, and sharing a placement with other players."
 authors = ["keksi2k"]
 api = "0.2"
-side = "client"
+side = "both"
 capabilities = ["registries"]
 
 # The mod uses the game's own renderer and block placement where the API has no counterpart

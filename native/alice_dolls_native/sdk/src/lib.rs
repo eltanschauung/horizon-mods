@@ -3,8 +3,8 @@
 //! Alice's dolls: Shanghai fights and steals, Horai finds and mines ore, Ooedo blows itself up
 //! next to monsters, Germany chops trees, London finds spawners, Russia gathers what is dropped and
 //! lights the dark with torches. The extras: Marisa and Reimu shoot danmaku, Aya takes photos,
-//! Goliath fights, Yuuka farms; Wakasagi keeps you company. Right-click one empty-handed to go
-//! Standby, Patrol, Follow, Rideon and back to Standby; with a Doll Core to switch its AI on and
+//! Goliath fights, Yuuka farms; Wakasagi keeps you company. Right-click one for its menu (its mode
+//! button goes Standby, Patrol, Follow, Rideon and back to Standby); with a Doll Core to switch its AI on and
 //! off (a doll obeys only the player who placed it); with a book to change how much it says; with a chest
 //! to open its inventory. Sneak and right-click it empty-handed, hit it with a Doll Core, or kill it,
 //! to get the item back.
@@ -25,6 +25,12 @@ mod horizonmatica;
 mod nitori;
 mod remote;
 mod worn;
+mod backs;
+mod pe;
+mod panel;
+mod posts;
+mod gui_kit;
+mod filter;
 mod players;
 pub mod stacks;
 pub mod goals;
@@ -292,16 +298,11 @@ fn doll_of(host: &dyn Host, id: u32) -> Option<&'static Doll> {
     doll_named(&name)
 }
 
-/// Half as much again as a player's 20: `goals.rs` keeps every doll at this; Goliath has 66 and the
-/// Netherite Goliath 69.3.
-const HEALTH: f32 = 30.0;
+/// A doll's health when its kind is not known: a character doll's.
+const HEALTH: f32 = goals::DOLL_HEALTH;
 
 fn health_of(doll: &Doll) -> f32 {
-    match doll.name {
-        goals::GOLIATH => 66.0,
-        goals::NETHERITE_GOLIATH => 69.3,
-        _ => HEALTH,
-    }
+    goals::base_health(doll.name)
 }
 /// The original's starting state bits, 528: chat level 2.
 const DEFAULT_CHAT_LEVEL: u8 = 2;
@@ -324,6 +325,14 @@ struct DollData {
     bound: u128,
     /// A Diamond or Netherite Horai keeps the stone and earth it digs, rather than voiding it.
     keep_rock: bool,
+    /// It doesn't empty what it carries into the chest by its anchor.
+    no_deposit: bool,
+    /// A storage doll leaves dropped items where they lie (its menu's switch).
+    no_collect: bool,
+    /// Its void filter (`filter`): the items, each counted as its number.
+    filter: Vec<Option<ItemStack>>,
+    /// The filter keeps only its items (else it voids them).
+    whitelist: bool,
     /// Its baubles: the 4x4 grid, `goals::BAUBLE_SLOTS` of them.
     baubles: Vec<Option<ItemStack>>,
     /// Its extension parts: the row of chip slots, `remote::SLOTS` of them.
@@ -363,6 +372,10 @@ impl Default for DollData {
             items: vec![None; INVENTORY],
             bound: 0,
             keep_rock: false,
+            no_deposit: false,
+            no_collect: false,
+            filter: vec![None; filter::CELLS],
+            whitelist: false,
             baubles: vec![None; goals::BAUBLE_SLOTS],
             extensions: vec![None; remote::SLOTS],
             xp: 0,
@@ -398,9 +411,17 @@ fn encode(data: &DollData) -> Result<Compound, AttachmentError> {
         ("bound_high".into(), Tag::Long((data.bound >> 64) as i64)),
         ("bound_low".into(), Tag::Long(data.bound as u64 as i64)),
         ("keep_rock".into(), Tag::Byte(i8::from(data.keep_rock))),
+        ("no_deposit".into(), Tag::Byte(i8::from(data.no_deposit))),
+        ("no_collect".into(), Tag::Byte(i8::from(data.no_collect))),
         ("Baubles".into(), stacks::encode_items(&data.baubles)),
     ]
     .into();
+    if data.filter.iter().any(Option::is_some) {
+        tag.insert("Filter".into(), stacks::encode_items(&data.filter));
+    }
+    if data.whitelist {
+        tag.insert("whitelist".into(), Tag::Byte(1));
+    }
     if data.extensions.iter().any(Option::is_some) {
         tag.insert("Extensions".into(), stacks::encode_items(&data.extensions));
     }
@@ -474,6 +495,10 @@ fn decode(tag: &Compound) -> Result<DollData, AttachmentError> {
             _ => 0,
         },
         keep_rock: byte("keep_rock").is_some_and(|n| n != 0),
+        no_deposit: byte("no_deposit").is_some_and(|n| n != 0),
+        no_collect: byte("no_collect").is_some_and(|n| n != 0),
+        filter: stacks::decode_items(tag.get(&"Filter".into()), filter::CELLS),
+        whitelist: byte("whitelist").is_some_and(|n| n != 0),
         baubles: stacks::decode_items(tag.get(&"Baubles".into()), 16),
         extensions: stacks::decode_items(tag.get(&"Extensions".into()), remote::SLOTS),
         anchor: match tag.get(&"anchor".into()) {
@@ -519,6 +544,30 @@ fn decode(tag: &Compound) -> Result<DollData, AttachmentError> {
 fn nearest_point(at: [f64; 3], points: impl IntoIterator<Item = [f64; 3]>) -> Option<[f64; 3]> {
     let d2 = |p: &[f64; 3]| (0..3).map(|i| (p[i] - at[i]).powi(2)).sum::<f64>();
     points.into_iter().min_by(|a, b| d2(a).total_cmp(&d2(b)))
+}
+
+static CATCH_ROLLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x9e37_79b9);
+
+/// The catches that come in enchanted, as fishing treasure's do (`enchant_with_levels` 30 from
+/// `#minecraft:on_random_loot`): a book becomes an enchanted book.
+const ENCHANTED_CATCHES: [&str; 3] = ["minecraft:book", "minecraft:bow", "minecraft:fishing_rod"];
+
+/// `stack` enchanted at level 30 by doll `doll`'s level's random; None when the roll was refused.
+fn enchant_catch(host: &mut dyn ServerHost, doll: u32, stack: &ItemStack) -> Option<ItemStack> {
+    let level = host.entity(doll)?.level(host)?;
+    let game = stack.to_game(host)?;
+    let pool = mod_api::Identifier::parse("minecraft:on_random_loot").ok()?;
+    let rolled = mod_api::ItemResource::of(&game).enchant_randomly(host, level, 30, &pool).ok()??;
+    ItemStack::from_game(host, &rolled.to_stack(1)?)
+}
+
+/// What a catch gives in experience, as `FishingHook.retrieve` does: 1 to 6 points, by `roll`.
+fn fishing_xp(roll: u32) -> u32 {
+    let mut x = roll.wrapping_mul(0x9e37_79b9);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2c1b_3c6d);
+    x ^= x >> 12;
+    1 + x % 6
 }
 
 /// How far round a doll it draws experience orbs in.
@@ -681,6 +730,9 @@ struct Known {
     favour: u32,
     form_level: u32,
     trades: Vec<joon::Trade>,
+    /// Its void filter, and whether it is a whitelist.
+    filter: Vec<Option<ItemStack>>,
+    whitelist: bool,
 }
 
 static KNOWN: LazyLock<Mutex<HashMap<u32, Known>>> = LazyLock::new(Default::default);
@@ -698,6 +750,8 @@ fn remember(id: u32, doll: &'static Doll, data: &DollData) {
                 favour: data.favour,
                 form_level: data.form_level,
                 trades: data.trades.clone(),
+                filter: data.filter.clone(),
+                whitelist: data.whitelist,
             },
         );
     }
@@ -886,7 +940,7 @@ fn doll_dies(host: &mut dyn ServerHost, id: u32) -> Flow {
     let saved = || -> Option<Known> {
         let doll = doll_of(host, id)?;
         let d = DOLL.get(host, Holder::Entity(id)).into_iter().next()?;
-        Some(Known { doll, owner: d.owner, items: d.items, baubles: d.baubles, extensions: d.extensions, favour: d.favour, form_level: d.form_level, trades: d.trades })
+        Some(Known { doll, owner: d.owner, items: d.items, baubles: d.baubles, extensions: d.extensions, favour: d.favour, form_level: d.form_level, trades: d.trades, filter: d.filter, whitelist: d.whitelist })
     };
     let Some(mut k) = forget(id).or_else(saved) else { return Flow::Continue };
     if let Some(live) = goals::inventory(id) {
@@ -1169,6 +1223,10 @@ fn belongings(k: &Known) -> Vec<ItemStack> {
         let data = item.extra.get_or_insert_with(|| Box::new(StackData::default()));
         data.container.push((FAVOUR_IN_ITEM, favour_marker(k.favour, k.form_level)));
     }
+    if let Some(holder) = filter_holder(&k.filter, k.whitelist) {
+        let data = item.extra.get_or_insert_with(|| Box::new(StackData::default()));
+        data.container.push((FILTER_IN_ITEM, holder));
+    }
     let trades = joon::trades_to_item(&k.trades);
     if !trades.is_empty() {
         let data = item.extra.get_or_insert_with(|| Box::new(StackData::default()));
@@ -1179,6 +1237,37 @@ fn belongings(k: &Known) -> Vec<ItemStack> {
 
 /// Where a doll item keeps its doll's favour, in its container: a named marker past its baubles.
 const FAVOUR_IN_ITEM: u8 = 250;
+
+/// Where a doll item keeps its doll's void filter: one stack holding its cells in its own
+/// container, its count 2 for a whitelist (1 for a blacklist).
+const FILTER_IN_ITEM: u8 = 248;
+
+/// The stack that keeps a void filter in a doll item; None for an empty blacklist, the default.
+fn filter_holder(filter: &[Option<ItemStack>], whitelist: bool) -> Option<ItemStack> {
+    let cells: Vec<(u8, ItemStack)> =
+        filter.iter().enumerate().filter_map(|(i, s)| Some((u8::try_from(i).ok()?, s.clone()?))).collect();
+    if cells.is_empty() && !whitelist {
+        return None;
+    }
+    let mut holder = ItemStack::new("minecraft:paper", if whitelist { 2 } else { 1 });
+    holder.extra = Some(Box::new(StackData { container: cells, ..StackData::default() }));
+    Some(holder)
+}
+
+/// The void filter a doll item carries, and whether it is a whitelist.
+fn filter_in(stack: &ItemStack) -> (Vec<Option<ItemStack>>, bool) {
+    let mut filter = vec![None; filter::CELLS];
+    let mut whitelist = false;
+    for (_, holder) in stack.container().iter().filter(|(i, _)| *i == FILTER_IN_ITEM) {
+        whitelist = holder.count >= 2;
+        for (i, s) in holder.container() {
+            if let Some(cell) = filter.get_mut(usize::from(*i)) {
+                *cell = Some(s.clone());
+            }
+        }
+    }
+    (filter, whitelist)
+}
 
 fn favour_marker(favour: u32, form_level: u32) -> ItemStack {
     let mut s = ItemStack::new("minecraft:paper", 1);
@@ -1883,6 +1972,10 @@ static GRID_OPEN: LazyLock<Mutex<HashMap<u128, (usize, usize)>>> = LazyLock::new
 static SCROLL: LazyLock<Mutex<HashMap<u128, usize>>> = LazyLock::new(Default::default);
 static SWITCHED: std::sync::LazyLock<Mutex<HashMap<u128, i32>>> = std::sync::LazyLock::new(Mutex::default);
 static CLIENT_SWITCH: Mutex<Option<i32>> = Mutex::new(None);
+/// Buttons of a doll's menu clicked on this client, not yet sent: (button, shift).
+static CLIENT_PANEL: Mutex<Vec<(u8, bool, bool)>> = Mutex::new(Vec::new());
+/// A Yukari Doll the server asked this client to have Yukari Gaps open the travel screen from.
+static CLIENT_GAPS: Mutex<Option<u32>> = Mutex::new(None);
 /// The ender chest tab clicked on Moscow's screen: to the server on the next client tick.
 static CLIENT_ENDER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Players who asked for their ender chest from Moscow's screen.
@@ -2194,7 +2287,7 @@ fn riding_ayas(host: &mut dyn ServerHost, owner: u128) -> u32 {
         .lock()
         .map(|k| k.iter().filter(|(_, k)| k.owner == owner && k.doll.name == goals::AYA).map(|(id, _)| *id).collect())
         .unwrap_or_default();
-    let mut n = worn::back_ayas(owner);
+    let mut n = 0;
     for id in ayas {
         let holder = Holder::Entity(id);
         if host.entity(id).is_none() || !DOLL.has(host, holder).unwrap_or(false) {
@@ -2297,17 +2390,23 @@ static OUTLINES_LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 
 // ---- Alice's panel: her owner's other dolls, from anywhere ----
 
-/// Players who right-clicked their Alice empty-handed, for her panel to open on the next server tick.
-static PENDING_ALICE: Mutex<Vec<u128>> = Mutex::new(Vec::new());
+/// Players who asked for their Alice's panel, and that Alice, for it to open on the next server tick.
+static PENDING_ALICE: Mutex<Vec<(u128, u32)>> = Mutex::new(Vec::new());
 
-/// A player's Alice panel: its window, the dolls it lists in order, the ones ticked, and whether
-/// the next doll clicked is the one the ticked dolls' items go to.
+/// A player's Alice panel: its window, the Alice it is hers, the dolls it lists in order, the ones
+/// ticked, and whether the next doll clicked is the one the ticked dolls' items go to. In its
+/// stored view it lists instead the dolls Alice carries (`posts`): their slots in her inventory,
+/// and the ones ticked.
 #[derive(Clone, Default)]
 struct AlicePanel {
     window: i32,
+    alice: u32,
     ids: Vec<u32>,
     ticked: std::collections::HashSet<u32>,
     sending: bool,
+    stored_view: bool,
+    stored: Vec<usize>,
+    picked: std::collections::HashSet<usize>,
 }
 
 static ALICE_OPEN: LazyLock<Mutex<HashMap<u128, AlicePanel>>> = LazyLock::new(Default::default);
@@ -2332,6 +2431,19 @@ const A_POCKET: usize = 9 + 6;
 const A_REFRESH: usize = 9 + 7;
 /// While sending: the one button, Cancel.
 const A_CANCEL: usize = 9 + 4;
+/// The ticked dolls go into Alice, each remembering her post.
+const A_STORE: usize = 9;
+/// To the stored view.
+const A_STORED: usize = 9 + 8;
+// The stored view's buttons: deploying the ticked dolls Alice carries, setting their posts, and
+// back to the dolls out.
+const S_ALL: usize = 0;
+const S_TO_POST: usize = 1;
+const S_HERE: usize = 2;
+const S_HERE_PATROL: usize = 3;
+const S_POST_HERE: usize = 4;
+const S_NONE: usize = 8;
+const S_BACK: usize = 9 + 4;
 
 /// What a doll is doing, in a word or two, as Alice's panel shows it.
 fn doing(mode: u8) -> &'static str {
@@ -2359,6 +2471,9 @@ fn panel_item(item: &str, text: &str, glint: bool) -> Option<ItemStack> {
 /// The panel's items: each doll, with what it is doing, its love level and how far off it is
 /// (shining if ticked), then the two rows of buttons.
 fn alice_items(host: &mut dyn ServerHost, player: u128, panel: &AlicePanel) -> Vec<Option<ItemStack>> {
+    if panel.stored_view {
+        return posts::stored_items(host, panel.alice, &panel.stored, &panel.picked);
+    }
     let me = host.server_players().into_iter().find(|p| p.uuid == player);
     let rows = panel.ids.len().div_ceil(9).max(1);
     let mut items: Vec<Option<ItemStack>> = vec![None; rows * 9];
@@ -2408,35 +2523,56 @@ fn alice_items(host: &mut dyn ServerHost, player: u128, panel: &AlicePanel) -> V
         buttons[A_SEND] = panel_item("minecraft:hopper", "Send the ticked dolls' items to another doll", false);
         buttons[A_POCKET] = panel_item("minecraft:bundle", "Put the ticked dolls in your inventory (any that don't fit come to you)", false);
         buttons[A_REFRESH] = panel_item("minecraft:clock", "Refresh", false);
+        buttons[A_STORE] = panel_item("minecraft:barrel", "Store the ticked dolls in Alice (each remembers her post)", false);
+        let carried = posts::stored_slots(host, panel.alice).len();
+        buttons[A_STORED] = panel_item("minecraft:chest_minecart", &format!("Dolls stored in Alice: {carried} (click to deploy them)"), false);
     }
     items.extend(buttons);
     items
 }
 
+/// `player`'s dolls out that Alice's panel lists: all but Alices.
+fn alice_list(player: u128) -> Vec<u32> {
+    owned_dolls(player)
+        .into_iter()
+        .filter(|&id| known(id).is_some_and(|k| k.doll.name != goals::ALICE))
+        .take(ALICE_MAX)
+        .collect()
+}
+
+/// Opens `panel` for `player`, in place of what they had open: a view's rows change with it.
+fn show_alice(host: &mut dyn ServerHost, player: u128, mut panel: AlicePanel) {
+    let items = alice_items(host, player, &panel);
+    let rows = (items.len() / 9).clamp(1, 6) as u8;
+    let title = if panel.stored_view { "Alice: the dolls she carries" } else { "Alice: your dolls" };
+    let Some(window) = host.open_doll_view(player, rows, Text::literal(title), items) else { return };
+    panel.window = window;
+    ALICE_OPEN.lock().ok().map(|mut a| a.insert(player, panel));
+}
+
 impl Mod {
     /// Alice's panel, for `player`: their other dolls, wherever they are.
-    fn open_alice(&self, host: &mut dyn ServerHost, player: u128) {
-        let ids: Vec<u32> = owned_dolls(player)
-            .into_iter()
-            .filter(|&id| known(id).is_some_and(|k| k.doll.name != goals::ALICE))
-            .take(ALICE_MAX)
-            .collect();
-        if ids.is_empty() {
-            host.action_bar(player, Text::literal("Alice Doll : you have no other dolls out"));
+    fn open_alice(&self, host: &mut dyn ServerHost, player: u128, alice: u32) {
+        let ids = alice_list(player);
+        let stored = posts::stored_slots(host, alice);
+        if ids.is_empty() && stored.is_empty() {
+            host.action_bar(player, Text::literal("Alice Doll : you have no other dolls out, and she carries none"));
             return;
         }
-        let mut panel = AlicePanel { ids, ..AlicePanel::default() };
-        let items = alice_items(host, player, &panel);
-        let rows = (items.len() / 9).clamp(1, 6) as u8;
-        let Some(window) = host.open_doll_view(player, rows, Text::literal("Alice: your dolls"), items) else { return };
-        panel.window = window;
-        ALICE_OPEN.lock().ok().map(|mut a| a.insert(player, panel));
+        // With none out, she opens on the dolls she carries.
+        let panel = AlicePanel { alice, ids, stored_view: false, ..AlicePanel::default() };
+        let panel = if panel.ids.is_empty() { AlicePanel { stored_view: true, stored, ..panel } } else { panel };
+        show_alice(host, player, panel);
     }
 
     /// A click in Alice's panel: a doll ticked (or, while sending, chosen), or a button.
     fn alice_clicked(&self, host: &mut dyn ServerHost, player: u128, slot: i32) {
         let Some(mut panel) = ALICE_OPEN.lock().ok().and_then(|a| a.get(&player).cloned()) else { return };
         let Ok(slot) = usize::try_from(slot) else { return };
+        if panel.stored_view {
+            self.stored_clicked(host, player, panel, slot);
+            return;
+        }
         let first_button = panel.ids.len().div_ceil(9).max(1) * 9;
         let ticked: Vec<u32> = panel.ids.iter().copied().filter(|id| panel.ticked.contains(id)).collect();
         let tell = |host: &mut dyn ServerHost, text: &str| host.action_bar(player, Text::literal(text));
@@ -2458,7 +2594,8 @@ impl Mod {
                 }
                 panel.sending = false;
             } else {
-                let needs_ticked = matches!(button, A_STANDBY | A_PATROL | A_FOLLOW | A_RIDE | A_AI_ON | A_AI_OFF | A_BELL | A_OPEN | A_SEND | A_POCKET);
+                let needs_ticked =
+                    matches!(button, A_STANDBY | A_PATROL | A_FOLLOW | A_RIDE | A_AI_ON | A_AI_OFF | A_BELL | A_OPEN | A_SEND | A_POCKET | A_STORE);
                 if needs_ticked && ticked.is_empty() {
                     tell(host, "Tick some dolls first");
                     return;
@@ -2494,7 +2631,23 @@ impl Mod {
                         return;
                     }
                     A_SEND => panel.sending = true,
-                    A_REFRESH => {}
+                    A_REFRESH => {
+                        // Dolls stored or placed since change the list, and so its rows.
+                        let ids = alice_list(player);
+                        let ticked = panel.ticked.iter().copied().filter(|id| ids.contains(id)).collect();
+                        show_alice(host, player, AlicePanel { ids, ticked, ..panel });
+                        return;
+                    }
+                    A_STORE => {
+                        let text = self.store_in_alice(host, player, panel.alice, &ticked);
+                        tell(host, &text);
+                        panel.ticked.clear();
+                    }
+                    A_STORED => {
+                        let stored = posts::stored_slots(host, panel.alice);
+                        show_alice(host, player, AlicePanel { stored_view: true, stored, picked: Default::default(), ..panel });
+                        return;
+                    }
                     _ => return,
                 }
             }
@@ -2516,7 +2669,7 @@ impl Mod {
         for &id in ids {
             let Some(k) = known(id) else { continue };
             let doll = k.doll;
-            if k.owner != owner || (doll.name == goals::YUKARI && mode != goals::FOLLOW) || (mode == goals::RIDE && is_goliath(doll.name)) {
+            if k.owner != owner || (mode == goals::RIDE && is_goliath(doll.name)) {
                 cannot += 1;
                 continue;
             }
@@ -2570,7 +2723,11 @@ impl Mod {
                 continue;
             }
             asked += 1;
-            waiting += usize::from(host.entity(id).is_none());
+            if host.entity(id).is_none() {
+                waiting += 1;
+                // Left in a chunk that isn't loaded, it is loaded for her.
+                posts::hold_for(host, id);
+            }
             let (uuid, to, at) = (player.uuid, player.dimension.clone(), player.position);
             self.at_doll(
                 host,
@@ -2586,6 +2743,7 @@ impl Mod {
                     let Some(dimension) = host.entity(id).and_then(|e| e.level(host)).map(|l| l.dimension_id().to_owned()) else {
                         return;
                     };
+                    posts::let_go(host, id);
                     if data.owner != uuid {
                         return;
                     }
@@ -2598,8 +2756,11 @@ impl Mod {
                         favour: data.favour,
                         form_level: data.form_level,
                         trades: data.trades.clone(),
+                        filter: data.filter.clone(),
+                        whitelist: data.whitelist,
                     };
-                    let Some(stack) = belongings(&k).into_iter().next() else { return };
+                    let post = posts::post_of(host, id, &data);
+                    let Some(stack) = posts::belongings_at(&k, post.as_ref()).into_iter().next() else { return };
                     if host.give_doll_stack(uuid, stack).is_some() {
                         // No room: it comes to its owner instead, as the bell calls it.
                         if dimension == to && teleport_mob(host, &to, id, at) {
@@ -2843,6 +3004,8 @@ impl Mod {
             favour: lost.favour,
             form_level: lost.form_level,
             trades: lost.trades.clone(),
+            filter: lost.filter.clone(),
+            whitelist: lost.whitelist,
         };
         let Some(stack) = belongings(&k).into_iter().next() else { return };
         if !remove_entity(host, &dimension, hurt) {
@@ -2901,7 +3064,7 @@ impl Mod {
         let Some(anchor) = anchor else { return };
         let mut items = goals::inventory(id).unwrap_or_else(|| data.items.clone());
         let n = items.len();
-        if !(patrol && d2(anchor) <= DEPOSIT_RANGE_SQR) {
+        if !(patrol && d2(anchor) <= DEPOSIT_RANGE_SQR) || data.no_deposit {
             return;
         }
         if goals::chest_open() == Some(id) {
@@ -2938,7 +3101,8 @@ impl Mod {
             let Some(stack) = slot.take() else { continue };
             let first_food = !kept_food && goals::food_heal(&stack.item).is_some();
             kept_food |= first_food;
-            if kept_slot(n, i, &stack.item) || first_food {
+            // The dolls it carries (Alice's stored ones) stay with it, as when items are sent.
+            if kept_slot(n, i, &stack.item) || first_food || goals::is_doll_item(&stack.item) {
                 *slot = Some(stack);
                 continue;
             }
@@ -3041,6 +3205,11 @@ fn compact(items: &mut [Option<ItemStack>], max: u32) {
 static BINDING: LazyLock<Mutex<HashMap<u128, u32>>> = LazyLock::new(Default::default);
 /// Each doll's entity id by its UUID, for a Moscow doll to find hers.
 static UUIDS: LazyLock<Mutex<HashMap<u128, u32>>> = LazyLock::new(Default::default);
+
+/// The doll with entity UUID `uuid`, if it is loaded.
+fn doll_by_uuid(uuid: u128) -> Option<u32> {
+    UUIDS.lock().ok()?.get(&uuid).copied()
+}
 /// Ticks of each Moscow doll's, between looks at her doll's inventory.
 static MOSCOW_TICKS: LazyLock<Mutex<HashMap<u32, u32>>> = LazyLock::new(Default::default);
 /// Seconds each Russia or Moscow doll has followed its bound doll towards its next favour.
@@ -3156,21 +3325,11 @@ impl Mod {
         // inventory (a chest), her chat (a book), experience (a glass bottle), favour, and picking
         // her up (sneaking, empty-handed).
         if name == goals::JOON
-            && !(sneaking && held.is_none())
+            && held.is_some()
             && !matches!(held, Some("minecraft:chest" | "minecraft:book" | "minecraft:glass_bottle" | "minecraft:name_tag"))
             && !held.is_some_and(|h| point_favour(h).is_some())
         {
             joon_play::PENDING_JOON.lock().ok().map(|mut p| p.push((player.uuid, id, joon_play::View::Edit)));
-            return Flow::Cancel;
-        }
-        // Yukari is her owner's portable gap: an empty-handed click is Yukari Gaps' to open its
-        // travel screen with.
-        if name == goals::YUKARI && held.is_none() && !sneaking {
-            return Flow::Continue;
-        }
-        // Alice, right-clicked empty-handed: her panel of her owner's other dolls.
-        if name == goals::ALICE && held.is_none() && !sneaking {
-            PENDING_ALICE.lock().ok().map(|mut p| p.push(player.uuid));
             return Flow::Cancel;
         }
         if held == Some("minecraft:lead") && self.bind(host, id, &mut data, &player) {
@@ -3274,25 +3433,12 @@ impl Mod {
         if held.is_none() && sneaking {
             // Sneak and right-click with an empty hand: the doll comes back as its item, with what
             // it carries.
-            if let Some(doll) = doll_of(host, id) {
-                if data.xp > 0 {
-                    host.give_experience(player.uuid, data.xp);
-                }
-                forget(id);
-                remove_entity(host, &player.dimension, id);
-                let items = goals::inventory(id).unwrap_or(data.items);
-                let k = Known {
-                    doll,
-                    owner: player.uuid,
-                    items,
-                    baubles: data.baubles.clone(),
-                    extensions: data.extensions.clone(),
-                    favour: data.favour,
-                    form_level: data.form_level,
-                    trades: data.trades.clone(),
-                };
-                give_or_drop(host, &player, belongings(&k));
-            }
+            self.pick_up(host, id, &data, &player);
+            return Flow::Cancel;
+        }
+        // Right-click with an empty hand: her menu.
+        if held.is_none() {
+            panel::ask(player.uuid, id);
             return Flow::Cancel;
         }
         match held {
@@ -3383,25 +3529,41 @@ impl Mod {
                 }
                 return Flow::Cancel;
             }
-            // Yukari has the one mode: following.
-            _ if name == goals::YUKARI => {}
+            // Any other item: her menu, as with an empty hand. A click no longer turns her
+            // through her modes; her menu's mode button does that.
             _ => {
-                data.mode = next_mode_of(name, data.mode);
-                if data.mode == goals::PATROL
-                    && let Some(at) = host.entity(id).and_then(|e| e.position(host))
-                {
-                    data.anchor = nearest_anchor(&player.dimension, player.uuid, at);
-                    if data.anchor.is_some() {
-                        say(host, id, &data, 2, "Anchored");
-                    }
-                }
-                say(host, id, &data, 1, mode_name(data.mode));
-                click(host, id);
+                panel::ask(player.uuid, id);
+                return Flow::Cancel;
             }
         }
         tell_state(id, &data);
         let _ = DOLL.set(host, holder, data);
         Flow::Cancel
+    }
+
+    /// Doll `id` comes back to `player` as its item, with what it carries.
+    pub(crate) fn pick_up(&self, host: &mut dyn ServerHost, id: u32, data: &DollData, player: &PlayerView) {
+        let Some(doll) = doll_of(host, id) else { return };
+        let post = posts::post_of(host, id, data);
+        if data.xp > 0 {
+            host.give_experience(player.uuid, data.xp);
+        }
+        forget(id);
+        remove_entity(host, &player.dimension, id);
+        let items = goals::inventory(id).unwrap_or_else(|| data.items.clone());
+        let k = Known {
+            doll,
+            owner: player.uuid,
+            items,
+            baubles: data.baubles.clone(),
+            extensions: data.extensions.clone(),
+            favour: data.favour,
+            form_level: data.form_level,
+            trades: data.trades.clone(),
+            filter: data.filter.clone(),
+            whitelist: data.whitelist,
+        };
+        give_or_drop(host, player, posts::belongings_at(&k, post.as_ref()));
     }
 
     /// A doll puts on the armour piece `stack` from its owner's hand, in its own slot of the last
@@ -3897,12 +4059,13 @@ impl Mod {
         }
         let size = items.len();
         let name = doll_of(host, id).map_or("Doll", |d| d.name);
-        let switch = size > 0 && has_rock_switch(name);
+        // Its baubles, chips and switches are in its menu now: the screen is its storage alone.
+        let switch = false;
         let joon = name == goals::JOON;
         // An inventory too long for the screen with the bauble grid under it (Russia's, Moscow's)
         // shows three rows at a time, scrolled with the mouse wheel. Joon has no grid: all six.
         let rows_total = size.div_ceil(9);
-        let view_rows = if joon { rows_total.min(6) } else { rows_total.min(3 - usize::from(switch)) };
+        let view_rows = rows_total.min(6);
         let scrolls = view_rows < rows_total;
         let top = if scrolls {
             SCROLL.lock().ok().and_then(|s| s.get(&player).copied()).unwrap_or(0).min(rows_total - view_rows)
@@ -3924,9 +4087,9 @@ impl Mod {
         OUTLINES_LOGGED.store(false, std::sync::atomic::Ordering::Relaxed);
         if name == goals::NITORI {
             let fe = goals::energy(id).unwrap_or(data.energy);
-            host.action_bar(player, Text::literal(format!("Nitori: {fe} / {} FE · the last cell of the 3x3 below is her battery slot · the chip row: extension parts", goals::NITORI_FE)));
+            host.action_bar(player, Text::literal(format!("Nitori: {fe} / {} FE · her battery slot (the last bauble cell) and chips are in her menu", goals::NITORI_FE)));
         } else if size > goals::ARMOUR_SLOTS + 1 && !joon {
-            host.action_bar(player, Text::literal("Last 4 slots: armour (helmet last) · the one before: shield · the 3x3 below: baubles"));
+            host.action_bar(player, Text::literal("Last 4 slots: armour (helmet last) · the one before: shield · baubles: in her menu"));
         }
         if let Ok(mut views) = MENU_VIEWS.lock() {
             views.insert(player, net::Menu { title, total: size, offset, view, empty: vec![false; view], switch_window: switch.then_some(window), big: Vec::new(), big_clicks: true });
@@ -4211,6 +4374,52 @@ fn collect(host: &mut dyn ServerHost, id: u32, moscow: bool, around: Option<[f64
     u32::try_from(taken.len()).unwrap_or(u32::MAX)
 }
 
+/// Summons the doll of item `taken` for `owner` at `at` in `dimension`, with everything the item
+/// carries, and `setup` given its data before it is stored: the doll's id, or None when it is no
+/// doll's item or there is no room there.
+fn spawn_doll(
+    host: &mut dyn ServerHost,
+    owner: u128,
+    dimension: &str,
+    at: [f64; 3],
+    taken: &ItemStack,
+    setup: impl FnOnce(&mut DollData),
+) -> Option<u32> {
+    let doll = doll_for_item(&taken.item)?;
+    let (favour, form_level) = favour_in(taken);
+    let items = items_in(taken, slots_at(doll, favour, form_level));
+    let id = host.summon(dimension, KIND, at, doll_nbt(doll))?;
+    let mut data = DollData {
+        owner,
+        items,
+        baubles: baubles_in(taken),
+        extensions: extensions_in(taken),
+        anchor: nearest_anchor(dimension, owner, at),
+        favour,
+        form_level,
+        // Alice, Yukari and Joon follow from the moment they are placed.
+        mode: match doll.name {
+            goals::ALICE | goals::YUKARI | goals::JOON => goals::FOLLOW,
+            _ => goals::STANDBY,
+        },
+        trades: joon::trades_from_item(taken.container()),
+        filter: filter_in(taken).0,
+        whitelist: filter_in(taken).1,
+        tag: new_tag(),
+        ..DollData::default()
+    };
+    setup(&mut data);
+    goals::set_level(id, favour_level(favour).0);
+    if data.standby_at.is_some() {
+        goals::set_standby_at(id, data.standby_at);
+    }
+    remember(id, doll, &data);
+    tell_state(id, &data);
+    goals::put_inventory(id, data.items.clone());
+    let _ = DOLL.set(host, Holder::Entity(id), data);
+    Some(id)
+}
+
 impl Mod {
     /// Places a doll from its item.
     fn place_doll(&self, host: &mut dyn ServerHost, event: &mut UseOnEvent<'_>) -> Flow {
@@ -4249,11 +4458,9 @@ impl Mod {
             return Flow::Cancel;
         }
         let taken = stack;
-        let (favour, form_level) = favour_in(&taken);
-        let items = items_in(&taken, slots_at(doll, favour, form_level));
-        let summoned = host.summon(&player.dimension, KIND, at, doll_nbt(doll));
+        let summoned = spawn_doll(host, player.uuid, &player.dimension, at, &taken, |_| {});
         debug(host, &format!("  {item}: summon in {} at {at:?} -> {summoned:?}", player.dimension));
-        let Some(id) = summoned else {
+        let Some(_) = summoned else {
             if survival {
                 // Back where it came from, which it has just left room in.
                 let mut back = taken.clone();
@@ -4264,30 +4471,6 @@ impl Mod {
             host.action_bar(player.uuid, Text::literal(text));
             return Flow::Cancel;
         };
-        let anchor = nearest_anchor(&player.dimension, player.uuid, at);
-        let data = DollData {
-            owner: player.uuid,
-            items,
-            baubles: baubles_in(&taken),
-            extensions: extensions_in(&taken),
-            anchor,
-            favour,
-            form_level,
-            // Alice patrols from the moment she is placed; Joon follows.
-            mode: match doll.name {
-                goals::ALICE => goals::PATROL,
-                goals::JOON => goals::FOLLOW,
-                _ => goals::STANDBY,
-            },
-            trades: joon::trades_from_item(taken.container()),
-            tag: new_tag(),
-            ..DollData::default()
-        };
-        goals::set_level(id, favour_level(favour).0);
-        remember(id, doll, &data);
-        tell_state(id, &data);
-        goals::put_inventory(id, data.items.clone());
-        let _ = DOLL.set(host, Holder::Entity(id), data);
         if !survival && let Ok(mut placed) = CREATIVE_PLACED.lock() {
             let mut one = taken.clone();
             one.count = 1;
@@ -4389,6 +4572,10 @@ impl Mod {
             data.baubles[NITORI_BATTERY] = data.baubles[0].take();
             changed = true;
         }
+        // A PE Generator in her slots: filled, and filling.
+        if pe::step(id, &mut data.baubles, &mut data.items, 2) {
+            changed = true;
+        }
         // A Doll Charger she stands on (or in: it's a pad) charges her first.
         if fe < goals::NITORI_FE
             && let (Some(at), Some(level)) = (entity.position(host), entity.level(host))
@@ -4443,8 +4630,10 @@ impl Mod {
                 remember(id, doll, &data);
             }
         }
+        // Not while she is driven: her owner's client would look over the placement for nothing.
         if data.enabled
             && data.owner != 0
+            && !goals::driven(id)
             && let (Some(at), Some(level)) = (entity.position(host), entity.level(host))
         {
             let dimension = level.dimension_id().to_owned();
@@ -4488,6 +4677,13 @@ fn receive_doll_packet(channel: &str, data: &[u8]) {
         net::JOON => joon_ui::receive(data),
         net::NITORI_AT => nitori::receive_at(data),
         net::REMOTE => remote::receive_state(data),
+        net::GAPS => {
+            if let Ok(id) = <[u8; 4]>::try_from(data)
+                && let Ok(mut g) = CLIENT_GAPS.lock()
+            {
+                *g = Some(u32::from_le_bytes(id));
+            }
+        }
         net::NITORI_FE => {
             if let Ok(mut c) = CLIENT_NITORI_FE.lock() {
                 *c = net::decode_nitori_fe(data);
@@ -4519,6 +4715,12 @@ impl mod_api::IPayloadHandler for DollPacket {
                 && scrolled.len() < 64
             {
                 scrolled.push((player.uuid(), rows));
+            }
+        } else if self.0 == net::PANEL {
+            if let Ok(player) = context.player()
+                && let [slot, shift, right] = bytes.0[..]
+            {
+                panel::clicked(player.uuid(), usize::from(slot), shift != 0, right != 0);
             }
         } else if self.0 == net::ENDER {
             if let Ok(player) = context.player()
@@ -4646,6 +4848,8 @@ impl mod_api::ItemPart for DollTool {
 
     fn use_item(&self, host: HostSide<'_>, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
         let HostSide::Server(host) = host else { return None };
+        let now = worn::TICKS.load(std::sync::atomic::Ordering::Relaxed);
+        backs::eye_used(host, event.stack, event.hand, event.player, now);
         handled(Mod.use_doll_item(host, event))
     }
 }
@@ -4706,7 +4910,7 @@ impl Hooks for Mod {
         }
         let _ = BELL_TICKETS.set(reg.register_ticket_controller("bell", true));
         reg.register_key_mapping(
-            mod_api::KeyRegistration::new(BACK_KEY, "key.keyboard.n")
+            mod_api::KeyRegistration::new(BACK_KEY, "key.keyboard.b")
                 .label("key.alice_dolls_native.open_back")
                 .context(mod_api::KeyConflictContext::InGame),
         );
@@ -4751,6 +4955,9 @@ impl Hooks for Mod {
         // The Remote Controller: optional both ways, so a client without it still joins.
         payloads.optional().play_to_client(mod_api::PayloadId(net::REMOTE.into()), Some(std::sync::Arc::new(DollPacket(net::REMOTE))));
         payloads.optional().play_to_server(mod_api::PayloadId(net::REMOTE_INPUT.into()), std::sync::Arc::new(DollPacket(net::REMOTE_INPUT)));
+        // A doll's menu: optional both ways, so a client without it still joins.
+        payloads.optional().play_to_server(mod_api::PayloadId(net::PANEL.into()), std::sync::Arc::new(DollPacket(net::PANEL)));
+        payloads.optional().play_to_client(mod_api::PayloadId(net::GAPS.into()), Some(std::sync::Arc::new(DollPacket(net::GAPS))));
     }
 
     /// Marisa's stars and Reimu's amulets, as danmaku facing the camera: a star a yellow glow with a
@@ -4878,6 +5085,11 @@ impl Hooks for Mod {
         Some(InteractionResult::SuccessServer)
     }
 
+    /// A doll's menu and void filter, in Touhou Little Maid's look.
+    fn screen_render_background(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderBackgroundEvent<'_>) {
+        panel::draw_maid(host, event.draw, event.screen);
+    }
+
     /// Joon's screen (the mod's own); and the outlines of a doll's armour and shield slots, where
     /// they are empty, as vanilla draws them in the player's own inventory and Touhou Little Maid
     /// in its maid's.
@@ -4983,6 +5195,12 @@ impl Hooks for Mod {
             joon_ui::pressed(event.screen.rect, event.screen.mouse, event.button, event.modifiers & 1 != 0 || joon_ui::shift_held());
             return Flow::Cancel;
         }
+        if let Some(button) = panel::button_at(host, event.screen) {
+            if event.button <= 1 {
+                CLIENT_PANEL.lock().ok().filter(|c| c.len() < 16).map(|mut c| c.push((button as u8, event.modifiers & 1 != 0, event.button == 1)));
+            }
+            return Flow::Cancel;
+        }
         if on_doll_screen(host, event.screen) {
             let now = Instant::now();
             let last = LAST_PRESS.lock().ok().and_then(|mut l| l.replace(now));
@@ -4994,13 +5212,6 @@ impl Hooks for Mod {
                 && view.title.starts_with(goals::MOSCOW)
                 && view.view > 0
             {
-                let slot = view.view + doll_menu::ENDER_CELL;
-                let x = event.screen.rect[0] + 8.0 + 18.0 * (slot % 9) as f32;
-                let y = event.screen.rect[1] + 18.0 + 18.0 * (slot / 9) as f32;
-                if (x..x + 16.0).contains(&event.screen.mouse[0]) && (y..y + 16.0).contains(&event.screen.mouse[1]) {
-                    CLIENT_ENDER.store(true, std::sync::atomic::Ordering::Relaxed);
-                    return Flow::Cancel;
-                }
                 if view.big_clicks
                     && let Some(click) = moscow_click(&view, event.screen, event.button == 1, event.modifiers & 1 != 0)
                 {
@@ -5065,6 +5276,13 @@ impl Hooks for Mod {
         }
         if host.consume_click("alice_dolls_native", BACK_KEY) {
             let _ = host.send_payload_to_server(&mod_api::PayloadId(net::OPEN_BACK.into()), mod_api::PayloadBytes(Vec::new()));
+        }
+        let pressed: Vec<(u8, bool, bool)> = CLIENT_PANEL.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
+        for (slot, shift, right) in pressed {
+            let _ = host.send_payload_to_server(&mod_api::PayloadId(net::PANEL.into()), mod_api::PayloadBytes(vec![slot, u8::from(shift), u8::from(right)]));
+        }
+        if let Some(id) = CLIENT_GAPS.lock().ok().and_then(|mut g| g.take()) {
+            let _ = host.send_payload_to_server(&mod_api::PayloadId(net::GAPS_DOLL.into()), mod_api::PayloadBytes(id.to_le_bytes().to_vec()));
         }
         if CLIENT_ENDER.swap(false, std::sync::atomic::Ordering::Relaxed) {
             let _ = host.send_payload_to_server(&mod_api::PayloadId(net::ENDER.into()), mod_api::PayloadBytes(Vec::new()));
@@ -5149,7 +5367,7 @@ impl Hooks for Mod {
 
     /// While Aya's photo is being taken, the camera is hers.
     fn camera_pose(&self, _host: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
-        if let Some(eye) = remote::camera(f64::from(event.partial)) {
+        if let Some(eye) = remote::camera(f64::from(event.partial), event.yaw, event.pitch) {
             *event.position = eye;
         }
         let Ok(mut pov) = AYA_POV.lock() else { return };
@@ -5245,6 +5463,8 @@ impl Hooks for Mod {
     }
 
     fn menu_closed(&self, host: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
+        panel::closed(event.uuid, event.window);
+        filter::closed(event.uuid, event.window);
         if let Ok(mut a) = ALICE_OPEN.lock()
             && a.get(&event.uuid).is_some_and(|p| p.window == event.window)
         {
@@ -5355,6 +5575,8 @@ impl Hooks for Mod {
             favour: data.favour,
             form_level: data.form_level,
             trades: data.trades.clone(),
+            filter: data.filter.clone(),
+            whitelist: data.whitelist,
         };
         give_or_drop(host, &player, belongings(&k));
         Flow::Cancel
@@ -5458,10 +5680,21 @@ impl Hooks for Mod {
         for player in bells {
             self.open_bell(host, player);
         }
-        let alices: Vec<u128> = PENDING_ALICE.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
-        for player in alices {
-            self.open_alice(host, player);
+        for (player, slot, shift, right) in panel::take_clicks() {
+            if let Some((window, doll)) = panel::open_of(player) {
+                self.panel_clicked(host, player, window, doll, slot, shift);
+            } else if let Some((window, doll)) = filter::open_of(player) {
+                self.filter_clicked(host, player, window, doll, slot, shift, right);
+            }
         }
+        for (player, doll) in panel::take_pending() {
+            self.at_doll(host, doll, ORDER_WAIT, Box::new(move |m: &Mod, host: &mut dyn ServerHost| m.open_panel(host, player, doll)));
+        }
+        let alices: Vec<(u128, u32)> = PENDING_ALICE.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
+        for (player, alice) in alices {
+            self.open_alice(host, player, alice);
+        }
+        self.posts_tick(host);
         let joons: Vec<(u128, u32, joon_play::View)> = joon_play::PENDING_JOON.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
         for (player, doll, view) in joons {
             self.at_doll(host, doll, ORDER_WAIT, Box::new(move |m: &Mod, host: &mut dyn ServerHost| m.open_joon(host, player, doll, view)));
@@ -5544,7 +5777,15 @@ impl Hooks for Mod {
                 .entity(event.entity)
                 .and_then(|e| e.tags(host))
                 .is_some_and(|tags| tags.iter().any(|tag| tag == doll_menu::STAND_TAG));
-        if stale { Flow::Cancel } else { Flow::Continue }
+        if stale {
+            return Flow::Cancel;
+        }
+        // The eye a London wearer threw drops nothing: they had it back when they threw it.
+        let now = worn::TICKS.load(std::sync::atomic::Ordering::Relaxed);
+        if event.kind == "minecraft:item" && !event.loaded_from_disk && backs::item_joined(host, event.dimension, event.entity, event.pos, now) {
+            return Flow::Cancel;
+        }
+        Flow::Continue
     }
 
     /// A Germany Doll's help with wood.
@@ -5769,8 +6010,14 @@ impl Hooks for Mod {
         // Wakasagi's catches, into her inventory; what doesn't fit, to her owner.
         for (doll, item) in goals::take_catches() {
             let Some(mut items) = goals::inventory(doll) else { continue };
-            let stack = ItemStack::new(item, 1);
-            let max = max_stack_size(host, item).unwrap_or(64);
+            let mut stack = ItemStack::new(item, 1);
+            // Treasure comes in enchanted, as a player's does: the book, the bow, the rod.
+            if ENCHANTED_CATCHES.contains(&item)
+                && let Some(enchanted) = enchant_catch(host, doll, &stack)
+            {
+                stack = enchanted;
+            }
+            let max = max_stack_size(host, &stack.item).unwrap_or(64);
             if store_some(&mut items, &stack, max) > 0
                 && let Some(k) = known(doll)
             {
@@ -5778,6 +6025,20 @@ impl Hooks for Mod {
             }
             goals::put_inventory(doll, items.clone());
             self.store_items(host, doll, items, false);
+            // And the experience a catch gives, as a player's rod does: kept for the glass bottle.
+            let xp = fishing_xp(CATCH_ROLLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) ^ doll);
+            self.at_doll(
+                host,
+                doll,
+                SAVE_WAIT,
+                Box::new(move |_: &Mod, host: &mut dyn ServerHost| {
+                    let holder = Holder::Entity(doll);
+                    if let Ok(mut data) = DOLL.get(host, holder) {
+                        data.xp = data.xp.saturating_add(xp);
+                        let _ = DOLL.set(host, holder, data);
+                    }
+                }),
+            );
         }
         let pending: Vec<(u128, u32)> = PENDING.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
         for (player, doll) in pending {
@@ -5984,10 +6245,7 @@ impl Hooks for Mod {
             && let Some(view) = v.get_mut(&player)
         {
             // Her storage slots, then the row of extension slots.
-            let joon = view.title.starts_with(goals::JOON);
-            let row = doll_menu::extension_row(view.view, joon, view.switch_window.is_some());
-            let parts = if view.view > 0 && view.title != doll_menu::ENDER_TITLE { row..row + remote::SLOTS } else { 0..0 };
-            view.empty = (0..view.view).chain(parts).map(|i| contents.get(i).is_none_or(Option::is_none)).collect();
+            view.empty = (0..view.view).map(|i| contents.get(i).is_none_or(Option::is_none)).collect();
         }
         if let Some(uuid) = host.entity(id).and_then(|e| e.uuid(host))
             && let Ok(mut u) = UUIDS.lock()
@@ -6001,14 +6259,9 @@ impl Hooks for Mod {
         });
         if due {
             self.use_points(host, id, &mut data);
-            // Yukari only ever follows, and wears her owner's tag for Yukari Gaps to know them by.
+            self.void_filtered(host, id, &mut data);
+            // Yukari wears her owner's tag for Yukari Gaps to know them by.
             if known(id).is_some_and(|k| k.doll.name == goals::YUKARI) {
-                if data.mode != goals::FOLLOW || !data.enabled {
-                    data.mode = goals::FOLLOW;
-                    data.enabled = true;
-                    tell_state(id, &data);
-                    let _ = DOLL.set(host, holder, data.clone());
-                }
                 let tag = owner_tag(data.owner);
                 if let Some(e) = host.entity(id)
                     && !e.tags(host).is_some_and(|t| t.contains(&tag))
@@ -6067,7 +6320,12 @@ impl Hooks for Mod {
         }
         // Every doll at work picks up what is dropped around it, but Yukari.
         let yukari = known(id).is_some_and(|k| k.doll.name == goals::YUKARI);
-        if !yukari && data.enabled && matches!(goals::base_mode(data.mode), goals::PATROL | goals::FOLLOW | goals::SECRET | goals::SECRET_ALL | goals::GIGA | goals::BLOOM) {
+        // A storage doll whose menu says so leaves them, and walks to none.
+        let no_collect = (moscow || russia) && data.no_collect;
+        if no_collect {
+            goals::set_item_target(id, None);
+        }
+        if !yukari && !no_collect && data.enabled && matches!(goals::base_mode(data.mode), goals::PATROL | goals::FOLLOW | goals::SECRET | goals::SECRET_ALL | goals::GIGA | goals::BLOOM) {
             // Russia and Moscow: round the doll they follow too, when it is here.
             let around = if moscow || russia {
                 UUIDS
@@ -6126,6 +6384,8 @@ impl Hooks for Mod {
             // A block the player broke: a Diamond or Netherite Horai on their head digs on.
             if let Some(player) = event.context.player {
                 goals::player_dug(player, pos);
+                let dimension = event.context.dimension.to_owned();
+                backs::smelt_drops(host, player, &dimension, event.drops);
             }
         }
         let Some((id, KIND)) = event.context.entity else {
@@ -6177,6 +6437,20 @@ impl Hooks for Mod {
                 goals::heal_player(victim, amount);
             }
             return Flow::Cancel;
+        }
+        // London on the back: a pearl's landing does no harm. Ooedo: blasts do half.
+        if event.kind == "minecraft:player"
+            && let Ok(victim) = u32::try_from(event.entity)
+            && let Some(victim) = PLAYER_IDS.lock().ok().and_then(|ids| ids.get(&victim).copied())
+        {
+            if backs::pearl_spared(victim, event.source.damage_type) {
+                return Flow::Cancel;
+            }
+            let factor = backs::explosion_factor(victim, event.source.damage_type);
+            if factor < 1.0 {
+                let harm = event.container.new_damage();
+                event.container.set_new_damage(harm * factor);
+            }
         }
         // Danmaku Power: a player's danmaku and magic hit harder. (Not a shot that does no harm, as a
         // snowball's, nor what they do to themselves.)
@@ -6339,7 +6613,8 @@ impl Hooks for Mod {
             && known(id).is_some_and(|k| k.doll.name == goals::GRAND_GUIGNOL)
             && let Some(dimension) = host.entity(id).and_then(|e| e.level(host)).map(|l| l.dimension_id().to_owned())
         {
-            set_health(host, &dimension, id, HEALTH);
+            let full = goals::base_health(goals::GRAND_GUIGNOL);
+            set_health(host, &dimension, id, full);
             return Flow::Cancel;
         }
         if event.kind != KIND || (known(id).is_none() && doll_of(host, id).is_none()) {
@@ -6390,9 +6665,6 @@ impl Hooks for Mod {
             return Flow::Continue;
         }
         if mission_shown(event.entity.id) {
-            return Flow::Cancel;
-        }
-        if remote::seen_through(event.entity.id) {
             return Flow::Cancel;
         }
         // A doll on the head isn't drawn from the eyes it sits over: it would fill the view.
@@ -6717,6 +6989,10 @@ mod tests {
             items,
             bound: 99 << 70 | 5,
             keep_rock: true,
+            no_deposit: true,
+            no_collect: false,
+            filter: { let mut f = vec![None; filter::CELLS]; f[2] = Some(ItemStack::new("minecraft:dirt", 5)); f },
+            whitelist: true,
             baubles: { let mut b = vec![None; goals::BAUBLE_SLOTS]; b[0] = Some(ItemStack::new("alice_dolls:mute_bauble", 1)); b },
             extensions: { let mut e = vec![None; remote::SLOTS]; e[8] = Some(ItemStack::new(remote::RECEIVER, 1)); e },
             anchor: Some([10, -40, 7]),
@@ -6758,6 +7034,8 @@ mod tests {
             favour: 5,
             form_level: 0,
             trades: Vec::new(),
+            filter: Vec::new(),
+            whitelist: false,
         };
         let item = &belongings(&k)[0];
         assert_eq!(extensions_in(item), extensions);
@@ -6925,9 +7203,9 @@ mod tests {
     #[test]
     fn each_level_adds_flat_then_a_tenth() {
         assert_eq!(goals::levelled_attack(5.0, 0), 5.0);
-        assert!((goals::levelled_attack(5.0, 1) - 8.8).abs() < 1e-4);
-        assert!((goals::levelled_attack(5.0, 2) - 12.98).abs() < 1e-4);
-        assert!((goals::levelled_health(30.0, 1) - 38.5).abs() < 1e-4);
+        assert!((goals::levelled_attack(5.0, 1) - 8.56).abs() < 1e-4);
+        assert!((goals::levelled_attack(5.0, 2) - 12.3692).abs() < 1e-4);
+        assert!((goals::levelled_health(30.0, 1) - 36.75).abs() < 1e-4);
         assert!((goals::level_boost(2) - 1.21).abs() < 1e-9);
     }
 
@@ -6943,8 +7221,19 @@ mod tests {
             favour: 777,
             form_level: 3,
             trades: Vec::new(),
+            filter: Vec::new(),
+            whitelist: false,
         };
         let item = &belongings(&k)[0];
+        assert_eq!(favour_in(item), (777, 3));
+        // An empty blacklist, the default, adds nothing; a filter comes back cell by cell.
+        assert!(!item.container().iter().any(|(i, _)| *i == FILTER_IN_ITEM));
+        let mut filter = vec![None; filter::CELLS];
+        filter[0] = Some(ItemStack::new("minecraft:dirt", 1));
+        filter[filter::CELLS - 1] = Some(ItemStack::new("minecraft:cobblestone", 3));
+        let k = Known { filter: filter.clone(), whitelist: true, ..k };
+        let item = &belongings(&k)[0];
+        assert_eq!(filter_in(item), (filter, true));
         assert_eq!(favour_in(item), (777, 3));
         assert_eq!(items_in(item, horai.slots), vec![None; horai.slots]);
         assert_eq!(baubles_in(item), vec![None; goals::BAUBLE_SLOTS]);
@@ -7042,9 +7331,11 @@ mod tests {
                 assert_ne!(a.item, b.item);
             }
         }
-        assert_eq!(health_of(doll_named(goals::GOLIATH).unwrap()), 66.0);
-        assert_eq!(health_of(doll_named(goals::NETHERITE_GOLIATH).unwrap()), 69.3);
-        assert_eq!(health_of(doll_named(goals::REIMU).unwrap()), 30.0);
+        assert_eq!(health_of(doll_named(goals::GOLIATH).unwrap()), 60.0);
+        assert_eq!(health_of(doll_named(goals::NETHERITE_GOLIATH).unwrap()), 63.0);
+        assert_eq!(health_of(doll_named(goals::REIMU).unwrap()), 24.0);
+        assert_eq!(health_of(doll_named(goals::HORAI).unwrap()), 14.0);
+        assert_eq!(health_of(doll_named(goals::MOSCOW).unwrap()), 14.0);
     }
 
     #[test]
@@ -7082,7 +7373,7 @@ mod tests {
         let nbt = doll_nbt(&DOLLS[1]);
         assert!(matches!(nbt.get(&"Silent".into()), Some(Tag::Byte(1))));
         assert!(matches!(nbt.get(&"CustomName".into()), Some(Tag::String(_))));
-        assert!(matches!(nbt.get(&"Health".into()), Some(Tag::Float(b)) if *b == 30.0f32.to_bits()));
+        assert!(matches!(nbt.get(&"Health".into()), Some(Tag::Float(b)) if *b == health_of(&DOLLS[1]).to_bits()));
     }
 
     #[test]
@@ -7134,6 +7425,12 @@ mod tests {
     fn the_gap_is_no_bauble_any_more() {
         assert!(!goals::is_bauble("alice_dolls:wireless_io"));
         assert!(goals::is_bauble("minecraft:totem_of_undying"));
+    }
+
+    #[test]
+    fn a_catch_gives_one_to_six_experience() {
+        let seen: std::collections::HashSet<u32> = (0..500).map(fishing_xp).collect();
+        assert_eq!(seen, (1..=6).collect());
     }
 
     #[test]
@@ -7244,16 +7541,9 @@ mod tests {
 
 /// Nitori's screen: a power bar beside it, as Mekanism's machines have, with her FE under the
 /// mouse, and her battery slot marked.
-fn nitori_screen(event: &mut ScreenRenderPostEvent<'_>, view: usize, fe: Option<(u32, u32)>) {
+fn nitori_screen(event: &mut ScreenRenderPostEvent<'_>, _view: usize, fe: Option<(u32, u32)>) {
     let [x, y, w, _] = event.screen.rect;
     let draw = &mut *event.draw;
-    // Her battery slot: the last cell of the bauble grid under her row, edged in power green.
-    let cell = goals::bauble_slot_cell(NITORI_BATTERY);
-    let i = view + cell;
-    let (sx, sy) = (x + 8.0 + 18.0 * (i % 9) as f32, y + 18.0 + 18.0 * (i / 9) as f32);
-    for r in [[sx - 1.0, sy - 1.0, 18.0, 1.0], [sx - 1.0, sy + 16.0, 18.0, 1.0], [sx - 1.0, sy, 1.0, 16.0], [sx + 16.0, sy, 1.0, 16.0]] {
-        draw.fill(r, 0xFF3B_FB98);
-    }
     let Some((have, max)) = fe else { return };
     // The bar: a frame, dark inside, green from the bottom.
     let (bx, by, bw, bh) = (x + w + 2.0, y + 4.0, 8.0, 60.0);

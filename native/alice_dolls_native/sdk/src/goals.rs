@@ -325,14 +325,14 @@ pub fn idle(id: u32) -> bool {
     IDLE.lock().is_ok_and(|i| i.contains(&id))
 }
 
-/// An attack at `level`: each level adds 3, then a tenth more of all of it.
+/// An attack at `level`: each level adds 3, then 7% more of all of it.
 pub fn levelled_attack(base: f32, level: u32) -> f32 {
-    (0..level).fold(base, |d, _| (d + 3.0) * 1.1)
+    (0..level).fold(base, |d, _| (d + 3.0) * 1.07)
 }
 
-/// Health at `level`: each level adds 5, then a tenth more of all of it.
+/// Health at `level`: each level adds 5, then 5% more of all of it.
 pub fn levelled_health(base: f32, level: u32) -> f32 {
-    (0..level).fold(base, |h, _| (h + 5.0) * 1.1)
+    (0..level).fold(base, |h, _| (h + 5.0) * 1.05)
 }
 
 /// How much better a doll at `level` does its work: a tenth more a level, compounded.
@@ -633,15 +633,28 @@ pub fn goliath_fury(health: f32, max: f32) -> f32 {
 pub const MEAL_TICKS: u32 = 6000;
 
 /// A player has 20 health: every doll has half as much again.
-pub const DOLL_HEALTH: f32 = 30.0;
-/// The Goliath doll has three times a player's, and a tenth more; the Netherite one 5% on that.
-pub const GOLIATH_HEALTH: f32 = 66.0;
-pub const NETHERITE_GOLIATH_HEALTH: f32 = 69.3;
+/// The character dolls (Marisa, Reimu, Alice and the rest).
+pub const DOLL_HEALTH: f32 = 24.0;
+/// The small dolls: Shanghai, the Horai, Ooedo, Germany, London, Russia and Moscow.
+pub const SMALL_DOLL_HEALTH: f32 = 14.0;
+pub const GOLIATH_HEALTH: f32 = 60.0;
+pub const NETHERITE_GOLIATH_HEALTH: f32 = 63.0;
 
 pub fn max_health(kind: Kind) -> f32 {
     match kind {
         Kind::Goliath => GOLIATH_HEALTH,
         Kind::NetheriteGoliath => NETHERITE_GOLIATH_HEALTH,
+        Kind::Shanghai | Kind::Horai | Kind::Ooedo | Kind::Germany | Kind::London | Kind::Russia | Kind::GrandGuignol => SMALL_DOLL_HEALTH,
+        _ => DOLL_HEALTH,
+    }
+}
+
+/// A doll's health at level 0, by its name.
+pub fn base_health(name: &str) -> f32 {
+    match name {
+        GOLIATH => GOLIATH_HEALTH,
+        NETHERITE_GOLIATH => NETHERITE_GOLIATH_HEALTH,
+        SHANGHAI | HORAI | DIAMOND_HORAI | NETHERITE_HORAI | OOEDO | GERMANY | LONDON | RUSSIA | MOSCOW | GRAND_GUIGNOL => SMALL_DOLL_HEALTH,
         _ => DOLL_HEALTH,
     }
 }
@@ -1861,6 +1874,9 @@ pub struct Drive {
     pub jump: bool,
     pub yaw: f32,
     pub pitch: f32,
+    /// She flies: no gravity, forward goes where her driver looks, jump climbs and `down` sinks.
+    pub fly: bool,
+    pub down: bool,
 }
 
 /// The dolls being driven: the api crate writes it, her goal moves her by it.
@@ -1885,6 +1901,27 @@ pub fn driven(id: u32) -> bool {
 
 /// A walking pace, in blocks a tick.
 pub const DRIVE_SPEED: f64 = 0.2;
+
+/// Flying: blocks a tick along the look, and up or down.
+pub const FLY_SPEED: f64 = 0.3;
+pub const FLY_CLIMB: f64 = 0.25;
+/// What a tick of flight costs her: 40 FE a second.
+pub const NITORI_FLY_FE: u32 = 2;
+
+/// Where `drive` moves a doll this tick: x, y and z in blocks. Walking it has no say in y.
+pub fn drive_move(drive: &Drive) -> [f64; 3] {
+    if !drive.fly {
+        let [x, z] = drive_push(drive);
+        return [x, 0.0, z];
+    }
+    let (f, l) = (f64::from(drive.forward), f64::from(drive.left));
+    let len = (f * f + l * l).sqrt();
+    let k = if len < 1e-3 { 0.0 } else { FLY_SPEED / len.max(1.0) };
+    let (sin, cos) = f64::from(drive.yaw).to_radians().sin_cos();
+    let (sp, cp) = f64::from(drive.pitch).to_radians().sin_cos();
+    let climb = f64::from(i8::from(drive.jump) - i8::from(drive.down)) * FLY_CLIMB;
+    [(l * cos - f * cp * sin) * k, -f * sp * k + climb, (f * cp * cos + l * sin) * k]
+}
 
 /// Where `drive` pushes a doll: x and z, in blocks a tick, no faster slantwise.
 pub fn drive_push(drive: &Drive) -> [f64; 2] {

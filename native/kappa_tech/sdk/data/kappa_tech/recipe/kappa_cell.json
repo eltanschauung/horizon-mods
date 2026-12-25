@@ -3,13 +3,13 @@
   "category": "misc",
   "pattern": [
     "GRG",
-    "RDR",
+    "RAR",
     "GRG"
   ],
   "key": {
     "G": "minecraft:gold_ingot",
     "R": "minecraft:redstone_block",
-    "D": "minecraft:diamond"
+    "A": "kappa_tech:kappa_alloy"
   },
   "result": {
     "id": "kappa_tech:kappa_cell",

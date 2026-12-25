@@ -44,9 +44,5 @@ The machine screens use Mekanism's GUI elements (panel, slots, bars, gauges, pro
 
 ## Vault Hunters
 
-The vaults (`mod/src/vault/`, `art/vault/`) come from **Vault Hunters** by Iskall85 and the Vault
-Hunters team, used with Iskall85's permission: the rooms, tunnels and themes (`rooms.bin`,
-`themes.bin`), the chests' loot and the altar's list (`loot.txt`, `altar.txt`), and the textures and
-models of the altar, obelisk, chests, crate, vault stones, rock and crystal, and the heart (its Giant's Heart), are converted from the
-3rd Edition by `tools/vault_data.py` and `tools/vault_art.py`. How a vault runs follows the mod's
-public Season 1 source, which is GPL-3.0; the code here is written anew for Horizon.
+The heart's texture (`art/heart/heart.png`) is the Giant's Heart of **Vault Hunters** by Iskall85
+and the Vault Hunters team, used with Iskall85's permission.
