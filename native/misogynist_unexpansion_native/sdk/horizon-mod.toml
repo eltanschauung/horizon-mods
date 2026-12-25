@@ -168,6 +168,6 @@ bindings = [{ name = "value", ty = "f32", value = "$value" }, { name = "fall", t
 id = "lunge-cooldown"
 kind = "HEAD"
 cancellable = true
-target = "horizon_client::game::enchant_effects::Game<'_>::post_piercing_attack"
+target = "horizon_client::game::enchant_effects::Game::post_piercing_attack"
 helper = "src/mixins/lunge_cooldown.rs"
 bindings = [{ name = "game", ty = "&crate::game::Game<'_>", value = "&*self" }]

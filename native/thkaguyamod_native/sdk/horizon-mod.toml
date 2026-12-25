@@ -27,7 +27,7 @@ id = "eye-off-the-minimap"
 kind = "HEAD"
 cancellable = true
 priority = 200
-target = "horizon_client::game::extras::Game<'_>::draw_extras"
+target = "horizon_client::game::extras::Game::draw_extras"
 helper = "src/mixins/eye_minimap.rs"
 bindings = [
     { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
@@ -38,14 +38,14 @@ bindings = [
 [[native.mixin]]
 id = "eye-before-a-death-is-told"
 kind = "HEAD"
-target = "horizon_client::game::native_hooks::base::Game<'_>::native_player_died"
+target = "horizon_client::game::native_hooks::base::Game::native_player_died"
 helper = "src/mixins/eye_death.rs"
 bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }, { name = "player", ty = "u128", value = "player" }]
 
 [[native.mixin]]
 id = "eye-after-a-death-is-told"
 kind = "HEAD"
-target = "horizon_client::game::scoreboard::Game<'_>::score_player_died"
+target = "horizon_client::game::scoreboard::Game::score_player_died"
 helper = "src/mixins/eye_after.rs"
 bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
 
