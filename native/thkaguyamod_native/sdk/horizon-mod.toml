@@ -14,17 +14,13 @@ mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 
 [[native.mixin]]
 id = "eye-off-the-locator-bar"
-kind = "HEAD"
-cancellable = true
-target = "horizon_client_lib::lan::waypoints::Waypoints::tick_level"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::lan_waypoints::Game::lan_update_waypoints"
+selector = "players.iter().filter(|(l, _)| *l == level).map(|(_, p)| p.clone()).collect()"
+ordinal = 0
+require = 1
 helper = "src/mixins/eye_locator.rs"
-bindings = [
-    { name = "waypoints", ty = "&mut Waypoints", value = "&mut *self" },
-    { name = "players", ty = "&[Player]", value = "players" },
-    { name = "away", ty = "&[(u128, u32)]", value = "away" },
-    { name = "respawned", ty = "&[u128]", value = "respawned" },
-    { name = "locator_bar", ty = "bool", value = "locator_bar" },
-]
+bindings = [{ name = "players", ty = "Vec<waypoints::Player>", value = "$value" }]
 
 [[native.mixin]]
 id = "eye-off-the-minimap"

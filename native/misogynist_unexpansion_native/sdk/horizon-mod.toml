@@ -149,10 +149,13 @@ bindings = [{ name = "key", ty = "&str", value = "_bound_key" }, { name = "query
 
 [[native.mixin]]
 id = "spear-stab"
-kind = "RETURN"
-target = "horizon_client_lib::spear::Kinetic::attack_animation"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::hand::Game::try_swing_hand"
+selector = "swing_duration(animation, dig_speed, fatigue)"
+ordinal = 0
+require = 1
 helper = "src/mixins/spear_stab.rs"
-bindings = [{ name = "value", ty = "SwingAnimation", value = "$value" }]
+bindings = [{ name = "duration", ty = "i32", value = "$value" }, { name = "animation", ty = "SwingAnimation", value = "animation" }]
 
 [[native.mixin]]
 id = "mace-fall"
