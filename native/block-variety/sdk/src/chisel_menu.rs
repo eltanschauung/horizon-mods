@@ -193,7 +193,8 @@ pub fn screen(menu: &str) -> Option<mod_api::Screen> {
     (menu == MENU).then(|| mod_api::Screen {
         width: 176.0,
         height: 222.0,
-        slots: vec![Some([8.0, 26.0])],
+        armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
+        slots: vec![Some(mod_api::ScreenSlot { no_item_icon: None, position: [8.0, 26.0] })],
         inventory_y: 140.0,
         inventory_x: 8.0,
         own_labels: false,

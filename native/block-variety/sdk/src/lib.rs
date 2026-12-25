@@ -212,6 +212,7 @@ impl Hooks for Mod {
 
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
         slabs::register(r);
+        r.menu_part(chisel_menu::MENU, ChiselLayout);
         let frame = r.block_entity_type("frame").blocks(groups::FRAMES).build();
         let trash = r
             .block_entity_type("item_trash_can")
@@ -482,5 +483,16 @@ mod tests {
         assert!(g.len() > 1);
         assert!(entries(g).is_empty());
         assert!(entries(group_of("minecraft:torch").unwrap()).len() > 1);
+    }
+}
+
+struct ChiselLayout;
+
+impl mod_api::MenuPart for ChiselLayout {
+    fn menu_subscribed(&self) -> &'static [Option<mod_api::HookId>] {
+        &[mod_api::hook_ids::menu_screen]
+    }
+    fn menu_screen(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::MenuScreenEvent<'_>) -> Option<mod_api::Screen> {
+        chisel_menu::screen(event.menu)
     }
 }

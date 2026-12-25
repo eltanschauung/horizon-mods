@@ -1,0 +1,14 @@
+[package]
+name = "upgrade-block-entities"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+horizon-core = { path = "../../../horizon/crates/horizon-core" }
+horizon-world = { path = "../../../horizon/crates/horizon-world" }
+
+[patch.crates-io]
+libmimalloc-sys = { path = "../../../horizon/third_party/libmimalloc-sys" }

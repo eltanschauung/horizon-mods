@@ -298,24 +298,33 @@ thread_local! {
 /// A server of drives alone, as the game's item store: each kind its drives hold one index, and
 /// one more, empty, to put new things in.
 pub struct DriveStore {
+    active: bool,
     level: LevelRef,
     base: [i32; 3],
 }
 
 impl DriveStore {
+    // The SDK resolves the level and rack mode only on acquisition. Cell-only
+    // and mixed racks expose no inventory and refuse transfers.
+    pub fn at(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Self {
+        Self::new(host, level, pos).unwrap_or(Self { level, base: pos, active: false })
+    }
+
     pub fn new(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option<Self> {
         let block = level.block(host, pos)?.id(host);
         let base = key_of(host, level, pos, &block)?;
         let (racks, _) = group(host, level, base)?;
-        (mode(host, level, &racks) == Mode::Drives).then_some(Self { level, base })
+        (mode(host, level, &racks) == Mode::Drives).then_some(Self { level, base, active: true })
     }
 
     fn drives(&self, host: &dyn ServerHost) -> Vec<(BlockEntityRef, usize, ItemStack, &'static crate::drive::Drive)> {
+        if !self.active { return Vec::new(); }
         group(host, self.level, self.base).map_or_else(Vec::new, |(racks, _)| drives_in(host, self.level, &racks))
     }
 
     /// Every kind held, with how many, read once a tick.
     fn entries(&self, host: &dyn ServerHost) -> std::rc::Rc<Vec<(ItemStack, u64)>> {
+        if !self.active { return std::rc::Rc::new(Vec::new()); }
         let dim = self.level.dimension_id().to_owned();
         let now = crate::ticks();
         if let Some(hit) = READ.with(|r| {
@@ -440,7 +449,7 @@ impl DriveStore {
 
 impl mod_api::ResourceHandler<ItemResource> for DriveStore {
     fn size(&self, host: &mut dyn ServerHost) -> usize {
-        self.entries(&*host).len() + 1
+        if self.active { self.entries(&*host).len() + 1 } else { 0 }
     }
     fn resource(&self, host: &mut dyn ServerHost, index: usize) -> Option<ItemResource> {
         self.entries(&*host).get(index).map(|e| ItemResource::of(&e.0))
@@ -453,7 +462,7 @@ impl mod_api::ResourceHandler<ItemResource> for DriveStore {
         (have + self.room(&*host, resource)).min(u64::from(u32::MAX)) as u32
     }
     fn is_valid(&self, host: &mut dyn ServerHost, _: usize, resource: &ItemResource) -> bool {
-        crate::drive::storable(&resource.item().id(&*host))
+        self.active && crate::drive::storable(&resource.item().id(&*host))
     }
     fn insert(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, _: usize, resource: &ItemResource, amount: u32) -> u32 {
         self.put(host, tx, resource, amount)

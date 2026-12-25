@@ -177,7 +177,8 @@ pub fn screen(block: &str) -> Option<Screen> {
     (block == BLOCK).then(|| Screen {
         width: 176.0,
         height: 166.0,
-        slots: vec![Some(SLOT_AT)],
+        armor_x: 0., armor_y: 0., offhand_x: 0., offhand_y: 0.,
+        slots: vec![Some(mod_api::ScreenSlot { no_item_icon: None, position: SLOT_AT })],
         inventory_y: 84.0,
         inventory_x: 8.0,
         own_labels: false,

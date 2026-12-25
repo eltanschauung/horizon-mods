@@ -15,24 +15,3 @@ justenoughitems = { version = "^1.2", optional = true }
 game = "26.3"
 horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
-
-[[native.mixin]]
-id = "upgrade-legacy-entity-type"
-kind = "RETURN"
-target = "horizon_client_lib::save::native_block_entity_type::read"
-helper = "src/mixins/legacy_id.rs"
-bindings = [{name="id",ty="Option<String>",value="$value"}]
-
-[[native.mixin]]
-id = "scaffold-climb"
-kind = "HEAD"
-target = "horizon_client_lib::motion::MotionWorld::effects_from_blocks"
-helper = "src/mixins/scaffold_climb.rs"
-bindings = [{name="world",ty="&mut MotionWorld<'_, '_, '_>",value="&mut *self"}]
-
-[[native.mixin]]
-id = "chisel-menu-screen"
-kind = "RETURN"
-target = "horizon_client::game::menu_screens::blockless_menu_screen"
-helper = "src/mixins/chisel_menu_screen.rs"
-bindings = [{name="value",ty="Option<mod_api::Screen>",value="$value"},{name="menu",ty="&str",value="_menu"}]

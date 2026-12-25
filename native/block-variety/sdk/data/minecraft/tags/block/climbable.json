@@ -1,0 +1,23 @@
+{
+  "replace": false,
+  "values": [
+    "block_variety:chisel_metals_aluminum_scaffold",
+    "block_variety:chisel_metals_bronze_scaffold",
+    "block_variety:chisel_metals_cobalt_scaffold",
+    "block_variety:chisel_metals_copper_scaffold",
+    "block_variety:chisel_metals_electrum_scaffold",
+    "block_variety:chisel_metals_gold_scaffold",
+    "block_variety:chisel_metals_invar_scaffold",
+    "block_variety:chisel_metals_iron_scaffold",
+    "block_variety:chisel_metals_lead_scaffold",
+    "block_variety:chisel_metals_nickel_scaffold",
+    "block_variety:chisel_metals_platinum_scaffold",
+    "block_variety:chisel_metals_silver_scaffold",
+    "block_variety:chisel_metals_steel_scaffold",
+    "block_variety:chisel_metals_tin_scaffold",
+    "block_variety:chisel_metals_uranium_scaffold",
+    "block_variety:chisel_technical_new_scaffoldlarge",
+    "block_variety:chisel_technical_scaffold",
+    "block_variety:chisel_technical_scaffoldtransparent"
+  ]
+}

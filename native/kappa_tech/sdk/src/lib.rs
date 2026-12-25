@@ -850,8 +850,8 @@ impl mod_api::Hooks for Mod {
             let cell_block = r.block_key(tier.block);
             r.block_container(&cell_block, tier.container());
             if tier.infinite {
-                r.block_capability(&mod_api::ENERGY, &cell_block, |_, _, _, _| {
-                    Some(Box::new(cell::InfiniteEnergy) as Box<dyn mod_api::EnergyHandler>)
+                r.block_capability(&mod_api::ENERGY, &cell_block, |_, _, _, _, _, offer| {
+                    offer.offer(|_, _| Box::new(cell::InfiniteEnergy));
                 });
                 r.item_capability(&mod_api::ITEM_ENERGY, tier.block, |_, _| {
                     Some(Box::new(cell::InfiniteEnergy) as Box<dyn mod_api::EnergyHandler>)
@@ -877,9 +877,8 @@ impl mod_api::Hooks for Mod {
                 });
             });
             // A server of drives alone is an item store; one of cells is none, as before.
-            r.block_capability_before_game(&mod_api::ITEMS, &block, |host, side, _, _| {
-                server::DriveStore::new(host, side.level, side.pos)
-                    .map(|h| Box::new(h) as Box<dyn mod_api::ResourceHandler<mod_api::ItemResource>>)
+            r.block_capability_before_game(&mod_api::ITEMS, &block, |_, _, _, _, _, offer| {
+                offer.offer(|host, side| Box::new(server::DriveStore::at(host, side.level, side.pos)));
             });
         }
         let server_block = r.block_key(server::SERVER);
