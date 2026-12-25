@@ -16,7 +16,7 @@ mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 id = "eye-off-the-locator-bar"
 kind = "OVERWRITE"
 target = "horizon_client::game::lan_waypoints::Game::lan_update_waypoints"
-fingerprint = "a31f59cf9241003635bc3243450dbc012cb172f9f9b695c26a775b9082e2b445"
+fingerprint = "91cd5f5ef5b979a25df8f4a8356a91f0d43a5a9a72e8fc6d8e4af53fa4b5bee9"
 helper = "src/mixins/eye_locator.rs"
 bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
 
