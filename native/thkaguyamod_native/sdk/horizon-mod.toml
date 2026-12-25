@@ -14,13 +14,11 @@ mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 
 [[native.mixin]]
 id = "eye-off-the-locator-bar"
-kind = "MODIFY_EXPRESSION_VALUE"
+kind = "OVERWRITE"
 target = "horizon_client::game::lan_waypoints::Game::lan_update_waypoints"
-selector = "players.iter().filter(|(l, _)| *l == level).map(|(_, p)| p.clone()).collect()"
-ordinal = 0
-require = 1
+fingerprint = "a31f59cf9241003635bc3243450dbc012cb172f9f9b695c26a775b9082e2b445"
 helper = "src/mixins/eye_locator.rs"
-bindings = [{ name = "players", ty = "Vec<waypoints::Player>", value = "$value" }]
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
 
 [[native.mixin]]
 id = "eye-off-the-minimap"
