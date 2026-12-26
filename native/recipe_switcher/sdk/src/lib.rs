@@ -4,9 +4,15 @@
 //!
 //! The game makes the first recipe that matches; the mixins in `src/mixins` find every one that
 //! matches, tell [`pick`] about them, and make the one picked.
+//!
+//! On a server (or for a guest in a LAN world) the server makes the result, so a choice is sent to
+//! it ([`CHOOSE`]) and kept there for that player. Mixins on the host's crafting tell [`acting`]
+//! whose grid it is; a guest's inventory grid is made again once their choice arrives. On the
+//! client the grid's matches are looked up as well, only to show the buttons.
 
 use mod_api::*;
 use std::collections::HashMap;
+use std::cell::Cell;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -19,6 +25,99 @@ pub type Choice = (String, String, u32);
 static LAST: Mutex<Option<(Vec<Choice>, Instant, String)>> = Mutex::new(None);
 /// The recipe chosen for each set of recipes that clash, by the set's key.
 static CHOSEN: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+/// Each player's choices on this server, by player and the set's key.
+static CHOSEN_BY: LazyLock<Mutex<HashMap<u128, HashMap<String, String>>>> = LazyLock::new(Default::default);
+/// Players whose inventory grid is to be made again, their choice having changed.
+static REFRESH: Mutex<Vec<u128>> = Mutex::new(Vec::new());
+/// Choices made on this client, still to send to the server: (set's key, recipe id).
+static OUTBOX: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+/// The channel a client tells the server its choice on.
+pub const CHOOSE: &str = "recipe_switcher:choose";
+const MOST_SETS: usize = 256;
+const MOST_PLAYERS: usize = 512;
+
+thread_local! {
+    /// Whose grid the host is making a result for: a guest, or none for this game's own player.
+    static ACTING: Cell<Option<u128>> = const { Cell::new(None) };
+}
+
+/// This game's own player, once known.
+static LOCAL: Mutex<Option<u128>> = Mutex::new(None);
+
+/// The mixins: the next grid is `who`'s (none: this game's own player).
+pub fn acting(who: Option<u128>) {
+    ACTING.with(|a| a.set(who));
+}
+
+/// Whose grid it is when it isn't this game's own player's.
+fn someone_else() -> Option<u128> {
+    let who = ACTING.with(Cell::get)?;
+    (LOCAL.lock().ok().and_then(|l| *l) != Some(who)).then_some(who)
+}
+
+/// The choice for the set `key` of whoever's grid it is.
+fn chosen(key: &str) -> Option<String> {
+    match someone_else() {
+        Some(who) => CHOSEN_BY.lock().ok()?.get(&who)?.get(key).cloned(),
+        None => CHOSEN.lock().ok()?.get(key).cloned(),
+    }
+}
+
+/// The server heard `who` choose recipe `id` for the set `key`.
+pub fn chosen_by(who: u128, key: &str, id: &str) {
+    if key.len() > 4096 || id.len() > 256 {
+        return;
+    }
+    let Ok(mut all) = CHOSEN_BY.lock() else { return };
+    if !all.contains_key(&who) && all.len() >= MOST_PLAYERS {
+        return;
+    }
+    let mine = all.entry(who).or_default();
+    if mine.len() >= MOST_SETS && !mine.contains_key(key) {
+        return;
+    }
+    mine.insert(key.to_owned(), id.to_owned());
+    if let Ok(mut r) = REFRESH.lock()
+        && !r.contains(&who)
+        && r.len() < 64
+    {
+        r.push(who);
+    }
+}
+
+/// The players whose inventory grid is to be made again.
+pub fn take_refreshes() -> Vec<u128> {
+    REFRESH.lock().map(|mut r| std::mem::take(&mut *r)).unwrap_or_default()
+}
+
+/// A choice on the wire: the set's key, a 0 byte, the recipe id.
+pub fn encode(key: &str, id: &str) -> Vec<u8> {
+    let mut out = key.as_bytes().to_vec();
+    out.push(0);
+    out.extend(id.as_bytes());
+    out
+}
+
+pub fn decode(bytes: &[u8]) -> Option<(String, String)> {
+    let at = bytes.iter().position(|b| *b == 0)?;
+    let key = std::str::from_utf8(&bytes[..at]).ok()?;
+    let id = std::str::from_utf8(&bytes[at + 1..]).ok()?;
+    (!key.is_empty() && !id.is_empty()).then(|| (key.to_owned(), id.to_owned()))
+}
+
+struct ChoosePacket;
+
+impl IPayloadHandler for ChoosePacket {
+    fn handle(&self, bytes: PayloadBytes, context: &mut dyn IPayloadContext) -> Result<(), PayloadHandleError> {
+        if let Ok(player) = context.player()
+            && let Some((key, id)) = decode(&bytes.0)
+        {
+            chosen_by(player.uuid(), &key, &id);
+        }
+        Ok(())
+    }
+}
+
 /// How long after a grid was matched its buttons still show.
 const FRESH: Duration = Duration::from_millis(400);
 const MOST: usize = 8;
@@ -33,13 +132,10 @@ pub fn key_of(choices: &[Choice]) -> String {
 /// The mixin: a grid matched every one of `choices`. Which of them it makes.
 pub fn pick(choices: Vec<Choice>) -> usize {
     let key = key_of(&choices);
-    let at = CHOSEN
-        .lock()
-        .ok()
-        .and_then(|c| c.get(&key).cloned())
-        .and_then(|id| choices.iter().position(|c| c.0 == id))
-        .unwrap_or(0);
-    if let Ok(mut last) = LAST.lock() {
+    let at = chosen(&key).and_then(|id| choices.iter().position(|c| c.0 == id)).unwrap_or(0);
+    if someone_else().is_none()
+        && let Ok(mut last) = LAST.lock()
+    {
         *last = Some((choices, Instant::now(), key));
     }
     at
@@ -49,6 +145,11 @@ pub fn pick(choices: Vec<Choice>) -> usize {
 pub fn choose(key: &str, id: &str) {
     if let Ok(mut c) = CHOSEN.lock() {
         c.insert(key.to_owned(), id.to_owned());
+    }
+    if let Ok(mut o) = OUTBOX.lock()
+        && o.len() < 16
+    {
+        o.push((key.to_owned(), id.to_owned()));
     }
 }
 
@@ -89,6 +190,25 @@ struct Mod;
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn register(&self, reg: &mut dyn Registrar, _: &RegistrationContext) {
+        let mut handlers = reg.payload_handlers();
+        let payloads = handlers.registrar("1");
+        payloads.optional().play_to_server(PayloadId(CHOOSE.into()), std::sync::Arc::new(ChoosePacket));
+    }
+
+    fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
+        let me = host.local_player().map(|p| p.uuid());
+        if let Ok(mut l) = LOCAL.lock()
+            && *l != me
+        {
+            *l = me;
+        }
+        let out: Vec<(String, String)> = OUTBOX.lock().map(|mut o| std::mem::take(&mut *o)).unwrap_or_default();
+        for (key, id) in out {
+            let _ = host.send_payload_to_server(&PayloadId(CHOOSE.into()), PayloadBytes(encode(&key, &id)));
+        }
+    }
+
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
         if !crafting_screen(event.screen) {
             return;
@@ -154,6 +274,28 @@ mod tests {
         assert_eq!(pick(turned), 0);
         let (shown, at, _) = showing().unwrap();
         assert_eq!((shown.len(), at), (2, 0));
+    }
+
+    #[test]
+    fn each_player_on_a_server_has_their_own_choice() {
+        let set = vec![c("x:one", "x:one"), c("x:two", "x:two")];
+        let key = key_of(&set);
+        chosen_by(7, &key, "x:two");
+        acting(Some(7));
+        assert_eq!(pick(set.clone()), 1);
+        acting(Some(8));
+        assert_eq!(pick(set.clone()), 0);
+        // This game's own player, named by id, uses this game's choices.
+        *LOCAL.lock().unwrap() = Some(8);
+        choose(&key, "x:two");
+        assert_eq!(pick(set.clone()), 1);
+        *LOCAL.lock().unwrap() = None;
+        OUTBOX.lock().unwrap().clear();
+        CHOSEN.lock().unwrap().clear();
+        acting(None);
+        assert_eq!(take_refreshes(), vec![7]);
+        assert_eq!(decode(&encode("a|b", "a")), Some(("a|b".into(), "a".into())));
+        assert_eq!(decode(b"nozero"), None);
     }
 
     #[test]

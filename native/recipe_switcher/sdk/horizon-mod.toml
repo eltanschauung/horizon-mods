@@ -1,7 +1,7 @@
 id = "recipe_switcher"
 name = "Recipe Switcher"
-version = "0.1.0"
-description = "When a crafting grid matches more than one recipe, pick which one it makes from a row of buttons over the crafting screen, as Polymorph does."
+version = "0.2.0"
+description = "When a crafting grid matches more than one recipe, pick which one it makes from a row of buttons over the crafting screen, as Polymorph does. Works on servers too."
 authors = ["mxpbxb"]
 license = "MIT"
 api = "0.2"
@@ -41,3 +41,69 @@ cancellable = true
 target = "horizon_client::crafting::mod_kinds::Recipes::find_with_dimensions"
 helper = "src/mixins/make_chosen.rs"
 bindings = [{ name = "recipes", ty = "&Recipes", value = "&*self" }]
+
+[[native.mixin]]
+id = "c-who-crafts-menu"
+kind = "HEAD"
+target = "horizon_client::menu::Menu::recompute"
+helper = "src/mixins/who_guest.rs"
+bindings = [{ name = "env", ty = "&Env<'_>", value = "env" }]
+
+[[native.mixin]]
+id = "c-who-takes-menu"
+kind = "HEAD"
+target = "horizon_client::menu::crafting_take::Menu::on_take"
+helper = "src/mixins/who_guest.rs"
+bindings = [{ name = "env", ty = "&Env<'_>", value = "env" }]
+
+[[native.mixin]]
+id = "d-who-crafts-guest-grid"
+kind = "HEAD"
+target = "horizon_client::game::lan_crafting::Game::guest_craft_result"
+helper = "src/mixins/who_guest_grid.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "conn", ty = "u32", value = "conn" },
+]
+
+[[native.mixin]]
+id = "e-who-crafts-here"
+kind = "HEAD"
+target = "horizon_client::game::inventory_slots::Game::craft_recipe"
+helper = "src/mixins/who_here.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "f-buttons-on-a-server"
+kind = "HEAD"
+target = "horizon_client::game::inventory_slots::Game::craft_result"
+helper = "src/mixins/show_on_server.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "g-remake-chosen-grids"
+kind = "HEAD"
+target = "horizon_client::game::lan_crafting::Game::lan_tables_tick"
+helper = "src/mixins/refresh.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "h-crafter-crafts-here"
+kind = "HEAD"
+target = "horizon_client::game::machines::crafter::Game::crafter_dispense"
+helper = "src/mixins/who_here.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "i-crafter-shows-here"
+kind = "HEAD"
+target = "horizon_client::game::machines::crafter::Game::crafter_result"
+helper = "src/mixins/who_here.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "j-mods-ask-here"
+kind = "HEAD"
+target = "horizon_client::game::native_recipes::Game::level_recipe_for"
+helper = "src/mixins/who_here.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
