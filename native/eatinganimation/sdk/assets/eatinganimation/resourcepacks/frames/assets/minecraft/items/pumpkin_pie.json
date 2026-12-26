@@ -1,0 +1,34 @@
+{
+  "model": {
+    "type": "minecraft:range_dispatch",
+    "property": "minecraft:use_duration",
+    "remaining": false,
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/pumpkin_pie"
+    },
+    "entries": [
+      {
+        "threshold": 11,
+        "model": {
+          "type": "minecraft:model",
+          "model": "eatinganimation:item/pumpkin_pie_eating_0"
+        }
+      },
+      {
+        "threshold": 21,
+        "model": {
+          "type": "minecraft:model",
+          "model": "eatinganimation:item/pumpkin_pie_eating_1"
+        }
+      },
+      {
+        "threshold": 27,
+        "model": {
+          "type": "minecraft:model",
+          "model": "eatinganimation:item/pumpkin_pie_eating_2"
+        }
+      }
+    ]
+  }
+}
