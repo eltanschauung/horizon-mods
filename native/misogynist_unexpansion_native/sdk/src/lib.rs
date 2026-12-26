@@ -7,8 +7,7 @@
 //!   them so, even on a server without this mod).
 //! - Kelp only in warm, lukewarm and frozen oceans, in new terrain (the mixin `kelp-biomes`);
 //!   crafted from seagrass and bone meal.
-//! - Animals make their classic sounds: no sound variants, and babies sound as they did (the mixin
-//!   `classic-sounds`).
+//! - The classic voice pack gives adults and babies the original sounds without changing pitch.
 //! - Enchanting costs the full level it asks for: a level 30 enchantment takes 30 levels
 //!   (`enchant.rs`, and the mixin `half-level-enchant` in single player).
 //! - Shields block half the damage (mixin `shield-half-block`). Crossbow rockets spare their shooter
@@ -461,6 +460,20 @@ impl Hooks for Mod {
     /// of the pack screen while `old_water.cfg` wants them. Read as the game starts, so a change to
     /// them takes a restart.
     fn add_pack_finders(&self, host: HostSide<'_>, event: &mut mod_api::AddPackFindersEvent<'_>) {
+        if event.packs.pack_type() == mod_api::PackType::ServerData {
+            // Change just these vanilla sound sets, leaving pitch, timing, explicit
+            // /playsound events and sounds from unrelated entities alone.
+            let location = mod_api::Identifier::parse(
+                "misogynist_unexpansion_native:data/misogynist_unexpansion_native/datapacks/classic_voices",
+            ).unwrap();
+            let mut pack = mod_api::PackRegistration::new(location, mod_api::PackType::ServerData, Text::literal("Classic voices"));
+            pack.always_active = true;
+            pack.hidden = true;
+            if let Err(error) = event.packs.add_pack_finders(pack) {
+                eprintln!("Classic voice pack registration failed: {error:?}");
+            }
+            return;
+        }
         let HostSide::Client(_) = host else { return };
         if event.packs.pack_type() != mod_api::PackType::ClientResources {
             return;

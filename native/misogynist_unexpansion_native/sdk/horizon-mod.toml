@@ -55,13 +55,6 @@ helper = "src/mixins/no_sculk_resource.rs"
 bindings = [{ name = "value", ty = "String", value = "$value" }]
 
 [[native.mixin]]
-id = "classic-sounds"
-kind = "RETURN"
-target = "horizon_client_lib::mob_variants::sound_id"
-helper = "src/mixins/classic_sounds.rs"
-bindings = [{ name = "value", ty = "String", value = "$value" }, { name = "species", ty = "crate::mobs::Species", value = "_species" }, { name = "kind", ty = "&str", value = "_kind" }]
-
-[[native.mixin]]
 id = "original-variants"
 kind = "RETURN"
 target = "horizon_client_lib::mob_variants::index"
