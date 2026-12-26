@@ -55,13 +55,6 @@ helper = "src/mixins/no_sculk_resource.rs"
 bindings = [{ name = "value", ty = "String", value = "$value" }]
 
 [[native.mixin]]
-id = "original-variants"
-kind = "RETURN"
-target = "horizon_client_lib::mob_variants::index"
-helper = "src/mixins/original_variants.rs"
-bindings = [{ name = "value", ty = "u8", value = "$value" }, { name = "s", ty = "crate::mobs::Species", value = "_species" }]
-
-[[native.mixin]]
 id = "half-level-enchant-before"
 kind = "HEAD"
 target = "horizon_client::game::stations::Game::click_enchant"
