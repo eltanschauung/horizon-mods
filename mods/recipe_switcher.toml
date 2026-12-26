@@ -7,7 +7,7 @@ When the crafting grid matches more than one recipe, small item buttons show abo
 
 The choice is kept for that set of clashing recipes until you pick another, so the next craft with the same items makes the same thing. Until you choose, the grid makes what the game would make on its own.
 
-Works in the inventory grid and on a crafting table, in single player and for the host of a LAN world. Players on a dedicated server, or guests in someone else's LAN world, get the game's usual result for now.
+Works in the inventory grid and on a crafting table: in single player, on a dedicated server and in a LAN world. On a server each player's choices are their own. The server needs the mod too; on a server without it the buttons still show, but the grid makes the game's usual result.
 
 The idea comes from Polymorph by TheIllusiveC4; no code of Polymorph is included.
 
@@ -19,6 +19,14 @@ license = "MIT"
 source = "https://github.com/mxpbxb/recipe-switcher"
 categories = ["utility"]
 tags = ["crafting", "recipes"]
+
+[[versions]]
+version = "0.2.0"
+published = "2026-12-26"
+game = "26.3"
+file = "recipe_switcher-0.2.0.hmod"
+sha256 = "b5f6806fac5da52ee55c8496e1063e0101c7203d2eb1eef7775ccd1c24822ddf"
+changelog = "Choices work on dedicated servers and for guests in LAN worlds: your pick is sent to the server and kept for you, and the buttons show there too."
 
 [[versions]]
 version = "0.1.0"
