@@ -2,13 +2,13 @@
 //! of buttons over the crafting screen, and the one you click is what the grid makes, as Polymorph
 //! (by TheIllusiveC4) does. The choice is kept for that set of recipes until you pick another.
 //!
-//! The game makes the first recipe that matches; the mixins in `src/mixins` find every one that
+//! The game makes the first recipe that matches; the hooks in `src/mixins` find every one that
 //! matches, tell [`pick`] about them, and make the one picked.
 //!
 //! On a server (or for a guest in a LAN world) the server makes the result, so a choice is sent to
-//! it ([`CHOOSE`]) and kept there for that player. Mixins on the host's crafting tell [`acting`]
-//! whose grid it is; a guest's inventory grid is made again once their choice arrives. On the
-//! client the grid's matches are looked up as well, only to show the buttons.
+//! it ([`CHOOSE`]) and kept there for that player. The hooks tell [`acting`] whose grid it is; a
+//! guest's inventory grid is made again once their choice arrives. On the client the grid's
+//! matches are looked up as well, only to show the buttons.
 
 use mod_api::*;
 use std::collections::HashMap;
@@ -83,6 +83,11 @@ pub fn chosen_by(who: u128, key: &str, id: &str) {
     {
         r.push(who);
     }
+}
+
+/// Whether player `who` chose a recipe for any set on this server.
+pub fn has_choices(who: u128) -> bool {
+    CHOSEN_BY.lock().is_ok_and(|all| all.get(&who).is_some_and(|mine| !mine.is_empty()))
 }
 
 /// The players whose inventory grid is to be made again.

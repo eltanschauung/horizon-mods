@@ -13,97 +13,35 @@ game = "26.3"
 horizon = "71156c86c351fa42a77f616c8422412eaaae0760"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 
-[[native.module]]
-id = "switcher-state"
-file = "crates/horizon-client/src/crafting/mod_kinds.rs"
-name = "recipe_switcher"
-source = "src/mixins/support.rs"
-
 [[native.mixin]]
-id = "a-find-every-match"
-kind = "HEAD"
-target = "horizon_client::crafting::mod_kinds::Recipes::find_with_dimensions"
-helper = "src/mixins/find_all.rs"
-bindings = [
-    { name = "recipes", ty = "&Recipes", value = "&*self" },
-    { name = "context", ty = "&LoopContext", value = "context" },
-    { name = "grid", ty = "&[Option<ItemStack>]", value = "grid" },
-    { name = "size", ty = "usize", value = "size" },
-    { name = "width", ty = "usize", value = "width" },
-    { name = "height", ty = "usize", value = "height" },
-    { name = "map_scale", ty = "&dyn Fn(i32) -> Option<u8>", value = "map_scale" },
-]
-
-[[native.mixin]]
-id = "b-make-the-chosen-one"
+id = "a-this-grid-makes-the-choice"
 kind = "HEAD"
 cancellable = true
-target = "horizon_client::crafting::mod_kinds::Recipes::find_with_dimensions"
-helper = "src/mixins/make_chosen.rs"
-bindings = [{ name = "recipes", ty = "&Recipes", value = "&*self" }]
-
-[[native.mixin]]
-id = "c-who-crafts-menu"
-kind = "HEAD"
-target = "horizon_client::menu::Menu::recompute"
-helper = "src/mixins/who_guest.rs"
-bindings = [{ name = "env", ty = "&Env<'_>", value = "env" }]
-
-[[native.mixin]]
-id = "c-who-takes-menu"
-kind = "HEAD"
-target = "horizon_client::menu::crafting_take::Menu::on_take"
-helper = "src/mixins/who_guest.rs"
-bindings = [{ name = "env", ty = "&Env<'_>", value = "env" }]
-
-[[native.mixin]]
-id = "d-who-crafts-guest-grid"
-kind = "HEAD"
-target = "horizon_client::game::lan_crafting::Game::guest_craft_result"
-helper = "src/mixins/who_guest_grid.rs"
-bindings = [
-    { name = "game", ty = "&Game<'_>", value = "&*self" },
-    { name = "conn", ty = "u32", value = "conn" },
-]
-
-[[native.mixin]]
-id = "e-who-crafts-here"
-kind = "HEAD"
 target = "horizon_client::game::inventory_slots::Game::craft_recipe"
-helper = "src/mixins/who_here.rs"
+helper = "src/mixins/make_here.rs"
 bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
 
 [[native.mixin]]
-id = "f-buttons-on-a-server"
+id = "b-buttons-on-a-server"
 kind = "HEAD"
 target = "horizon_client::game::inventory_slots::Game::craft_result"
 helper = "src/mixins/show_on_server.rs"
 bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
 
 [[native.mixin]]
-id = "g-remake-chosen-grids"
+id = "c-guest-grid-makes-the-choice"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::lan_crafting::Game::guest_craft_result"
+helper = "src/mixins/guest_grid.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "conn", ty = "u32", value = "conn" },
+]
+
+[[native.mixin]]
+id = "d-guests-grids-make-their-choices"
 kind = "HEAD"
 target = "horizon_client::game::lan_crafting::Game::lan_tables_tick"
 helper = "src/mixins/refresh.rs"
 bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
-
-[[native.mixin]]
-id = "h-crafter-crafts-here"
-kind = "HEAD"
-target = "horizon_client::game::machines::crafter::Game::crafter_dispense"
-helper = "src/mixins/who_here.rs"
-bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
-
-[[native.mixin]]
-id = "i-crafter-shows-here"
-kind = "HEAD"
-target = "horizon_client::game::machines::crafter::Game::crafter_result"
-helper = "src/mixins/who_here.rs"
-bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
-
-[[native.mixin]]
-id = "j-mods-ask-here"
-kind = "HEAD"
-target = "horizon_client::game::native_recipes::Game::level_recipe_for"
-helper = "src/mixins/who_here.rs"
-bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
