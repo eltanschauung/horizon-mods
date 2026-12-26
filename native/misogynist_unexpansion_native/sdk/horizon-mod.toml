@@ -133,13 +133,6 @@ helper = "src/mixins/shield_half_block.rs"
 bindings = [{ name = "value", ty = "Option<std::borrow::Cow<'_, horizon_client::items::BlocksAttacks>>", value = "$value" }]
 
 [[native.mixin]]
-id = "piercing-with-multishot"
-kind = "RETURN"
-target = "horizon_items::enchant_compatibility::compatible"
-helper = "src/mixins/piercing_with_multishot.rs"
-bindings = [{ name = "value", ty = "bool", value = "$value" }, { name = "a", ty = "&str", value = "_a" }, { name = "b", ty = "&str", value = "_b" }]
-
-[[native.mixin]]
 id = "keybind-search-by-key"
 kind = "HEAD"
 cancellable = true
