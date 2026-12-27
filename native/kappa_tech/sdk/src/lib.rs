@@ -22,9 +22,12 @@
 mod cell;
 mod chests;
 mod terminal;
+mod drops;
+mod terminal_tools;
 mod converter;
 mod infuser;
 pub mod vexp;
+pub mod vexp_rest;
 pub mod fairies;
 mod jars;
 pub mod machines;
@@ -35,7 +38,11 @@ mod gui_kit;
 mod screens;
 mod energies;
 mod altar_schematic;
+mod portal_schematic;
 mod shrine;
+mod altar_screen;
+mod face_screen;
+mod faces;
 mod gadget;
 mod shrine_net;
 mod guide;
@@ -45,6 +52,7 @@ mod guide_recipes;
 mod server;
 mod drive;
 pub mod hearts;
+mod pe_apple;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -67,13 +75,15 @@ struct Mod;
 const DOLL_KINDS: [&str; 2] = ["alice_dolls:doll", "minecraft:chicken"];
 const DOLL_OWNER_TAG: &str = "alice_dolls.owner.";
 
-/// Nitori's PE Generators: (item, kind, most PE, seconds idle before it fills, seconds a point).
-/// Alice Dolls fills and spends them; these numbers are hers.
-pub const PE_GENERATORS: [(&str, &str, u32, u32, u32); 3] = [
-    ("kappa_tech:pe_generator_recharge", "Recharge", 6, 3, 2),
-    ("kappa_tech:pe_generator_balanced", "Balanced", 10, 5, 4),
-    ("kappa_tech:pe_generator_capacity", "Capacity", 16, 10, 6),
+/// Nitori's PE Generators: (item, kind, most PE, seconds idle before it fills, seconds a fill of 10).
+/// Alice Dolls fills and spends them; these numbers are hers. The Max PE Generator is creative's.
+pub const PE_GENERATORS: [(&str, &str, u32, u32, u32); 4] = [
+    ("kappa_tech:pe_generator_recharge", "Recharge", 60, 3, 2),
+    ("kappa_tech:pe_generator_balanced", "Balanced", 100, 5, 4),
+    ("kappa_tech:pe_generator_capacity", "Capacity", 160, 10, 6),
+    (MAX_PE_GENERATOR, "Max", 250, 0, 0),
 ];
+pub const MAX_PE_GENERATOR: &str = "kappa_tech:pe_generator_creative";
 
 /// A PE Generator's kind under its name, what it holds, and what it does.
 fn pe_lines(id: &str, stack: &ItemStack) -> Option<Vec<String>> {
@@ -88,20 +98,23 @@ fn pe_lines(id: &str, stack: &ItemStack) -> Option<Vec<String>> {
         _ => 0,
     };
     let (pe, primed) = (int("kappa_pe"), int("kappa_pe_primed") != 0);
+    if id == MAX_PE_GENERATOR {
+        return Some(vec![format!("§d{kind}"), format!("§7{max} / {max} PE"), "§7Creative only: always full, it never runs down".to_owned()]);
+    }
     let mut lines = vec![format!("§b{kind}"), format!("§7{pe} / {max} PE")];
     if primed {
-        lines.push(format!("§7Fills itself: a point every {every}s, {wait}s after she last flew"));
+        lines.push(format!("§7Fills itself: 10 PE every {every}s, {wait}s after she last flew"));
     } else {
-        lines.push("§7Put it in a Nitori Doll's slots: she fills it from point items in her inventory".to_owned());
+        lines.push("§7Put it in a Nitori Doll's slots: she fills it from point items in her inventory, 10 PE each".to_owned());
     }
-    lines.push("§7While it holds PE, Nitori flies for free: a point every 20 seconds aloft".to_owned());
+    lines.push("§7While it holds PE, Nitori flies for free: a PE every 2 seconds aloft".to_owned());
     Some(lines)
 }
 
 pub fn tooltip_for(item: &str) -> Option<&'static str> {
     Some(match item {
         server::SERVER => "A rack for 20 Kappa Cells or Kappa Drives, never both, three blocks tall. Racks side by side join as one, and every fifth holds 10 more",
-        "kappa_tech:pe_generator_recharge" | "kappa_tech:pe_generator_balanced" | "kappa_tech:pe_generator_capacity" => {
+        "kappa_tech:pe_generator_recharge" | "kappa_tech:pe_generator_balanced" | "kappa_tech:pe_generator_capacity" | MAX_PE_GENERATOR => {
             "Goes in a Nitori Doll's slots: while it holds Point Energy she flies for free"
         }
         guide::GUIDE => "Nitori's notes on all of Kappa Tech, with pictures and recipes. Right-click to read",
@@ -115,10 +128,10 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         CELL => "Holds 6,400,000 FE, as an Advanced Energy Cube",
         UPGRADED_CELL => "Holds 25,600,000 FE, as an Elite Energy Cube",
         GIGA_CELL => "Holds 102,400,000 FE, as an Ultimate Energy Cube",
-        machines::CREATIVE_CELL => "Creative only: a Giga Kappa Cell that comes full",
+        machines::CREATIVE_CELL => "Old creative cell: a Giga Kappa Cell that comes full (the creative tab now has a full Giga Kappa Cell)",
         machines::INFINITE_CELL => "Creative only: never runs out, as Mekanism's Creative Energy Cube",
-        SOLAR => "Makes 20 FE a tick in sunlight with open sky above it, a fifth of that in rain",
-        WIND => "Makes 24 FE a tick at Y 24, rising to 192 FE a tick at Y 255. Needs 4 blocks of open air above it",
+        SOLAR => "Makes 5 FE a tick in sunlight with open sky above it, a fifth of that in rain",
+        WIND => "Makes 4 FE a tick at Y 24, rising to 16 FE a tick at Y 255. Needs 4 blocks of open air above it",
         GIGA_ALLOY => "Upgraded Kappa Alloy infused with 80 diamond infuse. Crafts the Giga Kappa Cell",
         infuser::INFUSER => "Infuses items, as Mekanism's: Kappa Alloy and diamonds make Upgraded Kappa Alloy. 20 FE a tick",
         converter::CONVERTER => "Makes Virtual Experience: 1 level from 500,000 FE, or from a max point and a power item. Brooms, spells and gaps spend it",
@@ -128,14 +141,16 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         ENERGY_PIPE => "Carries up to 6,400 FE a tick between energy blocks. The Kappa Wrench sets each end: giving, pulling or disconnected",
         ITEM_PIPE => "Carries items, 8 each half second. The Kappa Wrench sets each end: giving, pulling or disconnected",
         GAS_PIPE => "Joins burning furnaces, blast furnaces and smokers to Kappa Boilers, which they heat for nothing, and boilers to Moisture Turbines",
-        TURBINE => "Turns a Kappa Boiler's steam into power (beside it or on gas pipes). Each side in water gives a little power too",
-        WRENCH => "Right-click a block beside a pipe: the pipes pull from it, or stop. On a pipe: what it joins",
+        TURBINE => "Turns a Kappa Boiler's steam into power (beside it or on gas pipes). Each side in water gives a little power too, 7% more for each other turbine in water joined to it",
+        WRENCH => "On a pipe's end: giving, pulling or disconnected. Sneak + right-click any block's face: its face menu (no pipes, auto-empty, fill, what it takes, set items)",
+        faces::UNIVERSAL => "Power from a Universal Controller's racks to every block it touches (turn it off in a face's wrench menu). Never pulls items: a terminal on it shows the racks' items, and a face's wrench menu sends them. Carries nothing without a controller",
+        faces::CONTROLLER => "Energy pipes and network cables from Kappa Servers go into its gold ports (top and back): cell racks give power, drive racks items. Universal pipes join its teal faces",
         "kappa_tech:basic_pipe_upgrade" => "Use it on a pulling pipe end: 16,384 FE a tick, 16 items every 10 ticks",
         "kappa_tech:improved_pipe_upgrade" => "Use it on a pulling pipe end: 32,768 FE a tick, 16 items every 5 ticks",
         "kappa_tech:advanced_pipe_upgrade" => "Use it on a pulling pipe end: 65,536 FE a tick, 32 items every 5 ticks",
         "kappa_tech:ultimate_pipe_upgrade" => "Use it on a pulling pipe end: 131,072 FE a tick, 64 items a tick",
         "kappa_tech:infinity_pipe_upgrade" => "Use it on a pulling pipe end: all the power and 4,096 items a tick. Creative only",
-        terminal::TERMINAL => "Shows every container its Network Cables reach (and those beside it) as one store: search, sort, take and put away, and craft from it. JEI's + fills the grid from it",
+        terminal::TERMINAL => "Shows every container its Network Cables reach (and those beside it) as one store: search, sort, take and put away, and craft from it. JEI's + fills the grid from it. Runs on power: a charge slot, an energy furnace and an anvil beside the grid",
         terminal::CABLE => "Joins chests and other containers to a Kappa Terminal",
         "kappa_tech:iron_chest" => "54 slots. Upgrade it in place with an Iron to Gold Chest Upgrade",
         "kappa_tech:gold_chest" => "81 slots. Upgrade it in place with a Gold to Diamond Chest Upgrade",
@@ -153,14 +168,17 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         "kappa_tech:remote_receiver" => "Goes in a Nitori Doll's extension row: she answers your Remote Controller",
         "kappa_tech:camera_extension" => "Goes beside her Remote Receiver: you see through her eyes while you drive her",
         gadget::GADGET => "Builds the block you pick in many shapes at once, as far as 32 blocks away",
+        pe_apple::PE_APPLE => "Eat it to turn 3 VEXP into PE for your heart: 3 for the smallest heart, more for bigger ones. You need 3 VEXP to eat it",
         _ => return None,
     })
 }
 
 const TOOLTIP_ITEMS: &[&str] = &[
+    pe_apple::PE_APPLE,
     "kappa_tech:pe_generator_recharge",
     "kappa_tech:pe_generator_balanced",
     "kappa_tech:pe_generator_capacity",
+    MAX_PE_GENERATOR,
     hearts::HEART,
     gadget::GADGET,
     "kappa_tech:remote_controller",
@@ -201,6 +219,8 @@ const TOOLTIP_ITEMS: &[&str] = &[
     infuser::UPGRADED_ALLOY,
     terminal::TERMINAL,
     terminal::CABLE,
+    faces::UNIVERSAL,
+    faces::CONTROLLER,
     "kappa_tech:iron_chest",
     "kappa_tech:gold_chest",
     "kappa_tech:diamond_chest",
@@ -240,6 +260,28 @@ pub(crate) fn write(path: &PathBuf, text: &str) {
 
 /// Runs `f` on the open world's machines, loading them first when another world's are loaded.
 /// Saved at once when `f` says so.
+/// A machine at `pos` the store doesn't know yet, taken in: the level is the one whose block there
+/// is this machine.
+pub(crate) fn take_in(host: &dyn ServerHost, kind: Kind, pos: [i32; 3]) {
+    let known = with_store(host, |s| (s.machines.iter().any(|m| m.kind == kind && m.pos == pos), false)).unwrap_or(true);
+    if known {
+        return;
+    }
+    let Some(dim) = host
+        .levels()
+        .list_levels()
+        .into_iter()
+        .find(|&l| is_loaded_at(host, l, pos) && block_at(host, l, pos).as_deref() == Some(kind.block()))
+        .map(|l| l.dimension_id().to_owned())
+    else {
+        return;
+    };
+    with_store(host, |s| {
+        s.at(kind, &dim, pos);
+        ((), true)
+    });
+}
+
 pub(crate) fn with_store<R>(host: &dyn ServerHost, f: impl FnOnce(&mut Store) -> (R, bool)) -> Option<R> {
     let path = folder(host)?.join("machines.tsv");
     let mut guard = STORE.lock().ok()?;
@@ -331,6 +373,24 @@ fn sound(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], sound: &str,
 
 /// Takes one `item` from the acting player's main hand: whether it was there to take. Creative
 /// players keep theirs.
+/// A block's slots made their full number before the mod opens its menu. The game sizes a mod
+/// container's list only when it opens the menu itself; a block never filled has none, and opened
+/// by the mod its menu would show the player's own inventory in the block's rows.
+pub(crate) fn ensure_slots(host: &mut dyn ServerHost, entity: mod_api::BlockEntityRef, slots: usize) {
+    let Some(last) = slots.checked_sub(1) else { return };
+    let last = last as u32;
+    if let Ok(Some(_)) = entity.item_slot(&*host, last) {
+        return;
+    }
+    let Some(stick) = stack_of(&*host, "minecraft:stick") else { return };
+    let _ = host.transaction(|host, tx| {
+        if !matches!(entity.set_item_slot(host, tx, last, Some(stick.clone())), Ok(true)) {
+            return Err(());
+        }
+        entity.set_item_slot(host, tx, last, None).map(|_| ()).map_err(|_| ())
+    });
+}
+
 pub(crate) fn take_from_hand(host: &mut dyn ServerHost, player: u128, hand: Hand) -> bool {
     let place = ItemPlace::PlayerHand { player, hand };
     let Some(stack) = place.stack(host) else { return false };
@@ -508,6 +568,18 @@ fn second(host: &mut dyn ServerHost) {
             }
         }
     }
+    // Turbines in water joined side by side speed each other up: each counts its group.
+    let wet: Vec<usize> = loaded.iter().copied().filter(|&i| store.machines[i].kind == Kind::Turbine && store.machines[i].water > 0).collect();
+    let mut by_dim: HashMap<String, Vec<usize>> = HashMap::new();
+    for &i in &wet {
+        by_dim.entry(store.machines[i].dimension.clone()).or_default().push(i);
+    }
+    for group in by_dim.values() {
+        let at: Vec<[i32; 3]> = group.iter().map(|&i| store.machines[i].pos).collect();
+        for (&i, n) in group.iter().zip(machines::crowds(&at)) {
+            store.machines[i].crowd = n;
+        }
+    }
     // The generators: sun on the solar ones, and wind for the wind ones by their height.
     for &i in &loaded {
         let kind = store.machines[i].kind;
@@ -647,8 +719,19 @@ fn click_machine(host: &mut dyn ServerHost, event: &mut RightClickBlockEvent<'_>
             s.at(kind, &dimension, pos);
             ((), false)
         });
+        // A machine set down before machines had screens has no block entity: it is set down
+        // again where it stands (its numbers are kept by place), so its screen opens.
+        if host.block_entity(level, pos).is_none()
+            && let Some(state) = level.block_state(host, pos)
+            && let Some(air) = host.block_state_id("minecraft:air")
+        {
+            let quiet = mod_api::BlockUpdateFlags::KNOWN_SHAPE | mod_api::BlockUpdateFlags::SUPPRESS_DROPS;
+            let _ = level.set_block(host, pos, air, quiet);
+            let _ = level.set_block(host, pos, state, quiet | mod_api::BlockUpdateFlags::CLIENTS);
+        }
         match host.block_entity(level, pos) {
             Some(entity) => {
+                ensure_slots(host, entity, screens::container(kind).slots);
                 let _ = player.open_menu(host, entity);
             }
             None => {
@@ -809,6 +892,26 @@ impl mod_api::IPayloadHandler for TerminalPacket {
             if let Ok(player) = context.player() {
                 terminal::receive_act(player.uuid(), &bytes.0);
             }
+        } else if self.0 == terminal::ENERGY_PAYLOAD {
+            if context.client_host().is_ok() {
+                terminal::receive_energy(&bytes.0);
+            }
+        } else if self.0 == face_screen::ACT_PAYLOAD {
+            if let Ok(player) = context.player() {
+                faces::receive_act(player.uuid(), &bytes.0);
+            }
+        } else if self.0 == face_screen::VIEW_PAYLOAD {
+            if context.client_host().is_ok() {
+                face_screen::receive_view(&bytes.0);
+            }
+        } else if self.0 == altar_screen::ACT_PAYLOAD {
+            if let Ok(player) = context.player() {
+                shrine::receive_act(player.uuid(), &bytes.0);
+            }
+        } else if self.0 == altar_screen::VIEW_PAYLOAD {
+            if context.client_host().is_ok() {
+                altar_screen::receive_view(&bytes.0);
+            }
         } else if self.0 == energies::PAYLOAD {
             if context.client_host().is_ok() {
                 energies::receive(&bytes.0);
@@ -822,6 +925,22 @@ impl mod_api::IPayloadHandler for TerminalPacket {
 
 #[mod_api::horizon_mod]
 impl mod_api::Hooks for Mod {
+    /// The creative tab's full cell is a Giga Kappa Cell already charged, right after the empty
+    /// one; the old Creative Kappa Cell is kept for worlds that have one, but not offered.
+    fn build_creative_mode_tab_contents(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::BuildCreativeModeTabContentsEvent<'_>) {
+        if !event.tab.starts_with("kappa_tech:") {
+            return;
+        }
+        let h: &dyn mod_api::Host = &*host;
+        event.items.retain(|s| s.item().id(h) != machines::CREATIVE_CELL);
+        let Some(tier) = cell::tier(GIGA_CELL) else { return };
+        let Some(full) = cell::cell_stack(h, tier, tier.capacity) else { return };
+        match event.items.iter().position(|s| s.item().id(h) == GIGA_CELL) {
+            Some(i) => event.items.insert(i + 1, full),
+            None => event.items.push(full),
+        }
+    }
+
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
         for id in TOOLTIP_ITEMS {
             let key = r.item_key(id);
@@ -884,7 +1003,7 @@ impl mod_api::Hooks for Mod {
         r.block_container(&server_block, server::container());
         r.menu_part(server::SERVER, server::SlotRules);
         // The pipes' arms, to any block they can use.
-        for id in [ENERGY_PIPE, ITEM_PIPE, GAS_PIPE, terminal::CABLE] {
+        for id in [ENERGY_PIPE, ITEM_PIPE, GAS_PIPE, terminal::CABLE, faces::UNIVERSAL] {
             let block = r.block_key(id);
             r.block_part(block, pipes::PipePart);
         }
@@ -940,6 +1059,7 @@ impl mod_api::Hooks for Mod {
         let _ = r.block_entity_part(&terminal_type, terminal::TerminalPart);
         let terminal_block = r.block_key(terminal::TERMINAL);
         r.block_container(&terminal_block, terminal::container());
+        r.block_energy(&terminal_block, terminal_tools::buffer());
         let mut handlers = r.payload_handlers();
         let payloads = handlers.registrar("1");
         payloads.optional().play_to_client(
@@ -947,8 +1067,28 @@ impl mod_api::Hooks for Mod {
             Some(std::sync::Arc::new(TerminalPacket(terminal::ITEMS_PAYLOAD))),
         );
         payloads.optional().play_to_client(
+            mod_api::PayloadId(terminal::ENERGY_PAYLOAD.into()),
+            Some(std::sync::Arc::new(TerminalPacket(terminal::ENERGY_PAYLOAD))),
+        );
+        payloads.optional().play_to_client(
             mod_api::PayloadId(energies::PAYLOAD.into()),
             Some(std::sync::Arc::new(TerminalPacket(energies::PAYLOAD))),
+        );
+        payloads.optional().play_to_client(
+            mod_api::PayloadId(altar_screen::VIEW_PAYLOAD.into()),
+            Some(std::sync::Arc::new(TerminalPacket(altar_screen::VIEW_PAYLOAD))),
+        );
+        payloads.optional().play_to_server(
+            mod_api::PayloadId(altar_screen::ACT_PAYLOAD.into()),
+            std::sync::Arc::new(TerminalPacket(altar_screen::ACT_PAYLOAD)),
+        );
+        payloads.optional().play_to_client(
+            mod_api::PayloadId(face_screen::VIEW_PAYLOAD.into()),
+            Some(std::sync::Arc::new(TerminalPacket(face_screen::VIEW_PAYLOAD))),
+        );
+        payloads.optional().play_to_server(
+            mod_api::PayloadId(face_screen::ACT_PAYLOAD.into()),
+            std::sync::Arc::new(TerminalPacket(face_screen::ACT_PAYLOAD)),
         );
         payloads.optional().play_to_server(
             mod_api::PayloadId(gadget::KEY_PAYLOAD.into()),
@@ -958,6 +1098,25 @@ impl mod_api::Hooks for Mod {
             mod_api::PayloadId(terminal::ACT_PAYLOAD.into()),
             std::sync::Arc::new(TerminalPacket(terminal::ACT_PAYLOAD)),
         );
+    }
+
+    /// On Peaceful, zombie horses don't spawn on their own at night: there is nothing for them to
+    /// carry and nothing to fight. Spawn eggs and commands still make them.
+    fn finalize_spawn(&self, _: &dyn mod_api::Host, event: &mut mod_api::FinalizeSpawnEvent<'_>) -> Flow {
+        if event.kind == "minecraft:zombie_horse"
+            && event.difficulty.base == 0
+            && matches!(event.reason, mod_api::SpawnReason::Natural | mod_api::SpawnReason::ChunkGeneration)
+        {
+            event.spawn_cancelled = true;
+        }
+        Flow::Continue
+    }
+
+    fn entity_place(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntityPlaceEvent) -> Flow {
+        if let Some(placer) = event.placer {
+            shrine::placed(placer.id(), [event.pos.x, event.pos.y, event.pos.z]);
+        }
+        Flow::Continue
     }
 
     fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
@@ -991,6 +1150,12 @@ impl mod_api::Hooks for Mod {
         jars::catch(host, event)
     }
 
+    /// Every Kappa block drops itself, however it breaks.
+    fn block_drops(&self, level: &dyn mod_api::LevelHost, event: &mut mod_api::BlockDropsEvent<'_>) -> Flow {
+        drops::block_drops(level, event);
+        Flow::Continue
+    }
+
     fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
         let block = host.block_state_string(event.state).map(|s| s.split('[').next().unwrap_or_default().to_owned());
         match block.as_deref() {
@@ -1012,6 +1177,32 @@ impl mod_api::Hooks for Mod {
             return Flow::Cancel;
         }
         Flow::Continue
+    }
+
+    /// A PE Apple is refused to whoever lacks 3 VEXP.
+    fn living_entity_use_item_start(&self, host: mod_api::HostSide, event: &mut mod_api::LivingEntityUseItemStartEvent<'_>) -> Flow {
+        let mod_api::HostSide::Server(host) = host else { return Flow::Continue };
+        if event.entity.is_some() || event.stack.item().id(host) != pe_apple::PE_APPLE {
+            return Flow::Continue;
+        }
+        let Some(player) = host.players().acting_player() else { return Flow::Continue };
+        if pe_apple::may_eat(host, player.uuid()) { Flow::Continue } else { Flow::Cancel }
+    }
+
+    /// A PE Apple eaten: its VEXP becomes PE for the heart.
+    fn living_entity_use_item_finish(&self, host: mod_api::HostSide, event: &mut mod_api::LivingEntityUseItemFinishEvent<'_>) {
+        let mod_api::HostSide::Server(host) = host else { return };
+        if event.entity.is_some() || event.stack.item().id(host) != pe_apple::PE_APPLE {
+            return;
+        }
+        if let Some(player) = host.players().acting_player() {
+            pe_apple::eaten(host, player.uuid());
+        }
+    }
+
+    /// PE Apples, now and then, in structure chests.
+    fn loot_table_load(&self, _: &dyn mod_api::DataLoadContext, event: &mut mod_api::LootTableLoadEvent<'_>) {
+        pe_apple::add_loot(event.id, event.table);
     }
 
     /// The recipes, handed to the server's data load: a native package's own `data/` recipes
@@ -1040,15 +1231,32 @@ impl mod_api::Hooks for Mod {
         terminal::recipe_sources(host, event);
     }
 
+    /// A craft from a Kappa Terminal's grid costs it power.
+    fn item_crafted(&self, host: &mut dyn ServerHost, event: &mut mod_api::ItemCraftedEvent<'_>) {
+        terminal::crafted(host, event.player);
+    }
+
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderPostEvent<'_>) {
-        if terminal::ours(event.screen) {
-            terminal::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+        if face_screen::ours(host, event.screen) {
+            face_screen::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+        } else if altar_screen::ours(host, event.screen) {
+            altar_screen::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+        } else if terminal::ours(event.screen) {
+            terminal::draw_tip(event.draw);
         } else if guide_book::ours(host, event.screen) {
             guide_book::draw(host, event.draw, event.screen.rect, event.screen.mouse);
         }
     }
 
     fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+        if face_screen::ours(host, event.screen) {
+            face_screen::pressed(event.screen.rect, event.screen.mouse, event.button);
+            return Flow::Cancel;
+        }
+        if altar_screen::ours(host, event.screen) {
+            altar_screen::pressed(event.screen.rect, event.screen.mouse, event.button);
+            return Flow::Cancel;
+        }
         if guide_book::ours(host, event.screen) {
             guide_book::pressed(event.screen.rect, event.screen.mouse, event.button);
             return Flow::Cancel;
@@ -1060,7 +1268,21 @@ impl mod_api::Hooks for Mod {
         Flow::Continue
     }
 
+    fn screen_render_background(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderBackgroundEvent<'_>) {
+        if terminal::ours(event.screen) {
+            terminal::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+        }
+    }
+
     fn screen_mouse_scrolled_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>) -> Flow {
+        if face_screen::ours(host, event.screen) {
+            face_screen::scrolled(event.scroll[1]);
+            return Flow::Cancel;
+        }
+        if altar_screen::ours(host, event.screen) {
+            altar_screen::scrolled(event.scroll[1]);
+            return Flow::Cancel;
+        }
         if guide_book::ours(host, event.screen) {
             guide_book::scrolled(event.scroll[1]);
             return Flow::Cancel;
@@ -1095,6 +1317,9 @@ impl mod_api::Hooks for Mod {
         terminal::client_tick(host);
         shrine::client_tick(host);
         gadget::client_tick(host);
+        guide_book::client_tick(host);
+        altar_screen::client_tick(host);
+        face_screen::client_tick(host);
     }
 
     /// The Building Gadget's ghost of what it will build.
@@ -1123,6 +1348,49 @@ impl mod_api::Hooks for Mod {
         }
     }
 
+    fn register_commands(&self, _: &mut dyn ServerHost, event: &mut mod_api::RegisterCommandsEvent<'_>) {
+        event.commands.push(mod_api::Command::op("kappa vexp <player:player> <levels:integer>", 2));
+        event.commands.push(mod_api::Command::op("kappa pe <player:player> <amount:integer>", 2));
+    }
+
+    /// `/kappa vexp`: VEXP levels given to a player. `/kappa pe`: PE for their heart.
+    fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut mod_api::RunModCommandEvent<'_>) -> Flow {
+        let c = event.command;
+        if c.literals.first().map(|l| l.trim_start_matches('/')) != Some("kappa") {
+            return Flow::Continue;
+        }
+        let what = c.literals.get(1).cloned().unwrap_or_default();
+        if what != "vexp" && what != "pe" {
+            return Flow::Continue;
+        }
+        let mut player = None;
+        let mut levels = None;
+        for a in &c.arguments {
+            match &a.value {
+                mod_api::CommandArgumentValue::Player(p) => player = Some(*p),
+                mod_api::CommandArgumentValue::Integer(n) => levels = Some(*n),
+                _ => {}
+            }
+        }
+        let (Some(p), Some(levels)) = (player, levels) else { return Flow::Continue };
+        let uuid = p.uuid();
+        if what == "pe" {
+            let name = p.name(host).unwrap_or_default();
+            let line = if pe_apple::gift(host, uuid, levels) {
+                format!("{} PE goes into {name}'s heart", levels.max(0))
+            } else {
+                format!("{name}'s heart can't take it now")
+            };
+            let _ = p.tell(host, mod_api::Text::literal(&line));
+            return Flow::Cancel;
+        }
+        vexp::give(host, uuid, levels.max(0) as u32);
+        let now = vexp::of(host, uuid) / vexp::LEVEL;
+        let name = p.name(host).unwrap_or_default();
+        let _ = p.tell(host, mod_api::Text::literal(&format!("{name} has {now} VEXP")));
+        Flow::Cancel
+    }
+
     /// The energies' pools written before the server goes.
     fn server_stopping(&self, _: &mut dyn ServerHost, _: &mut mod_api::ServerStoppingEvent) {
         energies::save(true);
@@ -1133,6 +1401,7 @@ impl mod_api::Hooks for Mod {
             return;
         }
         let tick = TICKS.fetch_add(1, Ordering::Relaxed);
+        drops::learn(host);
         pipes::arms_tick(host);
         pipes::energy_tick(host);
         gadget::tick(host);
@@ -1140,15 +1409,22 @@ impl mod_api::Hooks for Mod {
         server::tick(host, tick);
         terminal::tick(host, tick);
         pipes::item_tick(host, tick);
+        faces::tick(host, tick);
+        faces::act_tick(host, tick);
         if tick % 10 == 0 {
             guide::tick(host);
+            pe_apple::deliver_tolls(host);
+            pe_apple::feed_dolls(host);
         }
         if tick % 5 == 0 {
             shrine::send_tick(host);
         }
+        shrine::act_tick(host);
+        shrine::placed_tick(host);
         if tick % 20 == 0 {
             pipes::sweep(host);
             energies::tick(host);
+            vexp::creative_tick(host);
             hearts::tick(host);
             shrine::tick(host);
             shrine_net::refresh(host);

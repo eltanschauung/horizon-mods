@@ -1,0 +1,28 @@
+id = "gensokyo_flight_native"
+kind = "native-mod"
+name = "Gensokyo Flight"
+summary = "Fly in Gensokyo on your heart: Ctrl takes you up, PE and food pay, your Lunatic character sets the pace."
+description = """
+In Gensokyo (the Gensokyo Portal's dimension), Ctrl takes you up and you fly. Your heart's Point Energy (PE) and your food pay for it, and the [Lunatic](https://playhorizon.dev/mods/lunatic) character you play sets your speed and your heart. Shift is focus.
+
+- **Hearts:** each character has her own kind of heart; it fills with PE, runs dry and refills.
+- **Weapons:** Lunatic's character weapons spend a little PE for a little more damage.
+- **For other mods:** boost flight can be granted through the `gensokyo_flight:boost` attachment.
+
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. Icon: Touhou Little Maid's broom, used with permission."""
+authors = ["mxpbxb"]
+owners = ["mxpbxb"]
+owner_ids = [73505523]
+license = "MIT"
+source = "https://github.com/mxpbxb/gensokyo-flight"
+icon = "icons/gensokyo_flight_native.png"
+categories = ["movement", "magic"]
+tags = ["touhou", "flight", "lunatic"]
+
+[[versions]]
+version = "0.4.38"
+published = "2026-12-27"
+game = "26.3"
+file = "gensokyo_flight_native-0.4.38.hmod"
+sha256 = "6b3877eadfd6a2752bf4019c6f860333aee89dcbe9080e2678a3dffc0ee008e6"
+changelog = "First release: heart flight in Gensokyo, per-character hearts and speeds, focus, PE weapon bonuses, and boost flight for other mods."

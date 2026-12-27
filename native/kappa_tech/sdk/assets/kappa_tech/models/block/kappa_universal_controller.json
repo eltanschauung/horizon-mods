@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "kappa_tech:block/universal_controller",
+    "east": "kappa_tech:block/universal_controller",
+    "west": "kappa_tech:block/universal_controller",
+    "down": "kappa_tech:block/universal_controller",
+    "south": "kappa_tech:block/universal_controller_port",
+    "up": "kappa_tech:block/universal_controller_port",
+    "particle": "kappa_tech:block/universal_controller"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "# $",
+    "#d$",
+    " # "
+  ],
+  "key": {
+    "#": "minecraft:redstone",
+    "$": "minecraft:lapis_lazuli",
+    "d": "minecraft:diamond"
+  },
+  "result": {
+    "id": "alice_dolls:doll_core",
+    "count": 2
+  }
+}

@@ -211,7 +211,7 @@ impl<'a> Ui<'a> {
         self.take_press(r)
     }
 
-    /// A key pressed this frame that no edit box took (`key.keyboard.m`).
+    /// A key pressed this frame that no edit box took (`key.keyboard.comma`).
     pub fn key(&mut self, key: &str) -> bool {
         if let Some(i) = self.keys.iter().position(|k| k == key) {
             self.keys.remove(i);

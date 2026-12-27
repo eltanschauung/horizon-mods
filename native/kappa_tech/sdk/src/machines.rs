@@ -111,11 +111,14 @@ pub const QUEUE_MAX: usize = 16;
 pub const CHARGE_PER_DOLL: u32 = 5;
 /// How near (in blocks, each way) a doll has to be to a charger.
 pub const CHARGER_RANGE: f64 = 8.0;
-/// A Solar Generator's power a tick in full sun, as Mekanism's (50 J).
-pub const SOLAR_FE: u32 = 20;
-/// A Wind Generator's power a tick at [`WIND_LOW_Y`] and below, and at [`WIND_HIGH_Y`] and above,
-/// as Mekanism's (60 J and 480 J, between Y 24 and 255).
-pub const WIND_FE: (u32, u32) = (24, 192);
+/// A Solar Generator's power a tick in full sun: slow, but ten times a turbine side's in water.
+pub const SOLAR_FE: u32 = 5;
+/// A Wind Generator's power a tick at [`WIND_LOW_Y`] and below, and at [`WIND_HIGH_Y`] and above:
+/// slow low down, and four times a solar's at the top.
+pub const WIND_FE: (u32, u32) = (4, 16);
+/// What each other turbine in water joined to one in water (side by side, in any shape: a 4x4, a
+/// 1x16) adds to its water's power, in percent.
+pub const CROWD_BONUS: u32 = 7;
 pub const WIND_LOW_Y: i32 = 24;
 pub const WIND_HIGH_Y: i32 = 255;
 /// The blocks above a Wind Generator that must be open air for its blades, as Mekanism's tower.
@@ -129,6 +132,39 @@ pub fn solar_second(day: bool, sky: bool, rain: bool) -> u32 {
         (true, false) => SOLAR_FE * 20,
         (true, true) => SOLAR_FE * 20 / 5,
     }
+}
+
+/// What a turbine's `water` sides make a second, with `crowd` turbines in water joined together.
+pub fn water_power(water: u32, crowd: u32) -> u32 {
+    water * WATER_FE * (100 + CROWD_BONUS * crowd.saturating_sub(1)) / 100
+}
+
+/// Turbines that touch, side by side, in groups: each one's group's size (its own place in
+/// `at`, the same order out).
+pub fn crowds(at: &[[i32; 3]]) -> Vec<u32> {
+    let mut group = vec![usize::MAX; at.len()];
+    let mut sizes = Vec::new();
+    for start in 0..at.len() {
+        if group[start] != usize::MAX {
+            continue;
+        }
+        let g = sizes.len();
+        let mut todo = vec![start];
+        group[start] = g;
+        let mut n = 0;
+        while let Some(i) = todo.pop() {
+            n += 1;
+            for j in 0..at.len() {
+                let d: i32 = (0..3).map(|k| (at[i][k] - at[j][k]).abs()).sum();
+                if group[j] == usize::MAX && d == 1 {
+                    group[j] = g;
+                    todo.push(j);
+                }
+            }
+        }
+        sizes.push(n);
+    }
+    group.into_iter().map(|g| sizes[g]).collect()
 }
 
 /// What a Wind Generator at height `y` makes a tick: more the higher it stands.
@@ -241,7 +277,7 @@ pub struct Machine {
     /// The power a boiler has made, for its neighbours and pipes to take (`power` is what it
     /// heats with).
     pub made: u32,
-    /// A boiler's steam, in millibuckets.
+    /// A boiler's steam, in millibuckets; a Doll Charger's PE, taken from hearts (`pe_apple.rs`).
     pub steam: u32,
     /// The heat a boiler's furnaces give it this second; the game sets it before each second.
     pub warmth: u32,
@@ -251,11 +287,14 @@ pub struct Machine {
     pub gain: u32,
     /// What a generator made last second, for its status.
     pub gain_shown: u32,
+    /// How many turbines in water this one is joined with, itself counted; the game sets it
+    /// before each second.
+    pub crowd: u32,
 }
 
 impl Machine {
     pub fn new(kind: Kind, dimension: &str, pos: [i32; 3]) -> Self {
-        Self { kind, dimension: dimension.to_owned(), pos, power: 0, heat: 0, queue: Vec::new(), working: None, charging: 0, made: 0, steam: 0, warmth: 0, water: 0, gain: 0, gain_shown: 0 }
+        Self { kind, dimension: dimension.to_owned(), pos, power: 0, heat: 0, queue: Vec::new(), working: None, charging: 0, made: 0, steam: 0, warmth: 0, water: 0, gain: 0, gain_shown: 0, crowd: 1 }
     }
 
     /// Whether it takes `item` from a player's hand.
@@ -358,7 +397,8 @@ impl Machine {
     fn turbine_second(&mut self) {
         let cap = self.kind.capacity();
         let water = std::mem::take(&mut self.water).min(6);
-        self.made = (self.made + water * WATER_FE).min(cap);
+        let crowd = std::mem::replace(&mut self.crowd, 1).max(1);
+        self.made = (self.made + water_power(water, crowd)).min(cap);
         let fit = (cap - self.made) * 100 / FE_PER_100_STEAM;
         let used = self.steam.min(TURBINE_RATE).min(fit);
         self.steam -= used;
@@ -422,11 +462,12 @@ impl Machine {
                 )
             }
             Kind::Turbine => format!(
-                "{name}: steam {} / {} mB, {} FE made / {}",
+                "{name}: steam {} / {} mB, {} FE made / {}{}",
                 fe(self.steam),
                 fe(TURBINE_STEAM_MAX),
                 fe(self.made),
-                fe(self.kind.capacity())
+                fe(self.kind.capacity()),
+                if self.crowd > 1 { format!(", +{}% from {} joined", CROWD_BONUS * (self.crowd - 1), self.crowd) } else { String::new() }
             ),
             Kind::Solar | Kind::Wind => format!(
                 "{name}: {}, {} FE made / {}",
@@ -557,6 +598,7 @@ impl Store {
                     water: 0,
                     gain: 0,
                     gain_shown: 0,
+                    crowd: 1,
                 })
             })
             .collect();
@@ -711,6 +753,26 @@ mod tests {
     }
 
     #[test]
+    fn turbines_joined_in_water_speed_each_other_up() {
+        // A 4x4 square: sixteen joined, each +105%; a 1x16 line the same; two apart, none.
+        let square: Vec<[i32; 3]> = (0..16).map(|i| [i % 4, 64, i / 4]).collect();
+        assert!(crowds(&square).iter().all(|&n| n == 16));
+        let line: Vec<[i32; 3]> = (0..16).map(|i| [i, 64, 0]).collect();
+        assert!(crowds(&line).iter().all(|&n| n == 16));
+        assert_eq!(crowds(&[[0, 64, 0], [2, 64, 0], [3, 64, 0]]), vec![1, 2, 2]);
+        // Corners don't join.
+        assert_eq!(crowds(&[[0, 64, 0], [1, 64, 1]]), vec![1, 1]);
+        assert_eq!(water_power(4, 1), 4 * WATER_FE);
+        assert_eq!(water_power(2, 2), 2 * WATER_FE * 107 / 100);
+        assert_eq!(water_power(2, 16), 2 * WATER_FE * 205 / 100);
+        let mut t = Machine::new(Kind::Turbine, OW, [0, 64, 0]);
+        t.water = 2;
+        t.crowd = 2;
+        t.second();
+        assert_eq!((t.made, t.crowd), (water_power(2, 2), 1));
+    }
+
+    #[test]
     fn a_turbine_turns_steam_and_water_into_power() {
         let mut t = Machine::new(Kind::Turbine, OW, [0, 64, 0]);
         assert!(!t.accepts(FAIRY_MILK));
@@ -798,17 +860,20 @@ mod tests {
 
     #[test]
     fn generators_make_what_mekanisms_make() {
-        // Solar: 50 J a tick in sun, at 0.4 FE to the joule; a fifth in rain; none at night or roofed.
-        assert_eq!(solar_second(true, true, false), 20 * 20);
-        assert_eq!(solar_second(true, true, true), 4 * 20);
+        // Solar: 5 FE a tick in sun; a fifth in rain; none at night or roofed.
+        assert_eq!(solar_second(true, true, false), 5 * 20);
+        assert_eq!(solar_second(true, true, true), 20);
         assert_eq!(solar_second(false, true, false), 0);
         assert_eq!(solar_second(true, false, false), 0);
-        // Wind: 60 J a tick low down to 480 J at the top.
-        assert_eq!(wind_tick(0), 24);
-        assert_eq!(wind_tick(WIND_LOW_Y), 24);
-        assert_eq!(wind_tick(WIND_HIGH_Y), 192);
-        assert_eq!(wind_tick(320), 192);
-        assert!(wind_tick(100) > 24 && wind_tick(100) < 192);
+        // Wind: 4 FE a tick low down to 16 at the top.
+        assert_eq!(wind_tick(0), 4);
+        assert_eq!(wind_tick(WIND_LOW_Y), 4);
+        assert_eq!(wind_tick(WIND_HIGH_Y), 16);
+        assert_eq!(wind_tick(320), 16);
+        assert!(wind_tick(140) > 4 && wind_tick(140) < 16);
+        // Slow, but each far quicker than a turbine with a side or two in water.
+        assert!(solar_second(true, true, false) >= 5 * water_power(2, 1));
+        assert!(wind_tick(WIND_LOW_Y) * 20 >= 4 * water_power(2, 1));
         // A second's power, kept up to its capacity, for pipes and neighbours to take.
         let mut g = Machine::new(Kind::Wind, OW, [0, 200, 0]);
         g.gain = wind_tick(200) * 20;

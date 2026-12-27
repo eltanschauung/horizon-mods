@@ -3,8 +3,8 @@
 //! - The mobs in `removed_mobs.cfg` (dolphins, foxes, bees, goats and the rest of the newer ones by
 //!   default) never join a world: none spawn, and those already in one are gone when they load.
 //! - No new looks for old mobs: cows, pigs and chickens only temperate, wolves only the original
-//!   (pale) wolf, old ones included (checked every two seconds; the mixin `original-variants` draws
-//!   them so, even on a server without this mod).
+//!   (pale) wolf. A server pack selects the classic look at spawn. Existing, bred and
+//!   explicitly summoned animals still use the saved-data correction on join and recheck.
 //! - Kelp only in warm, lukewarm and frozen oceans, in new terrain (the mixin `kelp-biomes`);
 //!   crafted from seagrass and bone meal.
 //! - Animals make their classic sounds: no sound variants, and babies sound as they did (the mixin
@@ -461,6 +461,20 @@ impl Hooks for Mod {
     /// of the pack screen while `old_water.cfg` wants them. Read as the game starts, so a change to
     /// them takes a restart.
     fn add_pack_finders(&self, host: HostSide<'_>, event: &mut mod_api::AddPackFindersEvent<'_>) {
+        if event.packs.pack_type() == mod_api::PackType::ServerData {
+            // Vanilla climate selectors have priority 1. Keep all registry IDs valid
+            // for saves and commands, and leave the frog registry alone.
+            let location = mod_api::Identifier::parse(
+                "misogynist_unexpansion_native:data/misogynist_unexpansion_native/datapacks/classic_animals",
+            ).unwrap();
+            let mut animals = mod_api::PackRegistration::new(location, mod_api::PackType::ServerData, Text::literal("Classic animals"));
+            animals.always_active = true;
+            animals.hidden = true;
+            if let Err(error) = event.packs.add_pack_finders(animals) {
+                eprintln!("Classic animal pack registration failed: {error:?}");
+            }
+            return;
+        }
         let HostSide::Client(_) = host else { return };
         if event.packs.pack_type() != mod_api::PackType::ClientResources {
             return;

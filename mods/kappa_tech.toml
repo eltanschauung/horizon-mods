@@ -32,6 +32,30 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.27.0"
+published = "2026-12-27"
+game = "26.3"
+file = "kappa_tech-0.27.0.hmod"
+sha256 = "1cd9c210a3788132ec3b03f7f0c5a0ef252763e14228788bf25ef9b5c25daf1c"
+changelog = "Gold ports take energy pipes and network cables from cell and drive racks. The universal pipe powers every block it touches (switch off per face) and never pulls items; a terminal on it shows the racks' items, and a face's wrench menu sends them (click a stack, right-click one). The terminal's store no longer draws over JEI's recipes. A Universal Controller entry in the Kappa Guide. Also 0.26.1: a chest or machine never filled opens with its own slots, not the player's inventory."
+
+[[versions]]
+version = "0.26.0"
+published = "2026-12-27"
+game = "26.3"
+file = "kappa_tech-0.26.0.hmod"
+sha256 = "d9de74f8d59eaf83f9e1aaddd2fc4e58a4291aae8aa230ca36b952be8ff50062"
+changelog = "The Universal Pipe (white) and the Universal Controller: network cables from Kappa Servers go into the controller's gold ports (top and back), and universal pipes on its other faces carry the racks' power, items and liquids to every face they join; with no controller they carry nothing. Sneak + right-click any block's face with the Kappa Wrench for its face menu, after Mekanism's: Normal, No pipes, Auto-empty (pipes pull out of it) or Fill, what it takes (items, gases, liquids, power) and up to nine set items. A Fill face gets its set items from the racks and an Auto-empty face sends its items into them, so one machine's output can feed the next."
+
+[[versions]]
+version = "0.25.2"
+published = "2026-12-27"
+game = "26.3"
+file = "kappa_tech-0.25.2.hmod"
+sha256 = "c6e445110566a524457b0a9c7a6175aac34e545ed8f08a45b6761ac875cbe3b5"
+changelog = "The Faith Altar, with its own screen, and the Gensokyo Portal's torii as a schematic, with guide pages. The PE Apple. PE Generators hold ten times as much, and a creative Max PE Generator. Dolls on a Doll Charger take its PE. The Kappa Terminal runs on power, with a charge slot, an energy furnace and an anvil; every Kappa Cell's screen has a charge slot. Machines face whoever sets them down and work unclicked; slower sun and wind, joined turbines. Drives show in 3D and are lit in the rack, which takes 1 FE/t per drive. Every Kappa block drops itself. Heart changes: an FE heart takes 25% off heart FE costs, a VEXP heart pays 25% less VEXP in heart flight, VEXP rests after 10 levels a minute out of heart flight and never runs out in creative. Commands that give VEXP and PE. The Remote Controller plays Nitori as a second player. No zombie horses on Peaceful. The Building Gadget is turned off for now."
+
+[[versions]]
 version = "0.20.2"
 published = "2026-12-23"
 game = "26.3"

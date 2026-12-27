@@ -79,8 +79,8 @@ impl mod_api::Hooks for Mod {
         backpack::client_tick(host);
     }
 
-    fn render_player_post(&self, _: &dyn ClientHost, event: &mut mod_api::RenderPlayerPostEvent<'_>) {
-        backpack::draw_worn(event);
+    fn render_player_post(&self, host: &dyn ClientHost, event: &mut mod_api::RenderPlayerPostEvent<'_>) {
+        backpack::draw_worn(host, event);
     }
 
     /// The one on a player's back, opened in their own tick, when their level is in place.

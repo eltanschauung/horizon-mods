@@ -34,6 +34,14 @@ categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
 
 [[versions]]
+version = "0.21.1"
+published = "2026-12-27"
+game = "26.3"
+file = "misogynist_unexpansion_native-0.21.1.hmod"
+sha256 = "e0c45fa724ca02f25eee3dd9d246afe5b2391eaf6836d3ec1f471874c8d537b8"
+changelog = "Classic cow, pig, chicken and wolf looks through an always-on hidden server data pack, in place of the client variant hook (after eltanschauung's horizon-mods#8). Keeps the index's spear swing fix."
+
+[[versions]]
 version = "0.21.0"
 published = "2026-12-25"
 game = "26.3"

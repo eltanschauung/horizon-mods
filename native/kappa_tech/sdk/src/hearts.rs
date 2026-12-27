@@ -28,6 +28,32 @@ pub const KAPPA_POINTS: u64 = 4;
 pub const KAPPA_FE: u64 = 5_000_000;
 const SIP: u32 = 500_000;
 
+/// The heart's PE and its most, each second, as Gensokyo Flight keeps it: the heart item shows it.
+static SHOWN: AttachmentType<(i32, i32)> = AttachmentType {
+    namespace: "gensokyo_flight_native",
+    name: "heart_shown",
+    default: || (0, 0),
+    codec: Some(AttachmentCodec { encode: encode_shown, decode: decode_shown }),
+    copy_on_death: true,
+    sync: false,
+};
+
+fn encode_shown(s: &(i32, i32)) -> Result<Compound, AttachmentError> {
+    Ok([("pe".into(), Tag::Int(s.0)), ("max".into(), Tag::Int(s.1))].into())
+}
+
+fn decode_shown(data: &Compound) -> Result<(i32, i32), AttachmentError> {
+    match (data.get(&"pe".into()), data.get(&"max".into())) {
+        (Some(Tag::Int(pe)), Some(Tag::Int(max))) => Ok((*pe, *max)),
+        _ => Err(AttachmentError::Decode),
+    }
+}
+
+/// The PE and most of `player`'s Gensokyo Flight heart, once it has said.
+fn flight_heart(host: &mut dyn ServerHost, player: u128) -> Option<(i32, i32)> {
+    SHOWN.get_existing(host, Holder::Player(player)).ok().flatten().filter(|s| s.1 > 0)
+}
+
 /// The hearts, by race tag: the first a character has is theirs, so the particular come before
 /// the general (Marisa is a magician before a human, Kasen an oni before a hermit).
 const HEARTS: [(&str, &str, &str); 46] = [
@@ -143,14 +169,43 @@ fn note_backs(host: &mut dyn ServerHost) {
     }
 }
 
+/// Gensokyo Flight's tags: an FE heart, and flying under the heart now.
+const FE_SPECIAL_TAG: &str = "gensokyo_flight.special.fe";
+const HEART_ON_TAG: &str = "gensokyo_flight.heart_on";
+/// What an FE heart takes off Kappa Tech's FE costs, and half again more in heart flight.
+pub const FE_SHARE: f32 = 0.25;
+pub const FE_FLYING: f32 = 1.5;
+
+/// The share off `player`'s FE costs from their heart's special.
+pub fn fe_share(host: &dyn ServerHost, player: u128) -> f32 {
+    let Some(p) = host.players().server_players().into_iter().find(|p| p.uuid() == player) else { return 0.0 };
+    fe_share_of(&p.entity().tags(host).unwrap_or_default())
+}
+
+fn fe_share_of(tags: &[String]) -> f32 {
+    if !tags.iter().any(|t| t == FE_SPECIAL_TAG) {
+        0.0
+    } else if tags.iter().any(|t| t == HEART_ON_TAG) {
+        FE_SHARE * FE_FLYING
+    } else {
+        FE_SHARE
+    }
+}
+
+/// `cost` FE with `player`'s heart special taken off.
+pub fn fe_cost(host: &dyn ServerHost, player: u128, cost: u32) -> u32 {
+    let share = fe_share(host, player);
+    if share <= 0.0 { cost } else { (cost as f32 * (1.0 - share)).ceil() as u32 }
+}
+
 /// Whether a kappa's heart has `cost` FE for a tool.
 pub fn can_pay(host: &dyn ServerHost, player: u128, cost: u32) -> bool {
-    is_kappa(player) && energies::of(host, player).heart_fe >= u64::from(cost)
+    is_kappa(player) && energies::of(host, player).heart_fe >= u64::from(fe_cost(host, player, cost))
 }
 
 /// Pays `cost` FE of a tool's work from a kappa's heart.
 pub fn pay(host: &dyn ServerHost, player: u128, cost: u32) -> bool {
-    is_kappa(player) && energies::take_heart_fe(host, player, u64::from(cost))
+    is_kappa(player) && energies::take_heart_fe(host, player, u64::from(fe_cost(host, player, cost)))
 }
 
 // ---- The slot: Curios Horizon's own attachments, read and written as Lunatic does ----
@@ -206,12 +261,18 @@ fn line(text: String, color: &str) -> Tag {
 }
 
 /// The heart's name and what it says it holds.
-fn words(race: &str, held: energies::Energies, levels: u32, kappa: bool) -> Compound {
+fn words(race: &str, held: energies::Energies, levels: u32, kappa: bool, flight: Option<(i32, i32)>) -> Compound {
     let grouped = crate::shrine::grouped;
     let (name, color) = heart_of(race);
     let mut lore = vec![
         line(format!("Virtual Experience: {} levels", grouped(u64::from(levels))), "#55A8FF"),
-        line(format!("Point Energy: {}/{}", held.points, if kappa { KAPPA_POINTS } else { POINTS }), "#FF5555"),
+        line(
+            match flight {
+                Some((pe, max)) => format!("Point Energy: {pe}/{max}"),
+                None => format!("Point Energy: {}/{}", held.points, if kappa { KAPPA_POINTS } else { POINTS }),
+            },
+            "#FF5555",
+        ),
     ];
     if kappa {
         lore.push(line(format!("Power: {}/{} FE", grouped(held.heart_fe), grouped(KAPPA_FE)), "#55FF55"));
@@ -239,7 +300,8 @@ pub fn tick(host: &mut dyn ServerHost) {
         let levels = crate::vexp::of(host, player.uuid()) / crate::vexp::LEVEL;
         sweep(host, player);
         let Some(mut stack) = crate::stack_of(host, HEART) else { return };
-        if stack.apply_components(&words(&race, held, levels, is_kappa(player.uuid()))).is_ok() {
+        let flight = flight_heart(host, player.uuid());
+        if stack.apply_components(&words(&race, held, levels, is_kappa(player.uuid()), flight)).is_ok() {
             put(host, player, &stack);
         }
     }
@@ -361,5 +423,22 @@ mod tests {
         for mask in [0u16, 511, 2047, 1024, 512] {
             assert_eq!(decode_mask(&encode_mask(&mask).unwrap()).unwrap(), mask);
         }
+    }
+}
+
+#[cfg(test)]
+mod fe_special_tests {
+    use super::*;
+
+    #[test]
+    fn fe_heart_saves_more_in_flight() {
+        let none: Vec<String> = vec![];
+        let fe = vec![FE_SPECIAL_TAG.to_string()];
+        let flying = vec![FE_SPECIAL_TAG.to_string(), HEART_ON_TAG.to_string()];
+        let only_on = vec![HEART_ON_TAG.to_string()];
+        assert_eq!(fe_share_of(&none), 0.0);
+        assert_eq!(fe_share_of(&only_on), 0.0);
+        assert!((fe_share_of(&fe) - 0.25).abs() < 1e-6);
+        assert!((fe_share_of(&flying) - 0.375).abs() < 1e-6);
     }
 }

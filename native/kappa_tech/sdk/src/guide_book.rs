@@ -30,6 +30,10 @@ pub enum Page {
     Altar(&'static str),
     /// A row of items, and text.
     Row(&'static [&'static str], &'static str),
+    /// A button that sends a command (`/` first) as the reader, and text.
+    Run(&'static str, &'static str, &'static str),
+    /// The Universal Controller's network drawn with its blocks, and text.
+    Network(&'static str),
 }
 
 pub struct Entry {
@@ -119,15 +123,15 @@ pub static BOOK: &[Category] = &[
             ] },
             Entry { name: "Moisture Turbine", icon: k!("moisture_turbine"), pages: &[
                 Spot(k!("moisture_turbine"), "Turns a boiler's steam into power, beside it or joined by gas pipes."),
-                Note("Each side in water gives a little more, even with no steam at all."),
+                Note("Each side in water gives a little more, even with no steam at all: 7% more for each other turbine in water joined to it side by side."),
                 Craft(k!("moisture_turbine"), ""),
             ] },
             Entry { name: "Solar Generator", icon: k!("solar_generator"), pages: &[
-                Spot(k!("solar_generator"), "20 FE a tick in sunlight under open sky; a fifth of that in rain."),
+                Spot(k!("solar_generator"), "5 FE a tick in sunlight under open sky; a fifth of that in rain."),
                 Craft(k!("solar_generator"), ""),
             ] },
             Entry { name: "Wind Generator", icon: k!("wind_generator"), pages: &[
-                Spot(k!("wind_generator"), "24 FE a tick at Y 24, up to 192 at Y 255. Needs 4 open blocks above."),
+                Spot(k!("wind_generator"), "4 FE a tick at Y 24, up to 16 at Y 255. Needs 4 open blocks above."),
                 Craft(k!("wind_generator"), ""),
             ] },
         ],
@@ -193,8 +197,17 @@ pub static BOOK: &[Category] = &[
             Entry { name: "Kappa Terminal", icon: k!("kappa_terminal"), pages: &[
                 Spot(k!("kappa_terminal"), "Shows every container its Network Cables reach as one store."),
                 Note("Those beside it count too. Search it (@mod too), sort, take and put away.\n\nIt crafts from the store, and JEI's + fills the grid from it."),
+                Note("It needs power to take or craft: pipe energy in.\n\nBeside the grid: a charge slot, a fast energy furnace and an anvil that runs on power."),
                 Craft(k!("kappa_terminal"), ""),
                 Craft(k!("kappa_network_cable"), ""),
+            ] },
+            Entry { name: "Universal Controller", icon: k!("kappa_universal_controller"), pages: &[
+                Network("Racks feed the gold ports; white pipes feed machines."),
+                Note("Gold ports, top and back: energy pipes and Network Cables from Kappa Servers. Cell racks give power, drive racks give items.\n\nThe four teal faces take Universal Pipes."),
+                Note("A Universal Pipe powers every block it touches. To stop one, sneak and use the Wrench on that face and turn Power off.\n\nIt never pulls items. A terminal on it shows the racks' items."),
+                Note("To send items, sneak and use the Wrench on a machine's face on the pipe: click an item for a stack, right-click for one.\n\nA Fill face with set items is sent those on its own."),
+                Craft(k!("kappa_universal_controller"), ""),
+                Craft(k!("kappa_universal_pipe"), ""),
             ] },
         ],
     },
@@ -209,10 +222,9 @@ pub static BOOK: &[Category] = &[
                 Craft(k!("metallurgic_infuser"), ""),
             ] },
             Entry { name: "Building Gadget", icon: k!("building_gadget"), pages: &[
-                Spot(k!("building_gadget"), "From Building Gadgets. Sneak + right-click a block to pick it; right-click to build."),
+                Spot(k!("building_gadget"), "From Building Gadgets. Turned off for now: it has no recipe and does nothing in hand."),
                 Note("Up to 32 blocks away. Each block takes one from your inventory and 50 FE. It holds 500,000 FE: charge it in any charger slot.\n\nA blue ghost shows what it will build."),
                 Note("Keys:\nG: its menu, 8 modes and settings\nR: range, 1 to 15\nU: undo (the last 10)\nH: anchor what is shown, to build it later"),
-                Craft(k!("building_gadget"), ""),
             ] },
         ],
     },
@@ -228,12 +240,16 @@ pub static BOOK: &[Category] = &[
                 Altar("8 by 8, as Little Maid's altar."),
                 Note("Posts: 2 Onbashira Pillars with an Onbashira on top (Arcadian Dream): front row at 3 and 6; both sides at rows 3 and 6.\n\nUse a Plain Shimenawa Rope on an Onbashira Pillar to make the Onbashira."),
                 Note("The torii, Touhou Items' Onbashira Pillar, back row:\nlegs at 3 and 6, 3 high\nbeam 2 to 7 on top\none more on each leg\ntop beam 2 to 7\n\nAny side can be the back."),
-                Note("Horizonmatica can show it as ghost blocks where you stand: /hm load kappa_faith_altar\n\nMove it with Horizonmatica's tool or /hm move."),
-                Note("Forming: right-click any of its Onbashira with the Hakurei Gohei. It is yours from then on, and gathers 1 ☆E a minute."),
+                Run("Show the altar", "/hm load kappa_faith_altar", "Horizonmatica shows it as ghost blocks where you stand.\n\nMove it with Horizonmatica's tool or /hm move."),
+                Note("Forming: it forms by itself when you place its last block, or right-click any of its Onbashira with a gohei or an empty hand. It is yours from then on, and gathers 1 ☆E a minute."),
+            ] },
+            Entry { name: "Gensokyo Portal", icon: "minecraft:gold_block", pages: &[
+                Run("Show the torii", "/hm load gensokyo_portal", "The torii to Gensokyo, with its donation box.\n\nBuild it on the ghost blocks, then offer a Point Item."),
             ] },
             Entry { name: "One pool", icon: k!("heart"), pages: &[
                 Note("All your altars share one pool of ☆E, with no limit.\n\nA second altar is no faster: it only gathers when the first isn't loaded.\n\nA broken altar stops: form it again."),
-                Note("Sending: right-click your altar with an empty hand for your faith and the players online. Pick a head, set 1 to 50 ☆E every 5 ticks, and Send.\n\nIt goes until you Stop, leave, or run out. Nobody is shown where anyone is."),
+                Note("Right-click your altar with an empty hand for its screen: your faith, whom you're sending to, and the players online as tiles.\n\nNobody is shown where anyone is."),
+                Note("Sending: click a player's tile, set 1 to 50 ☆E every 5 ticks with -10, -1, +1 and +10, then Send.\n\nIt goes until you press Stop, leave, or run out. Scroll when there are more players than fit."),
             ] },
             Entry { name: "Faith Shrine", icon: k!("faith_shrine"), pages: &[
                 Spot(k!("faith_shrine"), "Moves FE without cables, as XNet does, up to 500 blocks."),
@@ -249,6 +265,8 @@ pub static BOOK: &[Category] = &[
         entries: &[
             Entry { name: "Doll Charger", icon: k!("doll_charger"), pages: &[
                 Spot(k!("doll_charger"), "Spends power looking after Alice dolls within 8 blocks: they heal and their love grows."),
+                Note("Step on it with PE in a heart that makes its own: it takes 400 PE and keeps it. Its screen shows the PE it holds.\n\nDolls standing on it are charged with that PE."),
+                Note("Your heart reads 0 after, but it owes the rest.\n\nIt pays that back at the same pace whatever the heart, then fills again."),
                 Craft(k!("doll_charger"), ""),
             ] },
             Entry { name: "Nitori", icon: k!("upgraded_kappa_alloy"), pages: &[
@@ -258,14 +276,14 @@ pub static BOOK: &[Category] = &[
             ] },
             Entry { name: "Remote control", icon: k!("remote_controller"), pages: &[
                 Row(&[k!("remote_controller"), k!("remote_receiver"), k!("camera_extension")], "Give Nitori a Remote Receiver in her chip row, and a Camera Extension to see through her eyes."),
-                Note("Use the Remote Controller on her or within 64 blocks: walk, jump, mine and build as her. Sneak to let go.\n\nShe mines up to ore, slowly, and builds from her row: 100 FE a block. The mouse wheel picks the slot."),
+                Note("Use the Remote Controller on her within 64 blocks: play her as a second player who only builds. Jump twice to fly.\n\nHold use to build; the number keys pick her slot. Tab lets her go."),
                 Craft(k!("remote_controller"), ""),
                 Craft(k!("remote_receiver"), ""),
                 Craft(k!("camera_extension"), ""),
             ] },
             Entry { name: "Flight and PE", icon: k!("pe_generator_balanced"), pages: &[
                 Note("Jump twice to fly as her: 2 FE a tick.\n\nA PE Generator in her slots flies her free: filled once from her point items, it then makes its own. A point lasts 20 s aloft."),
-                Row(&[k!("pe_generator_recharge"), k!("pe_generator_balanced"), k!("pe_generator_capacity")], "Recharge: 6 PE, quick to refill\nBalanced: 10 PE\nCapacity: 16 PE, slow to refill"),
+                Row(&[k!("pe_generator_recharge"), k!("pe_generator_balanced"), k!("pe_generator_capacity")], "Recharge: 60 PE, quick to refill\nBalanced: 100 PE\nCapacity: 160 PE, slow to refill"),
                 Craft(k!("pe_generator_balanced"), ""),
             ] },
         ],
@@ -277,8 +295,22 @@ pub static BOOK: &[Category] = &[
         entries: &[
             Entry { name: "Your heart", icon: k!("heart"), pages: &[
                 Spot(k!("heart"), "It sits in Curios' Heart slot and never leaves you, not even when you die."),
-                Note("It holds your Virtual Experience (the blue +N) and up to 5 Point Energy.\n\nIts name is who you are: a Kappa Heart for a kappa, an Artificial Heart for a doll, an Oni Heart for an oni."),
-                Note("A kappa's holds 4 points, but 5M FE too: Kappa tools draw on it and use 10% less. A Nitori Doll on your back: 5% less.\n\nSneak-click a cell or server with an empty hand to fill it."),
+                Note("It holds your Virtual Experience (the blue +N) and your Point Energy, and its tooltip shows both.\n\nIts name is who you are."),
+                Note("Nitori, and any kappa, uses less FE: Kappa tools cost them less, and their heart holds FE for the tools to draw on.\n\nSneak-click a cell or server with an empty hand to fill it."),
+                Note("A Nitori Doll on your back cuts the cost a little more, for anyone.\n\nOther hearts hold their own things: its tooltip says what yours does."),
+            ] },
+            Entry { name: "Heart PE", icon: k!("pe_apple"), pages: &[
+                Note("Your heart holds PE for flight: how much depends on who you are."),
+                Note("Where you can fly it shows over your hotbar as purple stars, one a PE: in Gensokyo, or the Overworld if a command allows it."),
+                Note("Caps Lock flies and lands. Flying spends PE; on the ground it fills again.\n\nRun it dry and it locks for a while, its stars red, before it fills."),
+                Note("A new heart is asleep. It makes nothing, and its PE can't be spent, until it is filled once.\n\nThen it makes its own for good."),
+                Spot(k!("pe_apple"), "Eat it: 3 VEXP becomes PE in your heart, 3 for the smallest, more for bigger ones. You need 3 VEXP."),
+                Note("PE Apples are rare in structure chests, rarer than diamonds."),
+                Craft(k!("pe_apple"), ""),
+                Note("A Doll Charger takes 400 PE from a heart that makes its own, and keeps it.\n\nThe heart reads 0 after, but owes the rest, and pays it back before it fills."),
+            ] },
+            Entry { name: "Who you are", icon: "minecraft:player_head", pages: &[
+                Note("Who you play in Lunatic shapes your heart, and some characters have something of their own besides.\n\nFind out by playing them."),
             ] },
             Entry { name: "What is VEXP?", icon: "minecraft:experience_bottle", pages: &[
                 Note("Virtual Experience is experience that lives in your heart instead of your level bar.\n\nIt shows as a blue +N. Magic spends it before your real levels, so you keep those for enchanting."),
@@ -315,6 +347,7 @@ enum Act {
     Next,
     Prev,
     Back,
+    Run(&'static str),
 }
 
 // The spread: two pages of the vanilla book side by side.
@@ -387,6 +420,13 @@ fn areas(view: View, o: [f32; 2]) -> Vec<([f32; 4], Act)> {
             out.push((back, Act::Back));
         }
         View::Entry(c, e, s) => {
+            let pages = BOOK[c].entries[e].pages;
+            for side in 0..2 {
+                let i = s * 2 + side;
+                if let Some(Run(_, command, _)) = pages.get(i) {
+                    out.push((run_button(page_x(o, side), o[1] + TOP + if i == 0 { 16.0 } else { 0.0 }), Act::Run(command)));
+                }
+            }
             if s + 1 < spreads(BOOK[c].entries[e].pages.len()) {
                 out.push((next, Act::Next));
             }
@@ -399,8 +439,23 @@ fn areas(view: View, o: [f32; 2]) -> Vec<([f32; 4], Act)> {
     out
 }
 
+fn run_button(x: f32, y: f32) -> [f32; 4] {
+    [x + CW / 2.0 - 45.0, y, 90.0, 14.0]
+}
+
+static TO_RUN: Mutex<Option<&'static str>> = Mutex::new(None);
+
+/// A command a guide button asked for, sent as the reader on the client's tick.
+pub fn client_tick(host: &mut dyn ClientHost) {
+    let Some(command) = TO_RUN.lock().ok().and_then(|mut r| r.take()) else { return };
+    if host.send_chat(command).is_err() {
+        let _ = host.open_chat(command);
+    }
+}
+
 fn apply(view: View, act: Act) -> View {
     match (view, act) {
+        (v, Act::Run(_)) => v,
         (_, Act::Category(c)) => View::Category(c, 0),
         (_, Act::Entry(c, e)) => View::Entry(c, e, 0),
         (View::Category(c, s), Act::Next) => View::Category(c, (s + 1).min(list_spreads(BOOK[c].entries.len()) - 1)),
@@ -413,6 +468,10 @@ fn apply(view: View, act: Act) -> View {
 }
 
 fn change(act: Act) {
+    if let Act::Run(command) = act {
+        TO_RUN.lock().ok().map(|mut r| *r = Some(command));
+        return;
+    }
     if let Ok(mut v) = VIEW.lock() {
         *v = apply(*v, act);
     }
@@ -420,11 +479,12 @@ fn change(act: Act) {
 
 /// Whether the open screen is the guide.
 pub fn ours(host: &dyn ClientHost, screen: &mod_api::ScreenView<'_>) -> bool {
-    screen.id == "mod" && host.mod_screen() == Some(MOD_ID)
+    screen.id == "mod" && host.mod_screen() == Some(MOD_ID) && !crate::altar_screen::is_open()
 }
 
 /// Opens the guide where the reader left it.
 pub fn open(host: &mut dyn ClientHost) {
+    crate::altar_screen::forget();
     if host.mod_screen() != Some(MOD_ID) {
         host.mod_screen_open(MOD_ID);
     }
@@ -595,6 +655,7 @@ pub fn draw(host: &dyn ClientHost, d: &mut dyn DrawContext, rect: [f32; 4], mous
                 let hot = inside(*r, mouse);
                 dr.centred("Back", r[0], r[2], r[1] + 2.0, if hot { TITLE } else { FAINT });
             }
+            Act::Run(_) => {}
             _ if inside(*r, mouse) => dr.d.fill(*r, HOVER),
             _ => {}
         }
@@ -724,6 +785,31 @@ fn page_draw(dr: &mut Draw<'_>, page: &Page, x: f32, mut y: f32, bottom: f32) {
             y += items.len().div_ceil(per) as f32 * 20.0 + 4.0;
             dr.body(body, x, y, bottom);
         }
+        Network(body) => {
+            let x0 = x + (CW - 104.0) / 2.0;
+            let col = |n: f32| x0 + n * 19.0;
+            dr.slot(k!("kappa_server"), col(0.0), y);
+            dr.slot(k!("kappa_energy_pipe"), col(1.0), y);
+            dr.text("↘", col(2.0) + 1.0, y + 9.0, FAINT);
+            dr.slot(k!("kappa_universal_controller"), col(2.0) + 10.0, y + 20.0);
+            dr.slot(k!("kappa_universal_pipe"), col(3.0) + 10.0, y + 20.0);
+            dr.slot(k!("kappa_terminal"), col(4.0) + 10.0, y);
+            dr.slot(k!("kappa_boiler"), col(4.0) + 10.0, y + 40.0);
+            dr.slot(k!("kappa_server"), col(0.0), y + 40.0);
+            dr.slot(k!("kappa_network_cable"), col(1.0), y + 40.0);
+            dr.text("↗", col(2.0) + 1.0, y + 33.0, FAINT);
+            dr.text("cells", col(0.0) - 1.0, y + 20.0 + 5.0, FAINT);
+            dr.body(body, x, y + 62.0, bottom);
+        }
+        Run(label, command, body) => {
+            let r = run_button(x, y);
+            let hot = inside(r, dr.mouse);
+            dr.d.fill(r, if hot { 0xFF2E_6B2E } else { 0xFF3C_5A2A });
+            dr.d.fill([r[0] + 1.0, r[1] + 1.0, r[2] - 2.0, r[3] - 2.0], if hot { 0xFF4F_9A45 } else { 0xFF5C_7D3E });
+            dr.centred(&format!("[{label}]"), r[0], r[2], r[1] + 3.0, 0xFFFF_FFFF);
+            dr.centred(command, x, CW, y + 18.0, FAINT);
+            dr.body(body, x, y + 30.0, bottom);
+        }
     }
 }
 
@@ -794,6 +880,8 @@ mod tests {
                         Infuse(.., t) => (t, 8),
                         Altar(t) => (t, 10),
                         Row(items, t) => (t, 2 * items.len().div_ceil(6) + 1),
+                        Run(_, _, t) => (t, 4),
+                        Network(t) => (t, 7),
                     };
                     if lines(text) + used > room {
                         over.push(format!("{} page {} ({} lines)", e.name, i + 1, lines(text) + used));
@@ -832,6 +920,17 @@ mod tests {
         assert_eq!(v, View::Entry(2, 2, 1), "no spread past the last");
         assert_eq!(apply(v, Act::Back), View::Category(2, 0));
         assert_eq!(apply(View::Category(2, 0), Act::Back), View::Home);
+    }
+
+    #[test]
+    fn the_altar_button_asks_for_its_command() {
+        let (c, e) = BOOK.iter().enumerate().find_map(|(c, cat)| cat.entries.iter().position(|e| e.name == "The Faith Altar").map(|e| (c, e))).unwrap();
+        let i = BOOK[c].entries[e].pages.iter().position(|p| matches!(p, Run(..))).unwrap();
+        let o = [0.0, 0.0];
+        let side = i % 2;
+        let r = run_button(page_x(o, side), o[1] + TOP + if i == 0 { 16.0 } else { 0.0 });
+        let found = areas(View::Entry(c, e, i / 2), o).into_iter().find(|(a, _)| inside(*a, [r[0] + 5.0, r[1] + 5.0])).map(|a| a.1);
+        assert_eq!(found, Some(Act::Run("/hm load kappa_faith_altar")));
     }
 
     #[test]

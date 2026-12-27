@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GAG",
+    "ATA",
+    "GAG"
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "A": "kappa_tech:kappa_alloy",
+    "T": "kappa_tech:kappa_terminal"
+  },
+  "result": {
+    "id": "kappa_tech:kappa_universal_controller",
+    "count": 1
+  }
+}

@@ -16,6 +16,14 @@ categories = ["decoration", "library"]
 tags = ["blocks", "building", "chisel", "assets"]
 
 [[versions]]
+version = "0.5.11"
+published = "2026-12-27"
+game = "26.3"
+file = "block_variety-0.5.11.hmod"
+sha256 = "6d32ed20e021cc494a74baf8009760e64fd363b4956ab393b1e0c0b8e19f3e4c"
+changelog = "Compressed blocks 1x to 9x, after Compressium: nine of one level craft into one of the next and back. Their textures are the old-style block darkened each level, with Compressium's borders (used with its author's permission)."
+
+[[versions]]
 version = "0.5.8"
 published = "2026-12-01"
 game = "26.3"

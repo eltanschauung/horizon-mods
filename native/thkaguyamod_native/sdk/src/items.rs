@@ -23,7 +23,7 @@ mod more;
 const NS: &str = "thkaguyamod:";
 
 /// The colours, by `THShotLib`'s numbers.
-mod color {
+pub(crate) mod color {
     pub const RED: u8 = 0;
     pub const BLUE: u8 = 1;
     pub const GREEN: u8 = 2;
@@ -125,7 +125,7 @@ fn later(dimension: &str, target: u32, amount: f32, attacker: u32) {
 }
 
 /// Whether `player` may use `what` again, and if so, starts its cooldown.
-fn cooled(player: u128, what: &'static str, gap: Duration) -> bool {
+pub(crate) fn cooled(player: u128, what: &'static str, gap: Duration) -> bool {
     let Ok(mut s) = STATE.lock() else {
         return false;
     };
@@ -193,7 +193,7 @@ fn eye(p: &Caster) -> V3 {
     V3::from_array(p.position) + v3(0.0, f64::from(p.eye_height), 0.0)
 }
 
-fn sound(host: &mut dyn ServerHost, p: &Caster, id: &str, pitch: f32) {
+pub(crate) fn sound(host: &mut dyn ServerHost, p: &Caster, id: &str, pitch: f32) {
     if let Some(l) = host.level(&p.dimension) {
         l.play_sound(
             host,
@@ -284,6 +284,7 @@ pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
     let Some(p) = host.acting_caster() else {
         return Flow::Continue;
     };
+    let _enchants = crate::enchants::scope(host, &p, item);
     let look = actor(&p).look();
     let from = eye(&p) + look * 0.8;
     let me = p.entity_id as u32;
@@ -358,6 +359,16 @@ pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
                 );
                 sound(host, &p, "minecraft:entity.phantom.flap", 0.6);
             }
+            Flow::Cancel
+        }
+        // Reisen's gun: quick bullets in a line, straight where she looks. Only Reisen fires it.
+        "reisen_gun" => {
+            crate::gun::fire(host, &p, from, look, me);
+            Flow::Cancel
+        }
+        // Yukari's Gap Pearl: a gap straight where she looks. Only Yukari throws it.
+        "gap_pearl" => {
+            crate::pearl::throw(host, &p, me);
             Flow::Cancel
         }
         // Reimu's gohei: a spread of amulets.
@@ -637,6 +648,7 @@ pub fn release(host: &mut dyn ServerHost, item: &str, entity: Option<i32>, time_
     let server = entity
         .and_then(|id| host.casters().into_iter().find(|p| p.entity_id == id))
         .or_else(|| host.acting_caster());
+    let _enchants = server.as_ref().map(|p| crate::enchants::scope(host, p, item));
     let look = server
         .as_ref()
         .map_or(v3(0.0, 0.0, 1.0), |p| actor(p).look());
@@ -763,6 +775,7 @@ pub fn eaten(host: &mut dyn ServerHost, item: &str, uuid: u128) {
 /// A tick of a carried stack: the Onbashira and the Mochi Hammer weigh down whoever holds them;
 /// Yuuka's Parasol lets them float down.
 pub fn carried(host: &mut dyn ServerHost, slot: i32, selected: bool) {
+    crate::gun::recharge(host, slot);
     if !selected {
         return;
     }
@@ -777,6 +790,9 @@ pub fn carried(host: &mut dyn ServerHost, slot: i32, selected: bool) {
     .map(|s| s.item().id(host)) else {
         return;
     };
+    if item == crate::gun::GUN {
+        return;
+    }
     let what = match short(&item) {
         Some("onbashira" | "mochi_hammer") => "minecraft:slowness",
         Some("yuuka_parasol") => "minecraft:slow_falling",
@@ -786,7 +802,7 @@ pub fn carried(host: &mut dyn ServerHost, slot: i32, selected: bool) {
         host.apply_effect(
             p.uuid,
             &EffectSpec {
-                particles: false,
+                particles: true,
                 ..effect(what, 0, 10)
             },
         );
@@ -794,8 +810,57 @@ pub fn carried(host: &mut dyn ServerHost, slot: i32, selected: bool) {
 }
 
 /// A tick of a level: the extra damage whose time has come lands.
+/// Lunatic tags Mokou when she casts Fujiyama Volcano; the danmaku is fired here.
+const VOLCANO_TAG: &str = "thkaguyamod.fujiyama_volcano";
+/// With it when her heart is awake: a fourth wave.
+const VOLCANO_STRONG_TAG: &str = "thkaguyamod.fujiyama_volcano.strong";
+
+/// Fujiyama Volcano: three waves of fire where she looks, red, orange and red, a moment apart; four
+/// when her heart is awake.
+fn volcano(host: &mut dyn ServerHost, dimension: &str) {
+    for p in host.casters() {
+        if p.dimension != dimension {
+            continue;
+        }
+        let Some(e) = host.entity(p.entity_id as u32) else { continue };
+        if !e.tags(host).unwrap_or_default().iter().any(|t| t == VOLCANO_TAG) {
+            continue;
+        }
+        let _ = e.remove_tag(host, VOLCANO_TAG);
+        let tags = e.tags(host).unwrap_or_default();
+        let strong = tags.iter().any(|t| t == VOLCANO_STRONG_TAG);
+        if strong {
+            let _ = e.remove_tag(host, VOLCANO_STRONG_TAG);
+        }
+        let look = actor(&p).look();
+        let from = eye(&p) + look * 0.8;
+        fire_now(&p.dimension, p.entity_id as u32, |f| {
+            let waves: &[u8] = if strong { &[color::RED, color::YELLOW, color::RED, color::YELLOW] } else { &[color::RED, color::YELLOW, color::RED] };
+            for (wave, &colour) in waves.iter().enumerate() {
+                f.wide(
+                    from,
+                    look,
+                    0.0,
+                    9999,
+                    0.8,
+                    1.3,
+                    0.04,
+                    V3::ZERO,
+                    shot(form::BIG_LIGHT, colour, wave as i32 * 8, 60, 0),
+                    7 + wave as i32 * 2,
+                    50.0 + wave as f32 * 10.0,
+                    0.5,
+                    0.0,
+                );
+            }
+        });
+        sound(host, &p, "minecraft:entity.blaze.shoot", 0.7);
+    }
+}
+
 pub fn tick(host: &mut dyn ServerHost, dimension: &str) {
     more::worn(host, dimension);
+    volcano(host, dimension);
     let due: Vec<Pending> = {
         let Ok(mut s) = STATE.lock() else { return };
         if s.pending.is_empty() {

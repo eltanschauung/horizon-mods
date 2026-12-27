@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "kappa_tech:block/kappa_terminal"
+    },
+    "facing=east": {
+      "model": "kappa_tech:block/kappa_terminal",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "kappa_tech:block/kappa_terminal",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "kappa_tech:block/kappa_terminal",
+      "y": 270
     }
   }
 }

@@ -1,7 +1,7 @@
 id = "recipe_switcher"
 name = "Recipe Switcher"
-version = "0.1.0"
-description = "When a crafting grid matches more than one recipe, pick which one it makes from a row of buttons over the crafting screen, as Polymorph does."
+version = "0.2.0"
+description = "When a crafting grid matches more than one recipe, pick which one it makes from a row of buttons over the crafting screen, as Polymorph does. Works on servers too."
 authors = ["mxpbxb"]
 license = "MIT"
 api = "0.2"
@@ -13,31 +13,35 @@ game = "26.3"
 horizon = "71156c86c351fa42a77f616c8422412eaaae0760"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 
-[[native.module]]
-id = "switcher-state"
-file = "crates/horizon-client/src/crafting/mod_kinds.rs"
-name = "recipe_switcher"
-source = "src/mixins/support.rs"
+[[native.mixin]]
+id = "a-this-grid-makes-the-choice"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::inventory_slots::Game::craft_recipe"
+helper = "src/mixins/make_here.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
 
 [[native.mixin]]
-id = "a-find-every-match"
+id = "b-buttons-on-a-server"
 kind = "HEAD"
-target = "horizon_client::crafting::mod_kinds::Recipes::find_with_dimensions"
-helper = "src/mixins/find_all.rs"
+target = "horizon_client::game::inventory_slots::Game::craft_result"
+helper = "src/mixins/show_on_server.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "c-guest-grid-makes-the-choice"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::lan_crafting::Game::guest_craft_result"
+helper = "src/mixins/guest_grid.rs"
 bindings = [
-    { name = "recipes", ty = "&Recipes", value = "&*self" },
-    { name = "context", ty = "&LoopContext", value = "context" },
-    { name = "grid", ty = "&[Option<ItemStack>]", value = "grid" },
-    { name = "size", ty = "usize", value = "size" },
-    { name = "width", ty = "usize", value = "width" },
-    { name = "height", ty = "usize", value = "height" },
-    { name = "map_scale", ty = "&dyn Fn(i32) -> Option<u8>", value = "map_scale" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "conn", ty = "u32", value = "conn" },
 ]
 
 [[native.mixin]]
-id = "b-make-the-chosen-one"
+id = "d-guests-grids-make-their-choices"
 kind = "HEAD"
-cancellable = true
-target = "horizon_client::crafting::mod_kinds::Recipes::find_with_dimensions"
-helper = "src/mixins/make_chosen.rs"
-bindings = [{ name = "recipes", ty = "&Recipes", value = "&*self" }]
+target = "horizon_client::game::lan_crafting::Game::lan_tables_tick"
+helper = "src/mixins/refresh.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]

@@ -1400,7 +1400,7 @@ fn open_folder(dir: &std::path::Path) {
 /// Everything a key can do: (id, label, default key). Registered as the game's key mappings
 /// (Options > Controls > Horizonmatica); the id is the action's (`action`).
 pub const BINDS: &[(&str, &str, &str)] = &[
-    ("open_menu", "Open the Horizonmatica menu", "key.keyboard.m"),
+    ("open_menu", "Open the Horizonmatica menu", "key.keyboard.comma"),
     ("toggle_render", "Toggle schematic rendering", "key.keyboard.v"),
     ("layer_up", "Layer up", "key.keyboard.page.up"),
     ("layer_down", "Layer down", "key.keyboard.page.down"),

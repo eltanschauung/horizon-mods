@@ -14,23 +14,13 @@ fn minimap_view(game: &crate::game::Game<'_>, minimap: &mut Option<mod_api::Mini
     }
     let settings = m::settings(|key| game.setting(m::ID, key));
     COORDINATES.with(|c| {
-        *c.borrow_mut() = if settings.show_coordinates {
-            game.native_player().map(|p| {
-                format!(
-                    "{} {} {}",
-                    p.x.floor() as i64,
-                    p.y.floor() as i64,
-                    p.z.floor() as i64
-                )
-            })
-        } else {
-            None
-        }
+        *c.borrow_mut() = crate::game::minimap_world_map::info_lines(game, &settings);
     });
     ::minimap::state::OUTLINE.with(|s| s.set((settings.outline, settings.round)));
     COMPASS_NORTH.with(|direction| direction.set(Some((0.0, -1.0))));
     let (size, blocks_per_pixel) = settings.view();
     crate::game::minimap_waypoints::markers(game, settings);
+    crate::game::minimap_world_map::mob_markers(game, &settings);
     *minimap = Some(mod_api::Minimap {
         corner: [
             Corner::TopLeft,

@@ -133,16 +133,18 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
             return Some(());
         }
     }
-    Tier::of_block(&block)?;
+    let tier = Tier::of_block(&block)?;
     if player.is_secondary_use_active(host) == Some(true) && click.stack.is_some() {
         return None;
     }
     if crate::fresh_click(click.player) {
         let entity = host.block_entity(level, click.pos)?;
+        crate::ensure_slots(host, entity, tier.slots());
         let _ = player.open_menu(host, entity);
     }
     Some(())
 }
+
 
 /// Upgrades the chest `block` at the click: its items lifted out, the new chest set down facing
 /// the same way, the items put back in the same slots.

@@ -1,0 +1,44 @@
+id = "gensokyo_flight_native"
+name = "Gensokyo Flight"
+version = "0.4.38"
+description = "Fly in Gensokyo: Ctrl takes you up, your heart's PE and food pay, your Lunatic character sets your speed and heart, Shift is focus."
+license = "MIT"
+authors = ["mxpbxb"]
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.mixin]]
+id = "flight-characters"
+kind = "HEAD"
+target = "horizon_client::game::character_sync::Game::tick_character_sync"
+helper = "src/mixins/characters.rs"
+bindings = [{ name = "game", ty = "&crate::game::Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "flight-spells-pre"
+kind = "HEAD"
+target = "horizon_client::game::magic::Game::magic_player_pre"
+helper = "src/mixins/spells-pre.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "flight-spell-price"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::magic::Game::magic_cost_error"
+helper = "src/mixins/spell-price.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "spell", ty = "&Spell", value = "spell" }]
+
+[[native.mixin]]
+id = "flight-spell-pay"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::magic::Game::magic_pay"
+helper = "src/mixins/spell-pay.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "cost", ty = "Cost", value = "cost" }]

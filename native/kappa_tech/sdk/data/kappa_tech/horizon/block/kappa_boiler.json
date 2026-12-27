@@ -1,5 +1,5 @@
 {
-  "template": "minecraft:iron_block",
+  "template": "minecraft:carved_pumpkin",
   "properties": {
     "hardness": 3.5,
     "explosion_resistance": 6.0,

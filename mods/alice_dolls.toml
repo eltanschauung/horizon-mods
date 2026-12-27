@@ -16,6 +16,14 @@ categories = ["adventure", "library"]
 tags = ["touhou", "dolls", "assets"]
 
 [[versions]]
+version = "0.22.6"
+published = "2026-12-27"
+game = "26.3"
+file = "alice_dolls-0.22.6.hmod"
+sha256 = "3b4d10f117a014edf1dbd6dd6f05fc0c50520ce95118689c8cd109561fd91fa2"
+changelog = "Art, names and recipes for native 0.77: the Satori Doll, the Age Regression Bauble (was the Pacifier) and the plain Alice Lance."
+
+[[versions]]
 version = "0.19.1"
 published = "2026-12-13"
 game = "26.3"

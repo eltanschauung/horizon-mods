@@ -1,0 +1,21 @@
+{
+  "template": "minecraft:paper",
+  "max_stack_size": 16,
+  "rarity": "rare",
+  "components": {
+    "minecraft:item_name": {
+      "translate": "item.kappa_tech.pe_apple"
+    },
+    "minecraft:food": {
+      "nutrition": 4,
+      "saturation": 9.6,
+      "can_always_eat": true
+    },
+    "minecraft:consumable": {
+      "consume_seconds": 1.6,
+      "animation": "eat",
+      "sound": "minecraft:entity.generic.eat",
+      "on_consume_effects": []
+    }
+  }
+}

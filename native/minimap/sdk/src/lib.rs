@@ -1,3 +1,4 @@
+pub mod map_store;
 pub mod runtime;
 pub mod state;
 
@@ -11,6 +12,9 @@ impl Hooks for Mod {
     fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
         registrar.register_key_mapping(
             KeyRegistration::new("waypoints_key", "key.keyboard.u").label("minimap.waypoints"),
+        );
+        registrar.register_key_mapping(
+            KeyRegistration::new("world_map_key", "key.keyboard.m").label("minimap.world_map"),
         );
         registrar.register_key_mapping(
             KeyRegistration::new(runtime::TOGGLE_WAYPOINTS_KEY, "key.keyboard.o")
@@ -57,6 +61,18 @@ impl Hooks for Mod {
                 &["minimap.black", "minimap.stone", "minimap.bamboo"][..],
                 1,
             ),
+            (
+                "icon_size_choice",
+                "minimap.icon_size",
+                &[
+                    "minimap.icon_50",
+                    "minimap.icon_75",
+                    "minimap.icon_100",
+                    "minimap.icon_125",
+                    "minimap.icon_150",
+                ][..],
+                2,
+            ),
         ] {
             let _ = registrar.register_setting(SettingSpec::choice(
                 key,
@@ -70,7 +86,10 @@ impl Hooks for Mod {
             ("show_coordinates", "minimap.coordinates", true),
             (runtime::SHOW_WAYPOINTS, "minimap.show_waypoints", true),
             ("player_head", "minimap.player_head", false),
-        ] {
+        ]
+        .into_iter()
+        .chain(runtime::EXTRA_TOGGLES)
+        {
             let _ = registrar.register_setting(SettingSpec::toggle(key, label, default));
         }
     }

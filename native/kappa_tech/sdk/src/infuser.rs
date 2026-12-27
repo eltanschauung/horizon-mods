@@ -40,6 +40,20 @@ pub const SLOT_OUTPUT: usize = 2;
 const INFUSE: &str = "infuse";
 const INFUSED: &str = "infused";
 const PROGRESS: &str = "progress";
+const KAPPA: &str = "kappa";
+
+/// Infusers a player just opened, and whether that player is a kappa: the next tick keeps it.
+static TENDED: std::sync::LazyLock<std::sync::Mutex<Vec<([i32; 3], bool)>>> = std::sync::LazyLock::new(Default::default);
+
+/// What a recipe asks of an infuser a kappa tends (Nitori): half the infuse, rounded up.
+pub fn infuse_for(amount: u32, kappa: bool) -> u32 {
+    if kappa { amount.div_ceil(2) } else { amount }
+}
+
+/// The FE a tick costs: a quarter less when a kappa tends it.
+pub fn usage_for(kappa: bool) -> u32 {
+    if kappa { USAGE * 3 / 4 } else { USAGE }
+}
 const ENERGY: &str = "energy";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +116,8 @@ pub struct State {
     pub infuse: Option<Infuse>,
     pub amount: u32,
     pub progress: u32,
+    /// Last opened by a kappa.
+    pub kappa: bool,
 }
 
 /// What a tick did to its slots.
@@ -124,7 +140,9 @@ pub fn tick(s: &mut State, infuse_item: Option<&str>, input: Option<&str>, outpu
         step.took_infuse_item = true;
     }
     let recipe = input.and_then(|i| RECIPES.iter().find(|r| r.input == i && Some(r.infuse) == s.infuse));
-    let Some(r) = recipe.filter(|r| s.amount >= r.amount) else {
+    let need = |r: &Recipe| infuse_for(r.amount, s.kappa);
+    let usage = usage_for(s.kappa);
+    let Some(r) = recipe.filter(|r| s.amount >= need(r)) else {
         s.progress = 0;
         return step;
     };
@@ -132,14 +150,14 @@ pub fn tick(s: &mut State, infuse_item: Option<&str>, input: Option<&str>, outpu
         None => true,
         Some((id, n)) => id == r.output && n < STACK_MAX,
     };
-    if !fits || s.energy < USAGE {
+    if !fits || s.energy < usage {
         return step;
     }
-    s.energy -= USAGE;
+    s.energy -= usage;
     s.progress += 1;
     if s.progress >= TICKS {
         s.progress = 0;
-        s.amount -= r.amount;
+        s.amount -= need(r);
         if s.amount == 0 {
             s.infuse = None;
         }
@@ -190,6 +208,7 @@ pub fn state_of(nbt: &Compound) -> State {
         infuse: Infuse::from_code(int(nbt, INFUSE)),
         amount: (int(nbt, INFUSED).max(0) as u32).min(INFUSE_MAX),
         progress: int(nbt, PROGRESS).max(0) as u32,
+        kappa: int(nbt, KAPPA) != 0,
     }
 }
 
@@ -198,6 +217,7 @@ fn write_state(nbt: &mut Compound, s: &State) {
     nbt.insert(INFUSE.into(), Tag::Int(s.infuse.map_or(0, Infuse::code)));
     nbt.insert(INFUSED.into(), Tag::Int(s.amount as i32));
     nbt.insert(PROGRESS.into(), Tag::Int(s.progress as i32));
+    nbt.insert(KAPPA.into(), Tag::Int(i32::from(s.kappa)));
 }
 
 /// Its screen's numbers, each in 16 bits: energy (low, high), infuse, amount, progress.
@@ -219,6 +239,7 @@ pub fn read_data(data: &[i32]) -> Option<State> {
         infuse: Infuse::from_code(*infuse),
         amount: u(*amount),
         progress: u(*progress),
+        kappa: false,
     })
 }
 
@@ -234,7 +255,13 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
         return None;
     }
     if crate::fresh_click(click.player) {
+        let kappa = crate::hearts::is_kappa(click.player);
+        if let Ok(mut t) = TENDED.lock() {
+            t.retain(|(p, _)| *p != click.pos);
+            t.push((click.pos, kappa));
+        }
         let entity = host.block_entity(level, click.pos)?;
+        crate::ensure_slots(host, entity, container().slots);
         let _ = player.open_menu(host, entity);
     }
     Some(())
@@ -266,6 +293,12 @@ impl BlockEntityPart for InfuserPart {
         let output = output_stack.as_ref().map(|s| (s.item().id(host), s.count()));
         let before = state_of(&event.entity.nbt);
         let mut s = before;
+        if let Some(kappa) = TENDED.lock().ok().and_then(|mut t| {
+            let i = t.iter().position(|(p, _)| *p == event.pos)?;
+            Some(t.remove(i).1)
+        }) {
+            s.kappa = kappa;
+        }
         let mut step = tick(&mut s, infuse_item.as_deref(), input.as_deref(), output.as_ref().map(|(i, n)| (i.as_str(), *n)));
         let made = step.made.and_then(|out| match output_stack.clone() {
             Some(mut have) => have.set_count(have.count() + 1).ok().map(|()| have),
@@ -393,14 +426,14 @@ mod tests {
         assert_eq!(made, Some(UPGRADED_ALLOY));
         assert_eq!((s.infuse, s.amount, s.progress, s.energy), (None, 0, 0, CAPACITY - TICKS * USAGE));
         // Nothing else is infused: iron stays iron.
-        s = State { energy: CAPACITY, infuse: Some(Infuse::Diamond), amount: 100, progress: 0 };
+        s = State { energy: CAPACITY, infuse: Some(Infuse::Diamond), amount: 100, progress: 0, kappa: false };
         tick(&mut s, None, Some(IRON), None);
         assert_eq!(s.progress, 0);
     }
 
     #[test]
     fn it_waits_for_power_and_room_and_never_overfills() {
-        let mut s = State { energy: USAGE - 1, infuse: Some(Infuse::Diamond), amount: 20, progress: 5 };
+        let mut s = State { energy: USAGE - 1, infuse: Some(Infuse::Diamond), amount: 20, progress: 5, kappa: false };
         tick(&mut s, None, Some(KAPPA_ALLOY), None);
         assert_eq!(s.progress, 5);
         s.energy = CAPACITY;
@@ -417,8 +450,23 @@ mod tests {
     }
 
     #[test]
+    fn a_kappa_infuses_for_half_the_diamonds_and_less_power() {
+        let mut s = State { energy: CAPACITY, infuse: Some(Infuse::Diamond), amount: 10, kappa: true, ..State::default() };
+        for _ in 0..TICKS - 1 {
+            tick(&mut s, None, Some(KAPPA_ALLOY), None);
+        }
+        assert_eq!(tick(&mut s, None, Some(KAPPA_ALLOY), None).made, Some(UPGRADED_ALLOY));
+        assert_eq!(s.amount, 0);
+        assert_eq!(s.energy, CAPACITY - TICKS * usage_for(true));
+        assert!(usage_for(true) < USAGE);
+        let mut kept = Compound::new();
+        write_state(&mut kept, &State { kappa: true, ..State::default() });
+        assert!(state_of(&kept).kappa);
+    }
+
+    #[test]
     fn its_state_is_kept_and_its_screen_numbers_cross() {
-        let s = State { energy: 7_999, infuse: Some(Infuse::Diamond), amount: 1_000, progress: 199 };
+        let s = State { energy: 7_999, infuse: Some(Infuse::Diamond), amount: 1_000, progress: 199, kappa: false };
         let mut nbt = Compound::new();
         write_state(&mut nbt, &s);
         assert_eq!(state_of(&nbt), s);

@@ -20,7 +20,7 @@ pub enum Slot {
     Feet,
     Charm,
     Heart,
-    /// A second Back slot: it takes the same `curios:back` items as `Back`.
+    /// A second Back slot: it takes only `curios:back_2` items, and they go nowhere else.
     Back2,
 }
 
@@ -59,7 +59,7 @@ impl Slot {
             "curios:feet",
             "curios:charm",
             "curios:heart",
-            "curios:back",
+            "curios:back_2",
         ][self as usize]
     }
 
@@ -147,10 +147,13 @@ pub fn equipped(host: &mut dyn Host, player: PlayerRef, slot: Slot) -> Option<It
 
 pub(super) fn accepts(host: &dyn Host, slot: Slot, stack: &ItemStack) -> bool {
     let contains = |slot: Slot| tagged(host, stack, slot.tag());
-    if slot == Slot::Curio {
-        Slot::ALL.into_iter().any(contains)
-    } else {
-        contains(slot) || contains(Slot::Curio)
+    // The second Back slot is its own: what goes there goes nowhere else, and nothing else goes there.
+    let second_back = contains(Slot::Back2);
+    match slot {
+        Slot::Back2 => second_back,
+        _ if second_back => false,
+        Slot::Curio => Slot::ALL.into_iter().any(contains),
+        _ => contains(slot) || contains(Slot::Curio),
     }
 }
 
@@ -162,7 +165,7 @@ pub fn bound(host: &dyn Host, stack: &ItemStack) -> bool {
 
 // Horizon reserves each namespace for one package. Keep the public tags
 // and read the pack's additional mappings under Curios Horizon's own ID.
-fn tagged(host: &dyn Host, stack: &ItemStack, tag: &str) -> bool {
+pub(crate) fn tagged(host: &dyn Host, stack: &ItemStack, tag: &str) -> bool {
     let tags = host.tags();
     let matches = |name: &str| {
         let id = mod_api::Identifier::parse(name).expect("valid Curios tag");
@@ -192,6 +195,6 @@ mod tests {
             assert_eq!(slot as usize, i);
         }
         assert_eq!(Slot::Charm as u8, 8);
-        assert_eq!(Slot::Back2.tag(), Slot::Back.tag());
+        assert_ne!(Slot::Back2.tag(), Slot::Back.tag(), "the second Back slot keeps its own items");
     }
 }

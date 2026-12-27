@@ -26,6 +26,22 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.77.33"
+published = "2026-12-27"
+game = "26.3"
+file = "alice_dolls_native-0.77.33.hmod"
+sha256 = "486375d43fe8582746df3a884ef306074a3c2c075290a61baa147565231aedf2"
+changelog = "A model texture update."
+
+[[versions]]
+version = "0.77.32"
+published = "2026-12-27"
+game = "26.3"
+file = "alice_dolls_native-0.77.32.hmod"
+sha256 = "e5a794977ace9a088f4c998b72a5415c2da08b11d44fa3033db7e1dc4e055a31"
+changelog = "The Satori Doll. Dolls take a name from Alice's panel or an anvil. The Age Regression Bauble (was the Pacifier) lets an evolved doll take an earlier form, its looks and jobs, and keep its level. Kappa Tech's Remote Controller puts you into Nitori: walk, mine and build as her. Moscow's screen opens your ender chest. A doll's effects stack with beacons and potions; one doll in the case. Dolls fit Curios Horizon's second back slot, and doll goheis take enchantments."
+
+[[versions]]
 version = "0.58.1"
 published = "2026-12-23"
 game = "26.3"

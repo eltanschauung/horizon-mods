@@ -41,7 +41,13 @@ pub fn enabled(host: &dyn ClientHost) -> bool {
 }
 
 pub fn inventory(screen: &ScreenView<'_>) -> bool {
-    screen.id == "inventory" && screen.menu.is_none() && screen.title.is_none()
+    (screen.id == "inventory" || creative(screen)) && screen.menu.is_none() && screen.title.is_none()
+}
+
+/// The creative screen: its held item stays on the client, so the panel's slots can't take it;
+/// a click there opens the Accessories menu, and what was held is handed back there.
+pub fn creative(screen: &ScreenView<'_>) -> bool {
+    screen.id == "creative"
 }
 
 pub fn tick(host: &mut dyn ClientHost, player: Option<PlayerRef>, mask: u16) {
@@ -228,7 +234,12 @@ pub fn press(
     if !contains(rect, event.screen.mouse) {
         return Flow::Continue;
     }
-    if let Some((slot, _)) =
+    if creative(event.screen) {
+        // The held item can't be seen or taken from here. The game drops it, whole, for a click
+        // outside its window; the server hands what was just dropped back as the menu opens.
+        crate::OPEN_REQUESTED.store(true, std::sync::atomic::Ordering::Relaxed);
+        return Flow::Continue;
+    } else if let Some((slot, _)) =
         slots(rect, mask).find(|&(_, bounds)| contains(bounds, event.screen.mouse))
     {
         CLICKS.with_borrow_mut(|clicks| {

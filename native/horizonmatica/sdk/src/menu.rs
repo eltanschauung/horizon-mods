@@ -214,13 +214,13 @@ pub fn draw(w: &World<'_>, mut ui: Ui<'_>) {
     }
     let tab = sc(|s| s.tab).min(CREDITS_TAB);
     let mut next = ui.tabs([x0, 20.0, width, 20.0], &TABS, tab);
-    // 1-7 switch tabs, M closes (while no edit box has the keys).
+    // 1-7 switch tabs, comma closes (while no edit box has the keys).
     for i in 0..TABS.len() {
         if ui.key(&format!("key.keyboard.{}", i + 1)) {
             next = Some(i);
         }
     }
-    if ui.key("key.keyboard.m") {
+    if ui.key("key.keyboard.comma") {
         ui.close();
     }
     if let Some(t) = next {

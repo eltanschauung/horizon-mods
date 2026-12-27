@@ -9,6 +9,7 @@
 //! The Giga Torch (`torch.rs`) is Torchmaster's Mega Torch, by Xalcon (MIT), brought in here.
 
 mod combo;
+mod enchants;
 mod rope;
 mod cards;
 pub mod eye;
@@ -18,14 +19,20 @@ mod gen_test;
 #[rustfmt::skip]
 #[allow(non_camel_case_types, non_snake_case, unused)]
 mod gen_cards;
+mod gun;
+mod pearl;
 mod items;
 mod pattern;
 mod rt;
 mod sdk;
+mod seiga;
+mod cirno;
+mod tome;
 mod shot;
 mod torch;
 mod vec;
 mod vexp;
+mod vexp_rest;
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -83,6 +90,15 @@ struct Cast {
     target_point: V3,
     card_pos: V3,
     card_yaw: f32,
+    /// Cast from Patchouli's Grimoire: its shots hit at [`tome::CARD_WEAK`].
+    weak: bool,
+}
+
+/// Entities casting a weakened card now.
+static WEAK_CASTERS: LazyLock<Mutex<std::collections::HashSet<u32>>> = LazyLock::new(Default::default);
+
+fn card_weak(s: &Shot) -> f32 {
+    if s.card && WEAK_CASTERS.lock().is_ok_and(|w| w.contains(&s.owner)) { tome::CARD_WEAK } else { 1.0 }
 }
 
 struct Server {
@@ -152,23 +168,78 @@ fn wear(
         });
 }
 
-/// Fires what `f` fires from an item, by entity `owner`, in `dimension`.
-fn fire_now(dimension: &str, owner: u32, f: impl FnOnce(&mut Fire)) {
-    let Ok(mut server) = SERVER.lock() else {
-        return;
+/// Gensokyo Flight tags a player whose heart has Range (Patchouli's).
+const RANGE_TAG: &str = "gensokyo_flight.special.range";
+
+/// Players' new shots, their cards' included, each looked at once: a Range owner's reach further.
+fn reach_further(host: &dyn ServerHost, shots: &mut [Shot]) {
+    let mut ranged: HashMap<u32, bool> = HashMap::new();
+    for s in shots.iter_mut().filter(|s| !s.ranged) {
+        s.ranged = true;
+        if !s.by_player {
+            continue;
+        }
+        let range = *ranged.entry(s.owner).or_insert_with(|| {
+            host.entity(s.owner).and_then(|e| e.tags(host)).is_some_and(|t| t.iter().any(|t| t == RANGE_TAG))
+        });
+        if range {
+            s.reach_further();
+        }
+    }
+}
+
+/// A weakened spell card from Patchouli's Grimoire (`tome`), cast as a spell card item casts it.
+pub(crate) fn tome_cast(host: &mut dyn ServerHost, player: &Caster, info: &'static GenInfo) -> bool {
+    if SERVER.lock().is_ok_and(|s| s.casts.iter().any(|c| c.user == player.uuid)) {
+        return false;
+    }
+    let (target, target_point) = match find_target(host, player) {
+        Some((t, at)) => (Some(t), at),
+        None => (None, ahead(&actor(player))),
     };
+    let user = actor(player);
+    let Ok(mut server) = SERVER.lock() else { return false };
+    server.casts.push(Cast {
+        script: Script::Gen(info, None),
+        user: player.uuid,
+        user_entity: player.entity_id as u32,
+        dimension: player.dimension.clone(),
+        time: 0,
+        level: 2,
+        end: tome::card_end(info.end),
+        target,
+        last_target: None,
+        target_point,
+        card_pos: card_position(&user),
+        card_yaw: user.yaw,
+        weak: true,
+    });
+    WEAK_CASTERS.lock().ok().map(|mut w| w.insert(player.entity_id as u32));
+    true
+}
+
+/// Fires what `f` fires from an item, by entity `owner`, in `dimension`.
+fn fire_now(dimension: &str, owner: u32, f: impl FnOnce(&mut Fire)) -> Vec<u32> {
+    let Ok(mut server) = SERVER.lock() else {
+        return Vec::new();
+    };
+    let mut ids = Vec::new();
     let mut out = Vec::new();
     f(&mut Fire {
         out: &mut out,
         rng: &mut server.rng,
     });
+    let boost = enchants::current();
     for mut shot in out {
+        boost.apply(&mut shot);
         shot.owner = owner;
         shot.by_player = true;
         shot.dirty = true;
         let shot = server.give_id(shot);
+        ids.push(shot.id);
         server.queued.push((dimension.to_owned(), shot));
     }
+    ids
 }
 
 /// A roll of 0 up to `n`, not counting it.
@@ -286,6 +357,13 @@ fn bodies(host: &mut dyn ServerHost, dimension: &str) -> Vec<(u32, String, [[f64
             Some((id, kind, e.bounding_box(host)?))
         })
         .collect()
+}
+
+/// Where a spell card with no target aims: as far ahead as one is looked for.
+fn ahead(user: &Actor) -> V3 {
+    let eye = user.pos + v3(0.0, user.eye_height, 0.0);
+    let look = user.look();
+    eye + v3(look.x * TARGET_RANGE, look.y * TARGET_RANGE, look.z * TARGET_RANGE)
 }
 
 /// The nearest living thing in the caster's sight, as the original picks a spell card's target.
@@ -425,6 +503,7 @@ impl Server {
                 i += 1;
             }
         }
+        reach_further(host, &mut shots);
         let seed = u64::from(self.rng.int(u32::MAX)) << 32 | u64::from(self.rng.int(u32::MAX));
         let mut w = World::new(host, dimension, shots, self.next_id);
 
@@ -508,8 +587,8 @@ impl Server {
                     w.host.hurt_in(
                         dimension,
                         *id,
-                        s.damage_for(s.by_player, difficulty),
-                        "minecraft:thrown",
+                        s.damage_for(s.by_player, difficulty) * card_weak(&s),
+                        enchants::hit_kind(s.ender, kind),
                         Some(s.owner),
                     );
                 }
@@ -526,7 +605,7 @@ impl Server {
                 };
                 for (id, kind, b) in &bodies {
                     if *id == s.owner
-                        || passive(kind)
+                        || (passive(kind) && !gun::hits_anything(s.id))
                         || ray_box(
                             s.prev,
                             dir,
@@ -551,13 +630,28 @@ impl Server {
                             let m = s.motion * 1.7;
                             e.set_velocity(w.host, [v[0] + m.x, v[1] + m.y + 2.0, v[2] + m.z]);
                         }
+                        if s.special == special::IGNITE
+                            && let Some(e) = w.host.entity(*id)
+                            && e.fire_immune(w.host) != Some(true)
+                        {
+                            let _ = e.set_remaining_fire_ticks(w.host, 80);
+                        }
                         false
                     };
+                    let damage = seiga::on_hit(s.id, s.owner, *id, kind, s.damage_for(s.by_player, difficulty)) * card_weak(&s);
+                    if cirno::freezes(s.id)
+                        && let Some(e) = w.host.entity(*id)
+                    {
+                        let _ = e.set_ticks_frozen(w.host, cirno::FROZEN);
+                        if let (Some(l), Some(key)) = (w.host.living(e), w.host.effect_key("minecraft:slowness")) {
+                            l.add_effect(w.host, &mod_api::ActiveEffect::new(key, cirno::FREEZE_TICKS, 9, false, true, true));
+                        }
+                    }
                     w.host.hurt_in(
                         dimension,
                         *id,
-                        s.damage_for(s.by_player, difficulty),
-                        "minecraft:thrown",
+                        damage,
+                        enchants::hit_kind(s.ender, kind),
                         Some(s.owner),
                     );
                     if !keep {
@@ -615,6 +709,9 @@ impl Server {
                 return false;
             };
             let mut target = None;
+            if cast.target.is_none() {
+                cast.target_point = ahead(&actor(p));
+            }
             if let Some(id) = cast.target {
                 let e = w.ent(id);
                 if e.present && e.living && !e.dead {
@@ -694,6 +791,9 @@ impl Server {
         });
         casts.append(&mut self.casts);
         self.casts = casts;
+        if let Ok(mut weak) = WEAK_CASTERS.lock() {
+            *weak = self.casts.iter().filter(|c| c.weak).map(|c| c.user_entity).collect();
+        }
 
         rt::tick_helpers(&mut w, seed);
 
@@ -1015,14 +1115,20 @@ impl ItemPart for TouhouItem {
             return Some(InteractionResult::Consume);
         }
         let creative = player.game_mode == 1;
-        let Some((target, target_point)) = find_target(host, &player) else {
+        // With nothing in sight it fires all the same, where its user looks.
+        let (target, target_point) = match find_target(host, &player) {
+            Some((t, at)) => (Some(t), at),
+            None => (None, ahead(&actor(&player))),
+        };
+        let form = if creative { None } else { vexp::form_pay(host, player.uuid) };
+        if form == Some(false) {
             host.action_bar(
                 player.uuid,
-                Text::literal(format!("{name}: no target in sight")),
+                Text::literal(format!("{name} needs {} PE", vexp::FORM_PE)),
             );
             return Some(InteractionResult::Consume);
-        };
-        if !creative {
+        }
+        if !creative && form.is_none() {
             // Kappa Tech's Virtual Experience goes first, and experience pays what it lacks.
             let virtual_levels = vexp::levels(host, player.uuid).min(need_level);
             if player.xp_level < need_level - virtual_levels {
@@ -1047,7 +1153,6 @@ impl ItemPart for TouhouItem {
             }
         }
         let user = actor(&player);
-        let target = Some(target);
         server.casts.push(Cast {
             script,
             user: player.uuid,
@@ -1061,6 +1166,7 @@ impl ItemPart for TouhouItem {
             target_point,
             card_pos: card_position(&user),
             card_yaw: user.yaw,
+            weak: false,
         });
         drop(server);
         host.action_bar(player.uuid, Text::literal(name));
@@ -1273,11 +1379,25 @@ impl Hooks for Mod {
         eye::tick(host);
         torch::server_tick(host, event);
         combo::server_tick(host);
+        seiga::tick(host);
+        cirno::tick(host);
+        tome::tick(host);
+    }
+
+    /// A zombie Seiga's talismans struck dies: it gets up as her jiang shi (`seiga`).
+    fn living_death(&self, host: &mut dyn ServerHost, event: &mut mod_api::LivingDeathEvent<'_>) -> Flow {
+        if seiga::is_zombie(event.kind) {
+            seiga::died(host, event.entity, event.kind);
+        }
+        Flow::Continue
     }
 
     /// The Mochi Hammer's combo (`combo`): its first hit leaves no invulnerability, so a second
     /// lands while the mob is in the air; any other hammer hit within the first's 10 ticks is held off.
     fn living_incoming_damage(&self, _: &mut dyn LevelRandomHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
+        if seiga::spared(event.entity as u32, event.source.causing as u32) {
+            return Flow::Cancel;
+        }
         if combo::is_hammer(event.weapon) && event.source.causing != 0 && event.source.direct == event.source.causing {
             match combo::hit(event.entity) {
                 combo::Hit::First => event.container.set_post_attack_invulnerability_ticks(0),

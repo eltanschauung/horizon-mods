@@ -41,6 +41,7 @@ pub const FILES: &[(&str, &str)] = &[
         "recipe/kappa_tech:nitori_doll",
         include_str!("../data/kappa_tech/recipe/nitori_doll.json"),
     ),
+    ("recipe/kappa_tech:pe_apple", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["PPP","PAP","PPP"],"key":{"P":"arcadiandream:big_power_item","A":"minecraft:golden_apple"},"result":{"id":"kappa_tech:pe_apple","count":1}}"##),
     ("recipe/kappa_tech:pe_generator_balanced", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["PXP","WCW","PXP"],"key":{"P":"thkaguyamod:point_item","X":"minecraft:gold_block","W":"arcadiandream:power_item","C":"kappa_tech:kappa_cell"},"result":{"id":"kappa_tech:pe_generator_balanced","count":1}}"##),
     ("recipe/kappa_tech:pe_generator_capacity", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["PXP","WCW","PXP"],"key":{"P":"thkaguyamod:point_item","X":"minecraft:diamond_block","W":"arcadiandream:power_item","C":"kappa_tech:kappa_cell"},"result":{"id":"kappa_tech:pe_generator_capacity","count":1}}"##),
     ("recipe/kappa_tech:pe_generator_recharge", r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["PXP","WCW","PXP"],"key":{"P":"thkaguyamod:point_item","X":"minecraft:redstone_block","W":"arcadiandream:power_item","C":"kappa_tech:kappa_cell"},"result":{"id":"kappa_tech:pe_generator_recharge","count":1}}"##),

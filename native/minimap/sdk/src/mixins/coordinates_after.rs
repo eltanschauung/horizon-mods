@@ -102,16 +102,20 @@ fn coordinates_after(
         let Some(text) = text.as_deref() else {
             return;
         };
-        let width = HudBatch::text_width(atlas, text) * 0.5;
+        let count = text.lines().count() as f32;
         let (x, y) = if look.corner.top() {
-            corners.place(look.corner, look.size, 7.0)
+            corners.place(look.corner, look.size, 2.0 + 5.0 * count)
         } else {
             (x, y + look.size + 2.0)
         };
-        let tx = (x + (look.size - width) / 2.0).round();
-        let ty = y + 2.0;
-        let start = batch.vertices.len();
-        batch.text(atlas, text, tx, ty, rgba(255, 255, 255, 255), true);
-        batch.scale_since(start, tx, ty, 0.5, 0.5);
+        let mut ty = y + 2.0;
+        for line in text.lines() {
+            let width = HudBatch::text_width(atlas, line) * 0.5;
+            let tx = (x + (look.size - width) / 2.0).round();
+            let start = batch.vertices.len();
+            batch.text(atlas, line, tx, ty, rgba(255, 255, 255, 255), true);
+            batch.scale_since(start, tx, ty, 0.5, 0.5);
+            ty += 5.0;
+        }
     });
 }

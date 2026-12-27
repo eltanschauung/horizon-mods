@@ -623,8 +623,17 @@ fn take_one(host: &mut dyn ServerHost, player: u128, item: mod_api::ItemKey) -> 
 }
 
 /// A right-click with the gadget: sneaking picks the block looked at, else it builds.
+/// The gadget is turned off for now: no recipe, and it does nothing in hand.
+pub const ENABLED: bool = false;
+
 pub fn use_gadget(host: &mut dyn ServerHost, player: u128) {
     if !crate::fresh_click(player) {
+        return;
+    }
+    if !ENABLED {
+        if let Some(p) = host.player(player) {
+            let _ = p.action_bar(host, mod_api::Text::literal("The Building Gadget is turned off"));
+        }
         return;
     }
     let Some((slot, stack)) = held(host, player) else { return };
@@ -787,6 +796,9 @@ static KEYS_IN: LazyLock<Mutex<Vec<(u128, u8)>>> = LazyLock::new(Default::defaul
 
 /// A key the client sent: done on the next tick.
 pub fn receive_key(player: u128, bytes: &[u8]) {
+    if !ENABLED {
+        return;
+    }
     if let (Some(b), Ok(mut q)) = (bytes.first(), KEYS_IN.lock()) {
         q.push((player, *b));
     }
@@ -865,6 +877,9 @@ fn open_menu(host: &mut dyn ServerHost, player: u128) {
 
 /// A click in a menu: ours when its window is the gadget's.
 pub fn menu_clicked(host: &mut dyn ServerHost, event: &mod_api::MenuClickedEvent) {
+    if !ENABLED {
+        return;
+    }
     let player = event.uuid;
     if OPEN.lock().ok().and_then(|o| o.get(&player).copied()) != Some(event.window) || event.slot < 0 {
         return;
@@ -914,6 +929,9 @@ fn client_gadget(host: &dyn mod_api::ClientHost) -> Option<ItemStack> {
 
 /// Each client tick: the gadget's keys sent while it is held.
 pub fn client_tick(host: &mut dyn mod_api::ClientHost) {
+    if !ENABLED {
+        return;
+    }
     let holding = client_gadget(host).is_some();
     for (id, _, _) in KEYS {
         if host.consume_click("kappa_tech", id) && holding {
@@ -968,6 +986,9 @@ fn ghost_now(host: &dyn mod_api::ClientHost) -> Option<Vec<[i32; 3]>> {
 
 /// The ghost: a light Kappa-blue box on each place, outlined.
 pub fn draw(host: &dyn mod_api::ClientHost, draw: &mut dyn mod_api::WorldDrawContext) {
+    if !ENABLED {
+        return;
+    }
     let list = ghost(host);
     if list.is_empty() {
         return;

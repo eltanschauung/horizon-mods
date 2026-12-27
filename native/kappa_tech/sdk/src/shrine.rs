@@ -19,9 +19,9 @@
 //! gather instead when the first isn't loaded. What is built round an altar later adds to the
 //! rate, and those additions do stack ([`bonus`]).
 //!
-//! **Sending.** Right-click your altar with an empty hand for its menu, a chest menu of the old
-//! kind: your faith, and the heads of the players online, by name only (never where they are).
-//! Pick one, set 1 to 50 ☆E every 5 ticks, and Send: it goes from your pool to theirs until you
+//! **Sending.** Right-click your altar with an empty hand for its screen (`altar_screen`, styled
+//! like Yukari Gaps'): your faith, and the players online as tiles, by name only (never where
+//! they are). Pick one, set 1 to 50 ☆E every 5 ticks, and Send: it goes from your pool to theirs until you
 //! Stop, leave, or run dry.
 //!
 //! **The Faith Shrine block** (Little Maid's shrine model in Touhou Items' textures) stays, with no
@@ -332,7 +332,7 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
     if here != POST && here != POST_TOP && here != TORII {
         return None;
     }
-    let gohei = click.stack.is_some_and(|s| s.item().id(host) == GOHEI);
+    let gohei = click.stack.is_some_and(|s| is_gohei(&s.item().id(host)));
     if !gohei && click.stack.is_some() {
         return None;
     }
@@ -349,31 +349,78 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
         }
         return Some(());
     }
-    if !gohei {
-        return None;
-    }
-    if !crate::fresh_click(me) {
-        return Some(());
-    }
     match find(click.pos, &here, &mut |q| crate::block_at(host, level, q)) {
-        None => action_bar(host, me, "This Faith Altar isn't whole yet: see the Kappa Guide, chapter 11".to_owned()),
+        None if gohei => {
+            if crate::fresh_click(me) {
+                action_bar(host, me, "This Faith Altar isn't whole yet: see the Kappa Guide, chapter 11".to_owned());
+            }
+            Some(())
+        }
+        None => None,
         Some((origin, turn)) => {
-            let altar = Altar { owner: me, dim, origin, turn };
-            let middle = altar.middle();
-            with_altars(host, |all| {
-                all.push(altar);
-                ((), true)
-            });
-            let at = [f64::from(middle[0]), f64::from(middle[1]) + 1.0, f64::from(middle[2])];
-            level.play_sound(host, "minecraft:block.amethyst_block.resonate", at, SoundSource::Blocks, 1.0, 1.0);
-            tell(
-                host,
-                me,
-                format!("Faith Altar formed: it gathers {BASE_PER_MINUTE} {UNIT} a minute into your pool. Right-click it with an empty hand for your faith."),
-            );
+            if crate::fresh_click(me) {
+                form(host, me, level, dim, origin, turn);
+            }
+            Some(())
         }
     }
-    Some(())
+}
+
+/// Any gohei forms an altar: Touhou Items' and Little Maid's.
+fn is_gohei(item: &str) -> bool {
+    item == GOHEI || item.rsplit(':').next().is_some_and(|path| path.contains("gohei"))
+}
+
+fn form(host: &mut dyn ServerHost, me: u128, level: LevelRef, dim: String, origin: [i32; 3], turn: u8) {
+    let altar = Altar { owner: me, dim, origin, turn };
+    let middle = altar.middle();
+    with_altars(host, |all| {
+        all.push(altar);
+        ((), true)
+    });
+    let at = [f64::from(middle[0]), f64::from(middle[1]) + 1.0, f64::from(middle[2])];
+    level.play_sound(host, "minecraft:block.amethyst_block.resonate", at, SoundSource::Blocks, 1.0, 1.0);
+    tell(
+        host,
+        me,
+        format!("Faith Altar formed: it gathers {BASE_PER_MINUTE} {UNIT} a minute into your pool. Right-click it with an empty hand for your faith."),
+    );
+}
+
+/// Blocks players placed, looked at on the next tick: the last block of a whole altar forms it.
+static PLACED: Mutex<Vec<(u32, [i32; 3])>> = Mutex::new(Vec::new());
+
+pub fn placed(placer: u32, pos: [i32; 3]) {
+    if let Ok(mut p) = PLACED.lock()
+        && p.len() < 256
+    {
+        p.push((placer, pos));
+    }
+}
+
+pub fn placed_tick(host: &mut dyn ServerHost) {
+    let placed = PLACED.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
+    if placed.is_empty() {
+        return;
+    }
+    let players = host.players().server_players();
+    for (placer, pos) in placed {
+        let Some(player) = players.iter().find(|p| p.entity().id() == placer) else { continue };
+        let me = player.uuid();
+        let Some(level) = player.level(host) else { continue };
+        let Some(here) = crate::block_at(host, level, pos) else { continue };
+        if here != POST && here != POST_TOP && here != TORII {
+            continue;
+        }
+        let dim = level.dimension_id().to_owned();
+        let formed = with_altars(host, |all| (all.iter().any(|a| a.dim == dim && a.has(pos, &here)), false)).unwrap_or(false);
+        if formed {
+            continue;
+        }
+        if let Some((origin, turn)) = find(pos, &here, &mut |q| crate::block_at(host, level, q)) {
+            form(host, me, level, dim, origin, turn);
+        }
+    }
 }
 
 // ---- The faith menu: a chest menu of the old kind ----
@@ -538,8 +585,42 @@ fn items(host: &dyn ServerHost, v: &View) -> Vec<Option<ItemStack>> {
     out
 }
 
-/// Opens `player`'s faith menu.
+/// The screen's window: the altar's own screen, not a chest menu.
+const SCREEN: i32 = -1;
+
+/// What `me`'s altar screen shows.
+fn screen_view(host: &dyn ServerHost, me: u128, v: &Viewer) -> crate::altar_screen::View {
+    let players = others(host, me);
+    let sending = SENDS.lock().ok().and_then(|s| s.get(&me).copied()).map(|(to, r)| (r, name_of(host, to)));
+    crate::altar_screen::View {
+        faith: energies::of(host, me).faith,
+        rate: v.rate,
+        sending,
+        picked: v.picked.filter(|p| players.iter().any(|(u, _)| u == p)),
+        players,
+    }
+}
+
+fn send_view(host: &mut dyn ServerHost, me: u128, v: &Viewer) -> bool {
+    let bytes = crate::altar_screen::encode_view(&screen_view(host, me, v));
+    let Some(p) = host.player(me) else { return false };
+    p.send_payload(host, &mod_api::PayloadId(crate::altar_screen::VIEW_PAYLOAD.into()), mod_api::PayloadBytes(bytes)).is_ok()
+}
+
+/// Opens `player`'s faith screen.
 fn open(host: &mut dyn ServerHost, player: u128) {
+    let rate = SENDS.lock().ok().and_then(|s| s.get(&player).map(|(_, r)| *r)).unwrap_or(SEND_RATE.0);
+    let v = Viewer { window: SCREEN, picked: None, rate, page: 0 };
+    if send_view(host, player, &v)
+        && let Ok(mut s) = VIEWERS.lock()
+    {
+        s.insert(player, v);
+    }
+}
+
+/// The opened faith menu of the old kind (kept for a client without the screen).
+#[allow(dead_code)]
+fn open_menu(host: &mut dyn ServerHost, player: u128) {
     let rate = SENDS.lock().ok().and_then(|s| s.get(&player).map(|(_, r)| *r)).unwrap_or(SEND_RATE.0);
     let mut v = Viewer { window: 0, picked: None, rate, page: 0 };
     let slots = items(host, &view_for(host, player, &v));
@@ -552,14 +633,71 @@ fn open(host: &mut dyn ServerHost, player: u128) {
     }
 }
 
-/// Shows `player`'s open menu again; forgets it when it isn't open.
+/// Shows `player`'s open menu or screen again; forgets it when it isn't open.
 fn refresh(host: &mut dyn ServerHost, player: u128) {
     let Some(v) = VIEWERS.lock().ok().and_then(|s| s.get(&player).copied()) else { return };
-    let slots = items(host, &view_for(host, player, &v));
-    if host.menu_set_items(player, v.window, slots).is_err()
-        && let Ok(mut s) = VIEWERS.lock()
-    {
+    let shown = if v.window == SCREEN {
+        send_view(host, player, &v)
+    } else {
+        let slots = items(host, &view_for(host, player, &v));
+        host.menu_set_items(player, v.window, slots).is_ok()
+    };
+    if !shown && let Ok(mut s) = VIEWERS.lock() {
         s.remove(&player);
+    }
+}
+
+static ACTS: LazyLock<Mutex<Vec<(u128, crate::altar_screen::Act)>>> = LazyLock::new(Default::default);
+
+/// From a client: a click on its altar screen, done on the next tick.
+pub fn receive_act(player: u128, bytes: &[u8]) {
+    if let Some(a) = crate::altar_screen::decode_act(bytes)
+        && let Ok(mut acts) = ACTS.lock()
+        && acts.len() < 256
+    {
+        acts.push((player, a));
+    }
+}
+
+/// Each tick: the altar screens' clicks.
+pub fn act_tick(host: &mut dyn ServerHost) {
+    use crate::altar_screen::Act;
+    let acts: Vec<(u128, Act)> = ACTS.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default();
+    for (me, a) in acts {
+        let Some(mut v) = VIEWERS.lock().ok().and_then(|s| s.get(&me).copied()).filter(|v| v.window == SCREEN) else { continue };
+        match a {
+            Act::Closed => {
+                if let Ok(mut s) = VIEWERS.lock() {
+                    s.remove(&me);
+                }
+                continue;
+            }
+            Act::Pick(u) => {
+                if u != me && host.player(u).is_some() {
+                    v.picked = Some(u);
+                }
+            }
+            Act::Rate(r) => v.rate = r.clamp(SEND_RATE.0, SEND_RATE.1),
+            Act::Go => {
+                let sending = SENDS.lock().is_ok_and(|s| s.contains_key(&me));
+                if sending {
+                    if let Ok(mut s) = SENDS.lock() {
+                        s.remove(&me);
+                    }
+                } else if let Some(to) = v.picked
+                    && to != me
+                    && host.player(to).is_some()
+                    && let Some(rate) = send_rate(v.rate as i64)
+                    && let Ok(mut s) = SENDS.lock()
+                {
+                    s.insert(me, (to, rate));
+                }
+            }
+        }
+        if let Ok(mut s) = VIEWERS.lock() {
+            s.insert(me, v);
+        }
+        refresh(host, me);
     }
 }
 
@@ -636,18 +774,23 @@ pub fn send_rate(typed: i64) -> Option<u64> {
 
 static SCHEMATIC_WRITTEN: AtomicBool = AtomicBool::new(false);
 
-/// Once a game, on joining a world: the altar's schematic put in the player's Horizonmatica
-/// `schematics/` folder, unless the same file is there.
+/// The Gensokyo Portal's torii, for Horizonmatica: `/hm load gensokyo_portal`.
+pub const PORTAL_SCHEMATIC: &str = "gensokyo_portal.nbt";
+
+/// Once a game, on joining a world: the altar's and the Gensokyo Portal's schematics put in the
+/// player's Horizonmatica `schematics/` folder, unless the same files are there.
 pub fn client_tick(host: &mut dyn mod_api::ClientHost) {
     if SCHEMATIC_WRITTEN.load(Ordering::Relaxed) || host.camera().is_none() {
         return;
     }
     SCHEMATIC_WRITTEN.store(true, Ordering::Relaxed);
     let dir = host.instance_dir().join("schematics");
-    let path = dir.join(SCHEMATIC);
-    if std::fs::read(&path).ok().as_deref() != Some(SCHEMATIC_BYTES) {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(&path, SCHEMATIC_BYTES);
+    for (name, bytes) in [(SCHEMATIC, SCHEMATIC_BYTES), (PORTAL_SCHEMATIC, crate::portal_schematic::BYTES)] {
+        let path = dir.join(name);
+        if std::fs::read(&path).ok().as_deref() != Some(bytes) {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(&path, bytes);
+        }
     }
 }
 
@@ -657,6 +800,13 @@ mod tests {
 
     fn built(origin: [i32; 3], r: u8) -> HashMap<[i32; 3], String> {
         cells(origin, r).map(|(p, b)| (p, b.to_owned())).collect()
+    }
+
+    #[test]
+    fn every_gohei_forms_it() {
+        assert!(is_gohei(GOHEI));
+        assert!(is_gohei("touhou_little_maid:hakurei_gohei"));
+        assert!(!is_gohei("minecraft:stick"));
     }
 
     #[test]
