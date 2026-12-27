@@ -156,255 +156,255 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
     vec![
         Pattern::parse(
             "character_recipes:alice_margatroid/alice_doll",
-            include_str!("discounts/alice_margatroid/alice_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AWD","WHW","DWD"],"key":{"A":"minecraft:string","W":"minecraft:string","H":"alice_dolls:doll_core","D":"minecraft:diamond"},"result":{"id":"alice_dolls:alice_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/aya_doll",
-            include_str!("discounts/alice_margatroid/aya_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AW ","WHW"," W "],"key":{"A":"minecraft:feather","W":"minecraft:string","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:aya_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/diamond_horai_doll",
-            include_str!("discounts/alice_margatroid/diamond_horai_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["P "," D"],"key":{"P":"minecraft:diamond","D":"alice_dolls:horai_doll"},"result":{"id":"alice_dolls:diamond_horai_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/doll_core",
-            include_str!("discounts/alice_margatroid/doll_core.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["# $","#d$"," # "],"key":{"#":"minecraft:redstone","$":"minecraft:lapis_lazuli","d":"minecraft:diamond"},"result":{"id":"alice_dolls:doll_core","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/eirin_doll",
-            include_str!("discounts/alice_margatroid/eirin_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["MMM","MHM","MM "],"key":{"M":"minecraft:glistering_melon_slice","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:eirin_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/germany_doll",
-            include_str!("discounts/alice_margatroid/germany_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AW ","WHW"," W "],"key":{"A":"minecraft:golden_axe","W":"minecraft:string","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:germany_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/goliath_doll",
-            include_str!("discounts/alice_margatroid/goliath_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AW ","WHW"," W "],"key":{"A":"minecraft:diamond_sword","W":"minecraft:iron_ingot","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:goliath_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/grand_guignol_doll",
-            include_str!("discounts/alice_margatroid/grand_guignol_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AW ","WHW"," W "],"key":{"A":"minecraft:skeleton_skull","W":"minecraft:string","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:grand_guignol_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/horai_doll",
-            include_str!("discounts/alice_margatroid/horai_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SW ","WHW"," W "],"key":{"S":"minecraft:golden_pickaxe","W":"minecraft:string","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:horai_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/joon_doll",
-            include_str!("discounts/alice_margatroid/joon_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["GEG","EHE","GEG"],"key":{"G":"minecraft:gold_ingot","E":"minecraft:emerald_block","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:joon_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/marisa_doll",
-            include_str!("discounts/alice_margatroid/marisa_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AWD","WHW","DW "],"key":{"A":"minecraft:fire_charge","W":"minecraft:string","H":"alice_dolls:doll_core","D":"minecraft:diamond"},"result":{"id":"alice_dolls:marisa_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/moscow_doll",
-            include_str!("discounts/alice_margatroid/moscow_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["DDD","DRD","DD "],"key":{"D":"minecraft:diamond","R":"alice_dolls:russia_doll"},"result":{"id":"alice_dolls:moscow_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/netherite_goliath_doll",
-            include_str!("discounts/alice_margatroid/netherite_goliath_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["S "," G"],"key":{"S":"minecraft:netherite_ingot","G":"alice_dolls:goliath_doll"},"result":{"id":"alice_dolls:netherite_goliath_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/netherite_horai_doll",
-            include_str!("discounts/alice_margatroid/netherite_horai_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["P "," D"],"key":{"P":"minecraft:netherite_ingot","D":"alice_dolls:diamond_horai_doll"},"result":{"id":"alice_dolls:netherite_horai_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/ooedo_doll",
-            include_str!("discounts/alice_margatroid/ooedo_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["TW ","WHW"," W "],"key":{"T":"minecraft:tnt","W":"minecraft:string","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:ooedo_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/patchouli_doll",
-            include_str!("discounts/alice_margatroid/patchouli_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AWD","WHW","DWD"],"key":{"A":"minecraft:book","W":"minecraft:string","H":"alice_dolls:doll_core","D":"minecraft:diamond"},"result":{"id":"alice_dolls:patchouli_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/reimu_doll",
-            include_str!("discounts/alice_margatroid/reimu_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AWD","WHW","DW "],"key":{"A":"minecraft:paper","W":"minecraft:string","H":"alice_dolls:doll_core","D":"minecraft:diamond"},"result":{"id":"alice_dolls:reimu_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/russia_doll",
-            include_str!("discounts/alice_margatroid/russia_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AW ","WHW"," W "],"key":{"A":"minecraft:chest","W":"minecraft:string","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:russia_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/shanghai_doll",
-            include_str!("discounts/alice_margatroid/shanghai_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["SW ","WHW"," W "],"key":{"S":"minecraft:golden_sword","W":"minecraft:string","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:shanghai_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/wakasagi_doll",
-            include_str!("discounts/alice_margatroid/wakasagi_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AW ","WHW"," W "],"key":{"A":"minecraft:tropical_fish","W":"minecraft:string","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:wakasagi_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/yukari_doll",
-            include_str!("discounts/alice_margatroid/yukari_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AW ","WHW"," W "],"key":{"A":"minecraft:ender_pearl","W":"minecraft:string","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:yukari_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:alice_margatroid/yuuka_doll",
-            include_str!("discounts/alice_margatroid/yuuka_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AW ","WHW"," W "],"key":{"A":"minecraft:sunflower","W":"minecraft:string","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:yuuka_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/advanced_pipe_upgrade",
-            include_str!("discounts/kawashiro_nitori/advanced_pipe_upgrade.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["DRD","RUR","DRD"],"key":{"D":"kappa_tech:upgraded_kappa_alloy","R":"minecraft:redstone_block","U":"kappa_tech:improved_pipe_upgrade"},"result":{"id":"kappa_tech:advanced_pipe_upgrade","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/basic_pipe_upgrade",
-            include_str!("discounts/kawashiro_nitori/basic_pipe_upgrade.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["ANA","NRN","ANA"],"key":{"A":"kappa_tech:kappa_alloy","N":"minecraft:iron_nugget","R":"minecraft:redstone"},"result":{"id":"kappa_tech:basic_pipe_upgrade","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/camera_extension",
-            include_str!("discounts/kawashiro_nitori/camera_extension.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AGA","RSR","AA "],"key":{"A":"kappa_tech:kappa_alloy","G":"minecraft:glass_pane","S":"minecraft:glass","R":"minecraft:redstone"},"result":{"id":"kappa_tech:camera_extension","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/diamond_to_obsidian_chest_upgrade",
-            include_str!("discounts/kawashiro_nitori/diamond_to_obsidian_chest_upgrade.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["MMM","MUM","MMM"],"key":{"M":"minecraft:obsidian","U":"kappa_tech:upgraded_kappa_alloy"},"result":{"id":"kappa_tech:diamond_to_obsidian_chest_upgrade","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/doll_charger",
-            include_str!("discounts/kawashiro_nitori/doll_charger.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["GAG","IRI","III"],"key":{"G":"minecraft:gold_ingot","A":"minecraft:golden_apple","I":"minecraft:iron_ingot","R":"minecraft:redstone"},"result":{"id":"kappa_tech:doll_charger","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/fairy_jar",
-            include_str!("discounts/kawashiro_nitori/fairy_jar.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["GNG","G G","GGG"],"key":{"G":"minecraft:glass","N":"minecraft:iron_nugget"},"result":{"id":"kappa_tech:fairy_jar","count":4}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/giga_kappa_cell",
-            include_str!("discounts/kawashiro_nitori/giga_kappa_cell.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["GCG","RAR","GRG"],"key":{"G":"kappa_tech:giga_kappa_alloy","R":"minecraft:redstone_block","C":"kappa_tech:upgraded_kappa_cell","A":"kappa_tech:kappa_alloy"},"result":{"id":"kappa_tech:giga_kappa_cell","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/giga_kappa_drive",
-            include_str!("discounts/kawashiro_nitori/giga_kappa_drive.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["CCC","CUC","CC "],"key":{"C":"kappa_tech:giga_kappa_cell","U":"kappa_tech:gold_to_diamond_chest_upgrade"},"result":{"id":"kappa_tech:giga_kappa_drive","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/gold_to_diamond_chest_upgrade",
-            include_str!("discounts/kawashiro_nitori/gold_to_diamond_chest_upgrade.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["MMM","MUM","MMM"],"key":{"M":"minecraft:diamond","U":"kappa_tech:upgraded_kappa_alloy"},"result":{"id":"kappa_tech:gold_to_diamond_chest_upgrade","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/improved_pipe_upgrade",
-            include_str!("discounts/kawashiro_nitori/improved_pipe_upgrade.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["GRG","RUR","GRG"],"key":{"G":"minecraft:gold_ingot","R":"minecraft:redstone","U":"kappa_tech:basic_pipe_upgrade"},"result":{"id":"kappa_tech:improved_pipe_upgrade","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/iron_to_gold_chest_upgrade",
-            include_str!("discounts/kawashiro_nitori/iron_to_gold_chest_upgrade.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["MMM","MUM","MMM"],"key":{"M":"minecraft:gold_ingot","U":"kappa_tech:upgraded_kappa_alloy"},"result":{"id":"kappa_tech:iron_to_gold_chest_upgrade","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_alloy",
-            include_str!("discounts/kawashiro_nitori/kappa_alloy.json"),
+            r##"{"type":"minecraft:crafting_shapeless","category":"misc","ingredients":["minecraft:iron_ingot","minecraft:gold_ingot"],"result":{"id":"kappa_tech:kappa_alloy","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_boiler",
-            include_str!("discounts/kawashiro_nitori/kappa_boiler.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["III","IFI","IRI"],"key":{"I":"minecraft:iron_ingot","F":"minecraft:furnace","R":"minecraft:redstone"},"result":{"id":"kappa_tech:kappa_boiler","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_cell",
-            include_str!("discounts/kawashiro_nitori/kappa_cell.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["GRG","RAR","GRG"],"key":{"G":"minecraft:gold_ingot","R":"minecraft:redstone_block","A":"kappa_tech:kappa_alloy"},"result":{"id":"kappa_tech:kappa_cell","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_drive",
-            include_str!("discounts/kawashiro_nitori/kappa_drive.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["CCC","CUC","CC "],"key":{"C":"kappa_tech:kappa_cell","U":"kappa_tech:gold_to_diamond_chest_upgrade"},"result":{"id":"kappa_tech:kappa_drive","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_energy_pipe",
-            include_str!("discounts/kawashiro_nitori/kappa_energy_pipe.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["IRI"],"key":{"I":"minecraft:iron_ingot","R":"minecraft:redstone"},"result":{"id":"kappa_tech:kappa_energy_pipe","count":16}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_extractor",
-            include_str!("discounts/kawashiro_nitori/kappa_extractor.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["IGI","IPI","IRI"],"key":{"I":"minecraft:iron_ingot","G":"minecraft:glass","P":"minecraft:piston","R":"minecraft:redstone"},"result":{"id":"kappa_tech:kappa_extractor","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_gas_pipe",
-            include_str!("discounts/kawashiro_nitori/kappa_gas_pipe.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["IBI"],"key":{"I":"minecraft:iron_ingot","B":"minecraft:bucket"},"result":{"id":"kappa_tech:kappa_gas_pipe","count":16}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_guide",
-            include_str!("discounts/kawashiro_nitori/kappa_guide.json"),
+            r##"{"type":"minecraft:crafting_shapeless","category":"misc","ingredients":["minecraft:book","minecraft:iron_ingot"],"result":{"id":"kappa_tech:kappa_guide","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_item_pipe",
-            include_str!("discounts/kawashiro_nitori/kappa_item_pipe.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["IAI"],"key":{"I":"minecraft:iron_ingot","A":"kappa_tech:upgraded_kappa_alloy"},"result":{"id":"kappa_tech:kappa_item_pipe","count":32}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_network_cable",
-            include_str!("discounts/kawashiro_nitori/kappa_network_cable.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":[" A ","RGR"," A "],"key":{"A":"kappa_tech:kappa_alloy","R":"minecraft:redstone","G":"minecraft:glass"},"result":{"id":"kappa_tech:kappa_network_cable","count":16}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_server",
-            include_str!("discounts/kawashiro_nitori/kappa_server.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["QGQ","UCU","QGQ"],"key":{"Q":"minecraft:quartz_block","G":"minecraft:glass","U":"kappa_tech:upgraded_kappa_alloy","C":"kappa_tech:kappa_cell"},"result":{"id":"kappa_tech:kappa_server","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_terminal",
-            include_str!("discounts/kawashiro_nitori/kappa_terminal.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["IGI","ACA","IRI"],"key":{"I":"minecraft:iron_ingot","G":"minecraft:glass","A":"kappa_tech:kappa_alloy","C":"minecraft:chest","R":"minecraft:redstone"},"result":{"id":"kappa_tech:kappa_terminal","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/kappa_wrench",
-            include_str!("discounts/kawashiro_nitori/kappa_wrench.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["I I"," G "],"key":{"I":"minecraft:iron_ingot","G":"minecraft:green_dye"},"result":{"id":"kappa_tech:kappa_wrench","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/metallurgic_infuser",
-            include_str!("discounts/kawashiro_nitori/metallurgic_infuser.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["IFI","RBR","IFI"],"key":{"I":"minecraft:iron_ingot","F":"minecraft:furnace","R":"minecraft:redstone","B":"minecraft:iron_block"},"result":{"id":"kappa_tech:metallurgic_infuser","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/moisture_turbine",
-            include_str!("discounts/kawashiro_nitori/moisture_turbine.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["III","BRB","III"],"key":{"I":"minecraft:iron_ingot","B":"minecraft:bucket","R":"minecraft:redstone"},"result":{"id":"kappa_tech:moisture_turbine","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/netherite_chest_upgrade",
-            include_str!("discounts/kawashiro_nitori/netherite_chest_upgrade.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["MMM","MUM","MMM"],"key":{"M":"minecraft:netherite_ingot","U":"kappa_tech:upgraded_kappa_alloy"},"result":{"id":"kappa_tech:netherite_chest_upgrade","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/nitori_doll",
-            include_str!("discounts/kawashiro_nitori/nitori_doll.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["UWU","WHW","UW "],"key":{"U":"kappa_tech:upgraded_kappa_alloy","W":"#minecraft:wool","H":"alice_dolls:doll_core"},"result":{"id":"alice_dolls:nitori_doll"}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/pe_apple",
-            include_str!("discounts/kawashiro_nitori/pe_apple.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["PPP","PAP","PPP"],"key":{"P":"arcadiandream:big_power_item","A":"minecraft:golden_apple"},"result":{"id":"kappa_tech:pe_apple","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/pe_generator_balanced",
-            include_str!("discounts/kawashiro_nitori/pe_generator_balanced.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["PXP","WCW","PXP"],"key":{"P":"thkaguyamod:point_item","X":"minecraft:gold_ingot","W":"arcadiandream:power_item","C":"kappa_tech:kappa_cell"},"result":{"id":"kappa_tech:pe_generator_balanced","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/pe_generator_capacity",
-            include_str!("discounts/kawashiro_nitori/pe_generator_capacity.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["PXP","WCW","PXP"],"key":{"P":"thkaguyamod:point_item","X":"minecraft:diamond","W":"arcadiandream:power_item","C":"kappa_tech:kappa_cell"},"result":{"id":"kappa_tech:pe_generator_capacity","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/pe_generator_recharge",
-            include_str!("discounts/kawashiro_nitori/pe_generator_recharge.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["PXP","WCW","PXP"],"key":{"P":"thkaguyamod:point_item","X":"minecraft:redstone","W":"arcadiandream:power_item","C":"kappa_tech:kappa_cell"},"result":{"id":"kappa_tech:pe_generator_recharge","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/remote_controller",
-            include_str!("discounts/kawashiro_nitori/remote_controller.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":[" E ","ABA","AR "],"key":{"E":"minecraft:ender_pearl","A":"kappa_tech:kappa_alloy","B":"minecraft:stone_button","R":"minecraft:redstone"},"result":{"id":"kappa_tech:remote_controller","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/remote_receiver",
-            include_str!("discounts/kawashiro_nitori/remote_receiver.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":[" E","RA"," A"],"key":{"E":"minecraft:ender_pearl","A":"kappa_tech:kappa_alloy","R":"minecraft:redstone"},"result":{"id":"kappa_tech:remote_receiver","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/solar_generator",
-            include_str!("discounts/kawashiro_nitori/solar_generator.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["DDD","UBU","URU"],"key":{"D":"minecraft:daylight_detector","U":"kappa_tech:upgraded_kappa_alloy","B":"minecraft:diamond_block","R":"minecraft:redstone_block"},"result":{"id":"kappa_tech:solar_generator","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/ultimate_pipe_upgrade",
-            include_str!("discounts/kawashiro_nitori/ultimate_pipe_upgrade.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["NRN","RUR","NRN"],"key":{"N":"minecraft:netherite_ingot","R":"minecraft:redstone_block","U":"kappa_tech:advanced_pipe_upgrade"},"result":{"id":"kappa_tech:ultimate_pipe_upgrade","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/upgraded_kappa_cell",
-            include_str!("discounts/kawashiro_nitori/upgraded_kappa_cell.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["UCU","RAR","URU"],"key":{"U":"kappa_tech:upgraded_kappa_alloy","R":"minecraft:redstone_block","C":"kappa_tech:kappa_cell","A":"kappa_tech:kappa_alloy"},"result":{"id":"kappa_tech:upgraded_kappa_cell","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/upgraded_kappa_drive",
-            include_str!("discounts/kawashiro_nitori/upgraded_kappa_drive.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["CCC","CUC","CC "],"key":{"C":"kappa_tech:upgraded_kappa_cell","U":"kappa_tech:gold_to_diamond_chest_upgrade"},"result":{"id":"kappa_tech:upgraded_kappa_drive","count":1}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/vexp_converter",
-            include_str!("discounts/kawashiro_nitori/vexp_converter.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["AGA","LCL","AGA"],"key":{"A":"kappa_tech:upgraded_kappa_alloy","G":"minecraft:glass","L":"minecraft:lapis_block","C":"kappa_tech:kappa_cell"},"result":{"id":"kappa_tech:vexp_converter","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/wind_generator",
-            include_str!("discounts/kawashiro_nitori/wind_generator.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":[" U ","UNU","BRB"],"key":{"U":"kappa_tech:upgraded_kappa_alloy","N":"minecraft:netherite_ingot","B":"minecraft:iron_block","R":"minecraft:redstone_block"},"result":{"id":"kappa_tech:wind_generator","count":2}}"##,
         ),
         Pattern::parse(
             "character_recipes:kawashiro_nitori/wood_to_iron_chest_upgrade",
-            include_str!("discounts/kawashiro_nitori/wood_to_iron_chest_upgrade.json"),
+            r##"{"type":"minecraft:crafting_shaped","category":"misc","pattern":["MMM","MUM","MMM"],"key":{"M":"minecraft:iron_ingot","U":"kappa_tech:upgraded_kappa_alloy"},"result":{"id":"kappa_tech:wood_to_iron_chest_upgrade","count":2}}"##,
         ),
     ]
 });
