@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " E ",
+    "IAC",
+    " G "
+  ],
+  "key": {
+    "E": "kappa_tech:kappa_energy_pipe",
+    "I": "kappa_tech:kappa_item_pipe",
+    "A": "kappa_tech:kappa_alloy",
+    "C": "kappa_tech:kappa_network_cable",
+    "G": "kappa_tech:kappa_gas_pipe"
+  },
+  "result": {
+    "id": "kappa_tech:kappa_universal_pipe",
+    "count": 4
+  }
+}

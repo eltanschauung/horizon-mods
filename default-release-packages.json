@@ -46,8 +46,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/block-variety/releases/download/assets-0.5.8/block_variety-0.5.8.hmod",
-    "sha256": "9385070a0f1caedf6b815ad3b8574ecf89f37b91519a48d5c66640648e509fd1"
+    "url": "https://github.com/mxpbxb/block-variety/releases/download/assets-0.5.11/block_variety-0.5.11.hmod",
+    "sha256": "6d32ed20e021cc494a74baf8009760e64fd363b4956ab393b1e0c0b8e19f3e4c"
   },
   {
     "kind": "native",
@@ -96,8 +96,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.25.2/kappa_tech-0.25.2.hmod",
-    "sha256": "c6e445110566a524457b0a9c7a6175aac34e545ed8f08a45b6761ac875cbe3b5"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.26.0/kappa_tech-0.26.0.hmod",
+    "sha256": "d9de74f8d59eaf83f9e1aaddd2fc4e58a4291aae8aa230ca36b952be8ff50062"
   },
   {
     "kind": "native",

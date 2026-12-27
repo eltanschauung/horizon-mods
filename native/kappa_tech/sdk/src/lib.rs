@@ -41,6 +41,8 @@ mod altar_schematic;
 mod portal_schematic;
 mod shrine;
 mod altar_screen;
+mod face_screen;
+mod faces;
 mod gadget;
 mod shrine_net;
 mod guide;
@@ -140,7 +142,9 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         ITEM_PIPE => "Carries items, 8 each half second. The Kappa Wrench sets each end: giving, pulling or disconnected",
         GAS_PIPE => "Joins burning furnaces, blast furnaces and smokers to Kappa Boilers, which they heat for nothing, and boilers to Moisture Turbines",
         TURBINE => "Turns a Kappa Boiler's steam into power (beside it or on gas pipes). Each side in water gives a little power too, 7% more for each other turbine in water joined to it",
-        WRENCH => "Right-click a block beside a pipe: the pipes pull from it, or stop. On a pipe: what it joins",
+        WRENCH => "On a pipe's end: giving, pulling or disconnected. Sneak + right-click any block's face: its face menu (no pipes, auto-empty, fill, what it takes, set items)",
+        faces::UNIVERSAL => "Power, items and liquids from a Universal Controller's racks to every face it joins. Set each face up with the wrench's face menu. Carries nothing without a controller",
+        faces::CONTROLLER => "Network cables from Kappa Servers go into its gold ports (top and back); universal pipes join its other faces and get the racks' power and items",
         "kappa_tech:basic_pipe_upgrade" => "Use it on a pulling pipe end: 16,384 FE a tick, 16 items every 10 ticks",
         "kappa_tech:improved_pipe_upgrade" => "Use it on a pulling pipe end: 32,768 FE a tick, 16 items every 5 ticks",
         "kappa_tech:advanced_pipe_upgrade" => "Use it on a pulling pipe end: 65,536 FE a tick, 32 items every 5 ticks",
@@ -215,6 +219,8 @@ const TOOLTIP_ITEMS: &[&str] = &[
     infuser::UPGRADED_ALLOY,
     terminal::TERMINAL,
     terminal::CABLE,
+    faces::UNIVERSAL,
+    faces::CONTROLLER,
     "kappa_tech:iron_chest",
     "kappa_tech:gold_chest",
     "kappa_tech:diamond_chest",
@@ -871,6 +877,14 @@ impl mod_api::IPayloadHandler for TerminalPacket {
             if context.client_host().is_ok() {
                 terminal::receive_energy(&bytes.0);
             }
+        } else if self.0 == face_screen::ACT_PAYLOAD {
+            if let Ok(player) = context.player() {
+                faces::receive_act(player.uuid(), &bytes.0);
+            }
+        } else if self.0 == face_screen::VIEW_PAYLOAD {
+            if context.client_host().is_ok() {
+                face_screen::receive_view(&bytes.0);
+            }
         } else if self.0 == altar_screen::ACT_PAYLOAD {
             if let Ok(player) = context.player() {
                 shrine::receive_act(player.uuid(), &bytes.0);
@@ -970,7 +984,7 @@ impl mod_api::Hooks for Mod {
         r.block_container(&server_block, server::container());
         r.menu_part(server::SERVER, server::SlotRules);
         // The pipes' arms, to any block they can use.
-        for id in [ENERGY_PIPE, ITEM_PIPE, GAS_PIPE, terminal::CABLE] {
+        for id in [ENERGY_PIPE, ITEM_PIPE, GAS_PIPE, terminal::CABLE, faces::UNIVERSAL] {
             let block = r.block_key(id);
             r.block_part(block, pipes::PipePart);
         }
@@ -1048,6 +1062,14 @@ impl mod_api::Hooks for Mod {
         payloads.optional().play_to_server(
             mod_api::PayloadId(altar_screen::ACT_PAYLOAD.into()),
             std::sync::Arc::new(TerminalPacket(altar_screen::ACT_PAYLOAD)),
+        );
+        payloads.optional().play_to_client(
+            mod_api::PayloadId(face_screen::VIEW_PAYLOAD.into()),
+            Some(std::sync::Arc::new(TerminalPacket(face_screen::VIEW_PAYLOAD))),
+        );
+        payloads.optional().play_to_server(
+            mod_api::PayloadId(face_screen::ACT_PAYLOAD.into()),
+            std::sync::Arc::new(TerminalPacket(face_screen::ACT_PAYLOAD)),
         );
         payloads.optional().play_to_server(
             mod_api::PayloadId(gadget::KEY_PAYLOAD.into()),
@@ -1196,7 +1218,9 @@ impl mod_api::Hooks for Mod {
     }
 
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderPostEvent<'_>) {
-        if altar_screen::ours(host, event.screen) {
+        if face_screen::ours(host, event.screen) {
+            face_screen::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+        } else if altar_screen::ours(host, event.screen) {
             altar_screen::draw(host, event.draw, event.screen.rect, event.screen.mouse);
         } else if terminal::ours(event.screen) {
             terminal::draw(host, event.draw, event.screen.rect, event.screen.mouse);
@@ -1206,6 +1230,10 @@ impl mod_api::Hooks for Mod {
     }
 
     fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+        if face_screen::ours(host, event.screen) {
+            face_screen::pressed(event.screen.rect, event.screen.mouse, event.button);
+            return Flow::Cancel;
+        }
         if altar_screen::ours(host, event.screen) {
             altar_screen::pressed(event.screen.rect, event.screen.mouse, event.button);
             return Flow::Cancel;
@@ -1262,6 +1290,7 @@ impl mod_api::Hooks for Mod {
         gadget::client_tick(host);
         guide_book::client_tick(host);
         altar_screen::client_tick(host);
+        face_screen::client_tick(host);
     }
 
     /// The Building Gadget's ghost of what it will build.
@@ -1351,6 +1380,8 @@ impl mod_api::Hooks for Mod {
         server::tick(host, tick);
         terminal::tick(host, tick);
         pipes::item_tick(host, tick);
+        faces::tick(host, tick);
+        faces::act_tick(host, tick);
         if tick % 10 == 0 {
             guide::tick(host);
             pe_apple::deliver_tolls(host);

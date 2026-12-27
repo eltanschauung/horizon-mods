@@ -15,7 +15,7 @@ const ID: &str = "curios_horizon";
 const CONFIG: &str = include_str!("slots.toml");
 static SERVER_MASK: AtomicU16 = AtomicU16::new(ALL_SLOTS);
 static CONFIG_CHANGED: AtomicBool = AtomicBool::new(false);
-static OPEN_REQUESTED: AtomicBool = AtomicBool::new(false);
+pub(crate) static OPEN_REQUESTED: AtomicBool = AtomicBool::new(false);
 static CLIENT_MASK: AtomicU16 = AtomicU16::new(0);
 static OPEN_ON_TICK: LazyLock<Mutex<HashSet<u128>>> = LazyLock::new(Default::default);
 
@@ -112,6 +112,9 @@ impl Hooks for Curios {
                     .level(host)
                     .is_some_and(|level| level.dimension_id() == host.dimension())
                 {
+                    if player.game_mode(host) == Some(GameMode::Creative) {
+                        hand_back_dropped(host, player);
+                    }
                     menu::open(host, player);
                 } else {
                     OPEN_ON_TICK
@@ -384,6 +387,24 @@ impl Hooks for Curios {
         event: &mut ScreenMouseButtonReleasedPreEvent<'_>,
     ) -> Flow {
         inline::release(event.button)
+    }
+}
+
+/// What a creative player dropped in the last second, put back at their feet to be picked up at
+/// once: the creative screen drops the held item when its panel is clicked.
+fn hand_back_dropped(host: &mut dyn ServerHost, player: PlayerRef) {
+    let me = player.entity();
+    let (Some(at), Some(level)) = (me.position(host), me.level(host)) else { return };
+    let r = 4.0;
+    let near = level.entities_in(host, [at[0] - r, at[1] - r, at[2] - r], [at[0] + r, at[1] + r, at[2] + r]).unwrap_or_default();
+    for e in near {
+        let Some(item) = host.item_entity(e) else { continue };
+        let fresh = item.age(host).is_some_and(|a| (0..=20).contains(&a));
+        let mine = item.owner(host).is_none_or(|o| o.id() == me.id());
+        if fresh && mine {
+            let _ = item.set_no_pickup_delay(host);
+            let _ = e.teleport_to(host, at, None);
+        }
     }
 }
 

@@ -195,6 +195,7 @@ pub fn client_tick(host: &mut dyn ClientHost) {
         }
     }
     if WANT_OPEN.swap(false, Ordering::Relaxed) {
+        crate::face_screen::forget();
         if host.mod_screen() != Some(MOD_ID) {
             host.mod_screen_open(MOD_ID);
         }

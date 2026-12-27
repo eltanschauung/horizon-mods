@@ -139,6 +139,8 @@ pub enum Pipe {
     Gas,
     /// The Kappa Terminal's network cable: it carries nothing, it joins containers to a terminal.
     Cable,
+    /// The white pipe: power, items and liquids from a Universal Controller's racks (`faces`).
+    Universal,
 }
 
 impl Pipe {
@@ -148,6 +150,7 @@ impl Pipe {
             ITEM_PIPE => Some(Self::Item),
             GAS_PIPE => Some(Self::Gas),
             crate::terminal::CABLE => Some(Self::Cable),
+            crate::faces::UNIVERSAL => Some(Self::Universal),
             _ => None,
         }
     }
@@ -158,6 +161,7 @@ impl Pipe {
             Self::Item => ITEM_PIPE,
             Self::Gas => GAS_PIPE,
             Self::Cable => crate::terminal::CABLE,
+            Self::Universal => crate::faces::UNIVERSAL,
         }
     }
 
@@ -167,6 +171,7 @@ impl Pipe {
             Self::Item => "Item pipes",
             Self::Gas => "Gas pipes",
             Self::Cable => "Network cables",
+            Self::Universal => "Universal pipes",
         }
     }
 
@@ -176,6 +181,7 @@ impl Pipe {
             Self::Item => "I",
             Self::Gas => "G",
             Self::Cable => "C",
+            Self::Universal => "U",
         }
     }
 
@@ -185,6 +191,7 @@ impl Pipe {
             "I" => Some(Self::Item),
             "G" => Some(Self::Gas),
             "C" => Some(Self::Cable),
+            "U" => Some(Self::Universal),
             _ => None,
         }
     }
@@ -442,7 +449,7 @@ pub fn network_now(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, starts: &
                     seen.insert(q);
                     queue.push_back(q);
                 }
-            } else if !is_air(&block) && Pipe::of_block(&block).is_none() {
+            } else if !is_air(&block) && Pipe::of_block(&block).is_none() && crate::faces::lets_join(host, level.dimension_id(), q, across(i), pipe) {
                 ends.push((q, opposite(dir)));
             }
         }
@@ -456,7 +463,22 @@ pub fn across(i: usize) -> usize {
 }
 
 fn which(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, end: End) -> HashSet<([i32; 3], usize)> {
-    with_marks(host, |m| (m.which(pipe, level.dimension_id(), end), false)).unwrap_or_default()
+    let mut found = with_marks(host, |m| (m.which(pipe, level.dimension_id(), end), false)).unwrap_or_default();
+    if end == End::Pulling {
+        found.extend(crate::faces::emptying(host, pipe).into_iter().filter(|(d, _, _)| d == level.dimension_id()).map(|(_, q, i)| (q, i)));
+    }
+    found
+}
+
+/// Every pulling end of `pipe`: those the wrench set, and those at an Auto-empty face.
+fn pulling_ends(host: &dyn ServerHost, pipe: Pipe) -> Vec<(String, [i32; 3], usize, Option<Upgrade>)> {
+    let mut out = with_marks(host, |m| (m.pulling(pipe), false)).unwrap_or_default();
+    for (d, q, i) in crate::faces::emptying(host, pipe) {
+        if !out.iter().any(|e| e.0 == d && e.1 == q && e.2 == i) {
+            out.push((d, q, i, None));
+        }
+    }
+    out
 }
 
 /// The pipe's end that touches the block at `q` on its side `side`.
@@ -564,12 +586,30 @@ fn joins(host: &mut dyn ServerHost, level: LevelRef, pipe: Pipe, q: [i32; 3], si
     if is_air(block) || Pipe::of_block(block).is_some() {
         return false;
     }
+    let face = SIDES.iter().position(|(_, d)| *d == side).unwrap_or(0);
+    if !crate::faces::lets_join(host, level.dimension_id(), q, face, pipe) {
+        return false;
+    }
+    if block == crate::faces::CONTROLLER {
+        let port = crate::faces::is_port(host, level, q, side);
+        return match pipe {
+            Pipe::Cable => port,
+            Pipe::Universal => !port,
+            _ => false,
+        };
+    }
     let items = |host: &mut dyn ServerHost| level.capability(host, &ITEMS, q, Some(side)).is_some_and(|c| c.size(host) > 0);
     match pipe {
         Pipe::Energy => energy_end(host, level, q, side, block).is_some(),
         Pipe::Item => matches!(Kind::of_block(block), Some(Kind::Extractor | Kind::Boiler)) || (Kind::of_block(block).is_none() && items(host)),
         Pipe::Gas => block == BOILER || block == TURBINE || FURNACES.contains(&block),
         Pipe::Cable => block == crate::terminal::TERMINAL || items(host),
+        Pipe::Universal => {
+            !crate::faces::is_rack(block)
+                && (items(host)
+                    || energy_end(host, level, q, side, block).is_some()
+                    || level.capability(host, &mod_api::FLUIDS, q, Some(side)).is_some())
+        }
     }
 }
 
@@ -585,6 +625,9 @@ fn settle(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) {
             continue;
         }
         let block = crate::block_at(host, level, q).unwrap_or_default();
+        if block == crate::faces::CONTROLLER {
+            crate::faces::note_controller(host, q);
+        }
         let (end, other) = with_marks(host, |m| {
             let of = |p, i| m.end(&(pipe, dimension.clone(), p, i));
             ((of(pos, i), of(q, across(i))), false)
@@ -805,7 +848,7 @@ fn pulled_block(host: &dyn ServerHost, level: LevelRef, pipe: Pipe, at: [i32; 3]
 /// A tick of the energy pipes: each pulling end takes up to its [`energy_rate`] from its block to
 /// the giving ends of its network.
 pub fn energy_tick(host: &mut dyn ServerHost) {
-    let pulling = with_marks(host, |m| (m.pulling(Pipe::Energy), false)).unwrap_or_default();
+    let pulling = pulling_ends(host, Pipe::Energy);
     let turn_now = TURN.fetch_add(1, Ordering::Relaxed);
     for (dimension, at, i, upgrade) in &pulling {
         let Some(level) = host.level(dimension) else { continue };
@@ -957,7 +1000,7 @@ fn into_machine(host: &mut dyn ServerHost, dimension: &str, pos: [i32; 3], kind:
 /// A tick of the item pipes: each pulling end whose turn it is (by its upgrade, [`item_rate`])
 /// takes up to its items from its block to the giving ends of its network.
 pub fn item_tick(host: &mut dyn ServerHost, tick: u64) {
-    let pulling = with_marks(host, |m| (m.pulling(Pipe::Item), false)).unwrap_or_default();
+    let pulling = pulling_ends(host, Pipe::Item);
     let turn_now = TURN.load(Ordering::Relaxed);
     for (dimension, at, i, upgrade) in &pulling {
         let (rate, every) = item_rate(*upgrade);
@@ -1045,6 +1088,65 @@ pub fn deliver(host: &mut dyn ServerHost, level: LevelRef, dimension: &str, pos:
     if left == 0 { None } else { resource.to_stack(left) }
 }
 
+/// Up to `count` of `resource` taken from `from` (its index `index`) and put into the block at `q`
+/// (from its side `qside`): a container, or a Kappa Extractor or Boiler that takes it. How many went.
+#[allow(clippy::too_many_arguments)]
+pub fn send_item(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    dimension: &str,
+    from: &Capability<dyn mod_api::ResourceHandler<ItemResource>>,
+    index: usize,
+    resource: &ItemResource,
+    (q, qside): ([i32; 3], Direction),
+    count: u32,
+) -> u32 {
+    let Some(qblock) = crate::block_at(host, level, q) else { return 0 };
+    match Kind::of_block(&qblock) {
+        Some(kind @ (Kind::Extractor | Kind::Boiler)) => {
+            let item = machine_item(host, resource);
+            let mut went = 0;
+            while went < count {
+                let fits = crate::with_store(host, |s| {
+                    let i = s.at(kind, dimension, q);
+                    (s.machines[i].accepts(&item), false)
+                });
+                if fits != Some(true) {
+                    break;
+                }
+                let came = host.transaction(|host, tx| Ok::<_, ()>(from.extract(host, tx, index, resource, 1))).unwrap_or(0);
+                if came != 1 || into_machine(host, dimension, q, kind, &item, 1) != 1 {
+                    break;
+                }
+                went += 1;
+            }
+            went
+        }
+        Some(_) => 0,
+        None => {
+            let Some(to) = level.capability(host, &ITEMS, q, Some(qside)) else { return 0 };
+            host.transaction(|host, tx| {
+                let got = from.extract(host, tx, index, resource, count);
+                if got == 0 {
+                    return Ok::<_, ()>(0);
+                }
+                let put = to.insert_any(host, tx, resource, got).min(got);
+                if put < got {
+                    let _ = from.insert_any(host, tx, resource, got - put);
+                }
+                Ok(put)
+            })
+            .unwrap_or(0)
+        }
+    }
+}
+
+/// The walked networks forgotten and the pipes beside `pos` looked at again: a face's settings changed.
+pub fn face_changed(pos: [i32; 3]) {
+    look_again();
+    look_beside(pos);
+}
+
 // ---- The wrench and the upgrades ----
 
 /// The side of the pipe at `pos` a click at `point` is on: the arm, or on its middle the face.
@@ -1073,6 +1175,7 @@ fn one(pipe: Pipe) -> &'static str {
         Pipe::Item => "Item pipe",
         Pipe::Gas => "Gas pipe",
         Pipe::Cable => "Network cable",
+        Pipe::Universal => "Universal pipe",
     }
 }
 
@@ -1133,7 +1236,11 @@ pub fn wrench_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) 
         let _ = player.action_bar(host, mod_api::Text::literal(line));
     };
     let Some(pipe) = Pipe::of_block(&here) else {
-        say(host, "Use the wrench on a pipe's end, not on the block".to_owned());
+        if player.is_secondary_use_active(host) == Some(true) {
+            crate::faces::open(host, click.player, &dimension, click.pos, click.hit.face, &here);
+        } else {
+            say(host, "Sneak and right-click a block's face: its face menu. On a pipe's end: its mode".to_owned());
+        }
         return Some(());
     };
     let i = side_clicked(click.pos, click.hit.point, click.hit.face);
@@ -1198,6 +1305,10 @@ fn reach_line(host: &mut dyn ServerHost, level: LevelRef, pipe: Pipe, pos: [i32;
     }
     match pipe {
         Pipe::Cable => format!("{}: {gives} end{} joined", pipe.name(), s(gives)),
+        Pipe::Universal => {
+            let joined = network_now(host, level, pipe, &[pos]).iter().any(|(q, _)| crate::block_at(host, level, *q).as_deref() == Some(crate::faces::CONTROLLER));
+            format!("{}: {gives} end{} joined, {}", pipe.name(), s(gives), if joined { "§aa Universal Controller feeds them" } else { "§cno Universal Controller: nothing moves" })
+        }
         _ => format!("{}: {pulls} end{} pulling, {gives} giving", pipe.name(), s(pulls)),
     }
 }

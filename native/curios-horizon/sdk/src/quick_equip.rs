@@ -21,21 +21,10 @@ fn source(player: PlayerRef, index: u8) -> ItemPlace {
 
 fn destination(host: &mut dyn Host, player: PlayerRef, stack: &ItemStack) -> Option<Slot> {
     let enabled = api::enabled_slots(host, player)?;
-    let tags = host.tags();
     // Only explicit slot tags qualify. A Head item doesn't spill into the generic slot
     // when Head is occupied, and a generic accessory defaults to the Curio slot.
-    let wanted = Slot::ALL.into_iter().find(|slot| {
-        let id = Identifier::parse(slot.tag()).expect("Curios tag");
-        tags.key(&id)
-            .and_then(|tag| tags.is_in_tag(stack.item(), tag))
-            == Some(true)
-    })?;
-    // With one Back slot full, a Back item goes to the other.
-    Slot::ALL.into_iter().find(|slot| {
-        slot.tag() == wanted.tag()
-            && slot.enabled(enabled)
-            && api::equipped(host, player, *slot).is_none()
-    })
+    let wanted = Slot::ALL.into_iter().rev().find(|slot| api::tagged(host, stack, slot.tag()))?;
+    Some(wanted).filter(|slot| slot.enabled(enabled) && api::equipped(host, player, *slot).is_none())
 }
 
 pub fn can_equip(host: &mut dyn Host, player: PlayerRef, stack: &ItemStack) -> bool {

@@ -32,6 +32,14 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.26.0"
+published = "2026-12-27"
+game = "26.3"
+file = "kappa_tech-0.26.0.hmod"
+sha256 = "d9de74f8d59eaf83f9e1aaddd2fc4e58a4291aae8aa230ca36b952be8ff50062"
+changelog = "The Universal Pipe (white) and the Universal Controller: network cables from Kappa Servers go into the controller's gold ports (top and back), and universal pipes on its other faces carry the racks' power, items and liquids to every face they join; with no controller they carry nothing. Sneak + right-click any block's face with the Kappa Wrench for its face menu, after Mekanism's: Normal, No pipes, Auto-empty (pipes pull out of it) or Fill, what it takes (items, gases, liquids, power) and up to nine set items. A Fill face gets its set items from the racks and an Auto-empty face sends its items into them, so one machine's output can feed the next."
+
+[[versions]]
 version = "0.25.2"
 published = "2026-12-27"
 game = "26.3"
