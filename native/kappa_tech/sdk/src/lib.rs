@@ -143,8 +143,8 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         GAS_PIPE => "Joins burning furnaces, blast furnaces and smokers to Kappa Boilers, which they heat for nothing, and boilers to Moisture Turbines",
         TURBINE => "Turns a Kappa Boiler's steam into power (beside it or on gas pipes). Each side in water gives a little power too, 7% more for each other turbine in water joined to it",
         WRENCH => "On a pipe's end: giving, pulling or disconnected. Sneak + right-click any block's face: its face menu (no pipes, auto-empty, fill, what it takes, set items)",
-        faces::UNIVERSAL => "Power, items and liquids from a Universal Controller's racks to every face it joins. Set each face up with the wrench's face menu. Carries nothing without a controller",
-        faces::CONTROLLER => "Network cables from Kappa Servers go into its gold ports (top and back); universal pipes join its other faces and get the racks' power and items",
+        faces::UNIVERSAL => "Power from a Universal Controller's racks to every block it touches (turn it off in a face's wrench menu). Never pulls items: a terminal on it shows the racks' items, and a face's wrench menu sends them. Carries nothing without a controller",
+        faces::CONTROLLER => "Energy pipes and network cables from Kappa Servers go into its gold ports (top and back): cell racks give power, drive racks items. Universal pipes join its teal faces",
         "kappa_tech:basic_pipe_upgrade" => "Use it on a pulling pipe end: 16,384 FE a tick, 16 items every 10 ticks",
         "kappa_tech:improved_pipe_upgrade" => "Use it on a pulling pipe end: 32,768 FE a tick, 16 items every 5 ticks",
         "kappa_tech:advanced_pipe_upgrade" => "Use it on a pulling pipe end: 65,536 FE a tick, 32 items every 5 ticks",
@@ -373,6 +373,24 @@ fn sound(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], sound: &str,
 
 /// Takes one `item` from the acting player's main hand: whether it was there to take. Creative
 /// players keep theirs.
+/// A block's slots made their full number before the mod opens its menu. The game sizes a mod
+/// container's list only when it opens the menu itself; a block never filled has none, and opened
+/// by the mod its menu would show the player's own inventory in the block's rows.
+pub(crate) fn ensure_slots(host: &mut dyn ServerHost, entity: mod_api::BlockEntityRef, slots: usize) {
+    let Some(last) = slots.checked_sub(1) else { return };
+    let last = last as u32;
+    if let Ok(Some(_)) = entity.item_slot(&*host, last) {
+        return;
+    }
+    let Some(stick) = stack_of(&*host, "minecraft:stick") else { return };
+    let _ = host.transaction(|host, tx| {
+        if !matches!(entity.set_item_slot(host, tx, last, Some(stick.clone())), Ok(true)) {
+            return Err(());
+        }
+        entity.set_item_slot(host, tx, last, None).map(|_| ()).map_err(|_| ())
+    });
+}
+
 pub(crate) fn take_from_hand(host: &mut dyn ServerHost, player: u128, hand: Hand) -> bool {
     let place = ItemPlace::PlayerHand { player, hand };
     let Some(stack) = place.stack(host) else { return false };
@@ -713,6 +731,7 @@ fn click_machine(host: &mut dyn ServerHost, event: &mut RightClickBlockEvent<'_>
         }
         match host.block_entity(level, pos) {
             Some(entity) => {
+                ensure_slots(host, entity, screens::container(kind).slots);
                 let _ = player.open_menu(host, entity);
             }
             None => {
@@ -1223,7 +1242,7 @@ impl mod_api::Hooks for Mod {
         } else if altar_screen::ours(host, event.screen) {
             altar_screen::draw(host, event.draw, event.screen.rect, event.screen.mouse);
         } else if terminal::ours(event.screen) {
-            terminal::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+            terminal::draw_tip(event.draw);
         } else if guide_book::ours(host, event.screen) {
             guide_book::draw(host, event.draw, event.screen.rect, event.screen.mouse);
         }
@@ -1249,7 +1268,17 @@ impl mod_api::Hooks for Mod {
         Flow::Continue
     }
 
+    fn screen_render_background(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderBackgroundEvent<'_>) {
+        if terminal::ours(event.screen) {
+            terminal::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+        }
+    }
+
     fn screen_mouse_scrolled_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>) -> Flow {
+        if face_screen::ours(host, event.screen) {
+            face_screen::scrolled(event.scroll[1]);
+            return Flow::Cancel;
+        }
         if altar_screen::ours(host, event.screen) {
             altar_screen::scrolled(event.scroll[1]);
             return Flow::Cancel;

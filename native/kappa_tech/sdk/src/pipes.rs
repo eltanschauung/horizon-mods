@@ -593,10 +593,13 @@ fn joins(host: &mut dyn ServerHost, level: LevelRef, pipe: Pipe, q: [i32; 3], si
     if block == crate::faces::CONTROLLER {
         let port = crate::faces::is_port(host, level, q, side);
         return match pipe {
-            Pipe::Cable => port,
+            Pipe::Cable | Pipe::Energy => port,
             Pipe::Universal => !port,
             _ => false,
         };
+    }
+    if crate::faces::is_rack(block) && matches!(pipe, Pipe::Cable | Pipe::Energy) {
+        return true;
     }
     let items = |host: &mut dyn ServerHost| level.capability(host, &ITEMS, q, Some(side)).is_some_and(|c| c.size(host) > 0);
     match pipe {

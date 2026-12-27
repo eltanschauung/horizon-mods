@@ -243,6 +243,7 @@ pub fn storages(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<([
     }
     starts.extend(pipes::pipes_beside(host, level, Pipe::Cable, pos).into_iter().map(|(q, _)| q));
     found.extend(pipes::network(host, level, Pipe::Cable, &starts));
+    found.extend(crate::faces::racks_reaching(host, level, pos));
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for (q, side) in found {
@@ -536,6 +537,7 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
     }
     if crate::fresh_click(click.player) {
         let entity = host.block_entity(level, click.pos)?;
+        crate::ensure_slots(host, entity, container().slots);
         if player.open_menu(host, entity).is_ok() {
             opened(click.player, level.dimension_id(), click.pos);
         }
@@ -706,6 +708,17 @@ fn frame(d: &mut dyn mod_api::DrawContext, x: f32, y: f32, w: f32, h: f32) {
     d.fill([x, y, w, h], 0xFF8B_8B8B);
 }
 
+/// The tooltip `draw` found, drawn after the screen's contents (`draw_tip`).
+static TIP: Mutex<Option<(Vec<Text>, [f32; 2])>> = Mutex::new(None);
+
+/// The tooltip, drawn last. The rest is drawn behind the screen's contents (`draw`), so JEI's
+/// recipes, drawn over those, stay on top of the terminal's store.
+pub fn draw_tip(d: &mut dyn mod_api::DrawContext) {
+    if let Some((lines, at)) = TIP.lock().ok().and_then(|mut t| t.take()) {
+        let _ = d.gui_tooltip(&lines, at);
+    }
+}
+
 pub fn draw(host: &dyn ClientHost, d: &mut dyn mod_api::DrawContext, rect: [f32; 4], mouse: [f32; 2]) {
     let Ok(mut v) = VIEW.lock() else { return };
     let o = [rect[0], rect[1]];
@@ -822,8 +835,8 @@ pub fn draw(host: &dyn ClientHost, d: &mut dyn mod_api::DrawContext, rect: [f32;
             }
         }
     }
-    if let Some(lines) = tip {
-        let _ = d.gui_tooltip(&lines, mouse);
+    if let Ok(mut t) = TIP.lock() {
+        *t = tip.map(|lines| (lines, mouse));
     }
 }
 

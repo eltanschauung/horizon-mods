@@ -202,6 +202,7 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
     if crate::fresh_click(click.player) {
         tell(click.player, click.pos, Act::Open);
         let entity = host.block_entity(level, click.pos)?;
+        crate::ensure_slots(host, entity, container().slots);
         let _ = player.open_menu(host, entity);
     }
     Some(())

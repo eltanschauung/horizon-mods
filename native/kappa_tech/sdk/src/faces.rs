@@ -9,15 +9,17 @@
 //! - Set items, up to nine: what a universal pipe fills this face with, and the only things an
 //!   Auto-empty face sends (none set: anything).
 //!
-//! The Universal Controller has the gold port on its top and back: those take network cables from
-//! Kappa Servers (the racks), whose power and drives it reaches. Universal pipes join its other
-//! four faces, and a universal network with no controller on it moves nothing. With one:
+//! The Universal Controller has the gold port on its top and back: those take energy pipes and
+//! network cables from Kappa Servers (the racks), cell racks for power and drive racks for items.
+//! Universal pipes join its other four faces, and a universal network with no controller on it
+//! moves nothing. With one:
 //!
 //! - Power: every face on the network that takes it is fed from the racks, 6,400 FE a tick each;
-//!   an Auto-empty face (a generator) is drained into the racks instead.
-//! - Items, each half second: a Fill face is given its set items out of the racks, and an
-//!   Auto-empty face's items (its set items, or anything) go into the racks, 8 at a time. So
-//!   one machine's output can be another's input.
+//!   turn Power off in a face's menu and it gets none. An Auto-empty face (a generator) is drained
+//!   into the racks instead.
+//! - Items: the pipe never pulls them. A terminal on it shows the racks' items as its own, and a
+//!   face's menu lists them to send: a click sends a stack into that face, a right-click one. A
+//!   Fill face is sent its set items on its own, each half second.
 //! - Liquids, each half second: from Auto-empty faces to the other faces that take liquids.
 //!
 //! The settings, and the controllers known, are kept in `<world>/kappa_tech/faces.tsv`.
@@ -26,7 +28,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
 
-use mod_api::{Direction, ENERGY, FLUIDS, Hand, HostTransaction, ITEMS, ItemPlace, LevelRef, ServerHost, move_resources};
+use mod_api::{Direction, FLUIDS, Hand, HostTransaction, ITEMS, ItemPlace, LevelRef, ServerHost, move_resources};
 
 use crate::face_screen::{Act, MAX_SET, View};
 use crate::pipes::{self, Pipe, SIDES};
@@ -249,6 +251,7 @@ fn index_of(side: Direction) -> usize {
 fn racks(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<([i32; 3], Direction)> {
     let mut found = Vec::new();
     let mut starts = Vec::new();
+    let mut energy = Vec::new();
     for &(d, side) in &SIDES {
         if !is_port(host, level, pos, side) {
             continue;
@@ -257,24 +260,91 @@ fn racks(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<([i32; 3]
         match crate::block_at(host, level, q).as_deref() {
             Some(b) if is_rack(b) => found.push((q, pipes::opposite(side))),
             Some(crate::terminal::CABLE) => starts.push(q),
+            Some(crate::machines::ENERGY_PIPE) => energy.push(q),
             _ => {}
         }
     }
-    let starts: Vec<[i32; 3]> = starts
-        .into_iter()
-        .filter(|q| pipes::pipes_beside(host, level, Pipe::Cable, pos).iter().any(|(p, _)| p == q))
-        .collect();
-    if !starts.is_empty() {
-        found.extend(pipes::network(host, level, Pipe::Cable, &starts));
+    for (pipe, starts) in [(Pipe::Cable, starts), (Pipe::Energy, energy)] {
+        let beside = pipes::pipes_beside(host, level, pipe, pos);
+        let starts: Vec<[i32; 3]> = starts.into_iter().filter(|q| beside.iter().any(|(p, _)| p == q)).collect();
+        if !starts.is_empty() {
+            found.extend(pipes::network(host, level, pipe, &starts));
+        }
     }
     let mut seen = HashSet::new();
     found
         .into_iter()
-        .filter(|(q, _)| {
-            let Some(block) = crate::block_at(host, level, *q) else { return false };
-            is_rack(&block) && crate::server::key_of(host, level, *q, &block).is_some_and(|k| seen.insert(k))
+        .filter_map(|(q, side)| {
+            let block = crate::block_at(host, level, q)?;
+            if !is_rack(&block) {
+                return None;
+            }
+            let key = crate::server::key_of(host, level, q, &block)?;
+            seen.insert(key).then_some((key, side))
         })
         .collect()
+}
+
+/// The racks of every controller whose universal pipes reach the block at `pos`.
+pub fn racks_reaching(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<([i32; 3], Direction)> {
+    let controllers: Vec<[i32; 3]> = with_faces(host, |f| (f.controllers.iter().copied().collect(), false)).unwrap_or_default();
+    let mut out: Vec<([i32; 3], Direction)> = Vec::new();
+    for c in controllers {
+        if !crate::is_loaded_at(host, level, c) || crate::block_at(host, level, c).as_deref() != Some(CONTROLLER) {
+            continue;
+        }
+        if fed(host, level, c).iter().any(|(q, _)| *q == pos) {
+            for r in racks(host, level, c) {
+                if !out.iter().any(|(q, _)| *q == r.0) {
+                    out.push(r);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The most kinds a face menu lists.
+pub const MAX_LISTED: usize = 135;
+
+/// What the racks hold: each item once, most first.
+fn stored(host: &mut dyn ServerHost, level: LevelRef, racks: &[([i32; 3], Direction)]) -> Vec<(String, u64)> {
+    let mut counts: HashMap<String, u64> = HashMap::new();
+    for &(q, side) in racks {
+        let Some(c) = level.capability(host, &ITEMS, q, Some(side)) else { continue };
+        for index in 0..c.size(host) {
+            let Some(resource) = c.resource(host, index) else { continue };
+            let n = u64::from(c.amount(host, index));
+            if n > 0 {
+                *counts.entry(resource.item().id(host)).or_default() += n;
+            }
+        }
+    }
+    let mut list: Vec<(String, u64)> = counts.into_iter().collect();
+    list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    list.truncate(MAX_LISTED);
+    list
+}
+
+/// Sends `item` from the racks reaching the block into its face: a stack, or one.
+fn send(host: &mut dyn ServerHost, (dimension, pos, face): &Key, item: &str, one: bool) {
+    let Some(level) = host.level(dimension) else { return };
+    let racks = racks_reaching(host, level, *pos);
+    let end = (*pos, SIDES[(*face).min(5)].1);
+    let mut left: u32 = if one { 1 } else { 64 };
+    for (rq, rside) in racks {
+        let Some(from) = level.capability(host, &ITEMS, rq, Some(rside)) else { continue };
+        for index in 0..from.size(host) {
+            if left == 0 {
+                return;
+            }
+            let Some(resource) = from.resource(host, index) else { continue };
+            if resource.item().id(host) != item {
+                continue;
+            }
+            left -= pipes::send_item(host, level, dimension, &from, index, &resource, end, left).min(left);
+        }
+    }
 }
 
 /// The faces a controller at `pos` feeds: the ends of the universal pipes on its other faces.
@@ -358,10 +428,8 @@ fn feed(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], tick: u64) {
             if face.takes & TAKES_ITEMS == 0 {
                 continue;
             }
-            match face.mode {
-                FILL if !face.items.is_empty() => fill(host, level, &dimension, &racks, end, face),
-                AUTO_EMPTY => empty(host, level, &dimension, &racks, end, face),
-                _ => {}
+            if face.mode == FILL && !face.items.is_empty() {
+                fill(host, level, &dimension, &racks, end, face);
             }
         }
     }
@@ -402,27 +470,6 @@ fn fill(host: &mut dyn ServerHost, level: LevelRef, dimension: &str, racks: &[([
     }
 }
 
-/// An Auto-empty face's items (its set items, or anything) put into the racks.
-fn empty(host: &mut dyn ServerHost, level: LevelRef, dimension: &str, racks: &[([i32; 3], Direction)], (q, side): ([i32; 3], Direction), face: &Face) {
-    let Some(from) = level.capability(host, &ITEMS, q, Some(side)) else { return };
-    let mut left = ITEM_RATE;
-    for index in 0..from.size(host) {
-        if left == 0 {
-            return;
-        }
-        let Some(resource) = from.resource(host, index) else { continue };
-        if from.amount(host, index) == 0 || !face.sends(&resource.item().id(host)) {
-            continue;
-        }
-        for &rack in racks {
-            if left == 0 {
-                break;
-            }
-            left -= pipes::send_item(host, level, dimension, &from, index, &resource, rack, left).min(left);
-        }
-    }
-}
-
 // ---- The face menu, on the server ----
 
 /// Each open face menu: its player's dimension, block and face.
@@ -449,7 +496,18 @@ fn send_view(host: &mut dyn ServerHost, player: u128, (dimension, pos, face): &K
         return false;
     }
     let f = face_at(host, dimension, *pos, *face);
-    let view = View { title: pipes::title(&block), face: *face as u8, mode: f.mode, takes: f.takes, items: f.items, held: held(host, player) };
+    let racks = racks_reaching(host, level, *pos);
+    let network = if racks.is_empty() { Vec::new() } else { stored(host, level, &racks) };
+    let view = View {
+        title: pipes::title(&block),
+        face: *face as u8,
+        mode: f.mode,
+        takes: f.takes,
+        items: f.items,
+        held: held(host, player),
+        linked: !racks.is_empty(),
+        network,
+    };
     let Some(p) = host.player(player) else { return false };
     p.send_payload(host, &mod_api::PayloadId(crate::face_screen::VIEW_PAYLOAD.into()), mod_api::PayloadBytes(crate::face_screen::encode_view(&view)))
         .is_ok()
@@ -504,10 +562,15 @@ pub fn act_tick(host: &mut dyn ServerHost, tick: u64) {
             }
             continue;
         }
+        if let Act::Send(item, one) = &act {
+            send(host, &key, item, *one);
+            send_view(host, me, &key);
+            continue;
+        }
         let hand = held(host, me);
         let (dimension, pos, face) = key.clone();
         with_faces(host, |f| {
-            let now = apply(f.get(&dimension, pos, face), act, &hand);
+            let now = apply(f.get(&dimension, pos, face), act.clone(), &hand);
             f.put(&dimension, pos, face, now);
             ((), true)
         });

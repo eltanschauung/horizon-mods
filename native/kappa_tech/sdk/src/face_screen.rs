@@ -7,10 +7,13 @@
 //! - Set items: up to nine. A Universal pipe's Fill face takes these from the racks, and an
 //!   Auto-empty face sends only these (none set: anything).
 //!
+//! - Send from the network: on a Universal Controller's pipes, the racks' items. A click sends a
+//!   stack of one into this face, a right-click one; the wheel or the arrows page through them.
+//!
 //! The server sends what to show ([`VIEW_PAYLOAD`]) and the clicks go back as acts ([`ACT_PAYLOAD`]).
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 use mod_api::{ClientHost, DrawContext, Identifier, ItemStack};
 
@@ -37,16 +40,25 @@ pub struct View {
     pub takes: u8,
     pub items: Vec<String>,
     pub held: String,
+    /// Whether a controller's universal pipes reach this block, with racks behind it.
+    pub linked: bool,
+    /// The racks' items, most first.
+    pub network: Vec<(String, u64)>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
     Mode(u8),
     Toggle(u8),
     AddHeld,
     Remove(u8),
     Closed,
+    /// An item sent from the racks into this face: a stack, or one.
+    Send(String, bool),
 }
+
+/// The most kinds a view carries.
+pub const MAX_LISTED: usize = 135;
 
 const STR_MAX: usize = 96;
 
@@ -89,6 +101,13 @@ pub fn encode_view(v: &View) -> Vec<u8> {
         put_str(&mut out, i);
     }
     put_str(&mut out, &v.held);
+    out.push(u8::from(v.linked));
+    let listed = &v.network[..v.network.len().min(MAX_LISTED)];
+    out.push(listed.len() as u8);
+    for (id, n) in listed {
+        put_str(&mut out, id);
+        out.extend_from_slice(&n.to_le_bytes());
+    }
     out
 }
 
@@ -102,16 +121,29 @@ pub fn decode_view(bytes: &[u8]) -> Option<View> {
         items.push(r.str()?);
     }
     let held = r.str()?;
-    Some(View { title, face, mode, takes, items, held })
+    let linked = r.u8()? != 0;
+    let n = usize::from(r.u8()?).min(MAX_LISTED);
+    let mut network = Vec::with_capacity(n);
+    for _ in 0..n {
+        let id = r.str()?;
+        let count = u64::from_le_bytes(r.take(8)?.try_into().ok()?);
+        network.push((id, count));
+    }
+    Some(View { title, face, mode, takes, items, held, linked, network })
 }
 
-pub fn encode_act(a: Act) -> Vec<u8> {
+pub fn encode_act(a: &Act) -> Vec<u8> {
     match a {
-        Act::Mode(m) => vec![1, m],
-        Act::Toggle(b) => vec![2, b],
+        Act::Mode(m) => vec![1, *m],
+        Act::Toggle(b) => vec![2, *b],
         Act::AddHeld => vec![3],
-        Act::Remove(i) => vec![4, i],
+        Act::Remove(i) => vec![4, *i],
         Act::Closed => vec![5],
+        Act::Send(id, one) => {
+            let mut out = vec![6, u8::from(*one)];
+            put_str(&mut out, id);
+            out
+        }
     }
 }
 
@@ -123,6 +155,10 @@ pub fn decode_act(bytes: &[u8]) -> Option<Act> {
         3 => Act::AddHeld,
         4 => Act::Remove(r.u8()?),
         5 => Act::Closed,
+        6 => {
+            let one = r.u8()? != 0;
+            Act::Send(r.str()?, one)
+        }
         _ => return None,
     })
 }
@@ -134,6 +170,8 @@ static WANT_OPEN: AtomicBool = AtomicBool::new(false);
 static OPEN: AtomicBool = AtomicBool::new(false);
 static AGE: AtomicU32 = AtomicU32::new(0);
 static OUTBOX: Mutex<Vec<Act>> = Mutex::new(Vec::new());
+/// The page of the network's items shown.
+static PAGE: AtomicUsize = AtomicUsize::new(0);
 
 pub fn is_open() -> bool {
     OPEN.load(Ordering::Relaxed)
@@ -182,17 +220,18 @@ pub fn client_tick(host: &mut dyn ClientHost) {
         }
         OPEN.store(true, Ordering::Relaxed);
         AGE.store(0, Ordering::Relaxed);
+        PAGE.store(0, Ordering::Relaxed);
     }
     let acts: Vec<Act> = OUTBOX.lock().map(|mut o| std::mem::take(&mut *o)).unwrap_or_default();
     for a in acts {
-        let _ = host.send_payload_to_server(&mod_api::PayloadId(ACT_PAYLOAD.into()), mod_api::PayloadBytes(encode_act(a)));
+        let _ = host.send_payload_to_server(&mod_api::PayloadId(ACT_PAYLOAD.into()), mod_api::PayloadBytes(encode_act(&a)));
     }
 }
 
 // ---- Layout: the game's grey panel, as Mekanism's ----
 
 const W: f32 = 200.0;
-const H: f32 = 172.0;
+const H: f32 = 246.0;
 const PAD: f32 = 8.0;
 const PANEL: u32 = 0xFFC6_C6C6;
 const LIGHT: u32 = 0xFFFF_FFFF;
@@ -210,6 +249,9 @@ enum Hit {
     Toggle(u8),
     Slot(u8),
     AddHeld,
+    Net(u8),
+    Up,
+    Down,
 }
 
 fn origin(rect: [f32; 4]) -> [f32; 2] {
@@ -224,6 +266,14 @@ const MODE_Y: f32 = 22.0;
 const TAKES_Y: f32 = 92.0;
 const SET_Y: f32 = 124.0;
 const ADD_Y: f32 = 148.0;
+const NET_Y: f32 = 182.0;
+const NET_COLS: usize = 9;
+const NET_ROWS: usize = 3;
+const PER_PAGE: usize = NET_COLS * NET_ROWS;
+
+fn pages(n: usize) -> usize {
+    n.div_ceil(PER_PAGE).max(1)
+}
 
 fn areas(o: [f32; 2]) -> Vec<([f32; 4], Hit)> {
     let mut out = Vec::new();
@@ -241,6 +291,13 @@ fn areas(o: [f32; 2]) -> Vec<([f32; 4], Hit)> {
         out.push(([o[0] + PAD + 11.0 + f32::from(s) * 18.0, o[1] + SET_Y, 18.0, 18.0], Hit::Slot(s)));
     }
     out.push(([o[0] + PAD, o[1] + ADD_Y, W - 2.0 * PAD, 16.0], Hit::AddHeld));
+    for k in 0..PER_PAGE {
+        let (c, r) = ((k % NET_COLS) as f32, (k / NET_COLS) as f32);
+        out.push(([o[0] + PAD + 11.0 + c * 18.0, o[1] + NET_Y + r * 18.0, 18.0, 18.0], Hit::Net(k as u8)));
+    }
+    let bx = o[0] + PAD + 11.0 + NET_COLS as f32 * 18.0 + 2.0;
+    out.push(([bx, o[1] + NET_Y, 9.0, 26.0], Hit::Up));
+    out.push(([bx, o[1] + NET_Y + 28.0, 9.0, 26.0], Hit::Down));
     out
 }
 
@@ -280,6 +337,14 @@ fn item(host: &dyn ClientHost, d: &mut dyn DrawContext, id: &str, x: f32, y: f32
     }
 }
 
+fn item_counted(host: &dyn ClientHost, d: &mut dyn DrawContext, id: &str, count: u64, x: f32, y: f32) {
+    let Some(key) = Identifier::parse(id).ok().and_then(|i| host.item_key(&i)) else { return };
+    if let Some(stack) = ItemStack::new(key, 1) {
+        let label = (count > 1).then(|| crate::terminal::short_count(count));
+        d.gui_draw_item_with(&stack, [x, y], label.as_deref());
+    }
+}
+
 fn name_of(id: &str) -> String {
     crate::pipes::title(id)
 }
@@ -287,6 +352,7 @@ fn name_of(id: &str) -> String {
 pub fn draw(host: &dyn ClientHost, d: &mut dyn DrawContext, rect: [f32; 4], mouse: [f32; 2]) {
     let Some(v) = VIEW.lock().ok().and_then(|v| v.clone()) else { return };
     let o = origin(rect);
+    let page = PAGE.load(Ordering::Relaxed).min(pages(v.network.len()) - 1);
     panel(d, [o[0], o[1], W, H]);
     let face = FACES.get(usize::from(v.face)).copied().unwrap_or("");
     let title = fit(&*d, &format!("{} · {face} face", v.title), W - 2.0 * PAD);
@@ -331,7 +397,40 @@ pub fn draw(host: &dyn ClientHost, d: &mut dyn DrawContext, rect: [f32; 4], mous
                 let label = fit(&*d, &label, r[2] - 8.0);
                 centred(d, &label, r, if live { WHITE } else { 0xFFC0_C0C0 }, true);
             }
+            Hit::Net(k) => {
+                if !v.linked {
+                    continue;
+                }
+                d.fill(r, 0xFF37_3737);
+                d.fill([r[0] + 1.0, r[1] + 1.0, r[2] - 1.0, r[3] - 1.0], LIGHT);
+                d.fill([r[0] + 1.0, r[1] + 1.0, r[2] - 2.0, r[3] - 2.0], SLOT);
+                if let Some((id, n)) = v.network.get(page * PER_PAGE + usize::from(k)) {
+                    item_counted(host, d, id, *n, r[0] + 1.0, r[1] + 1.0);
+                    if hot {
+                        d.fill([r[0] + 1.0, r[1] + 1.0, 16.0, 16.0], 0x80FF_FFFF);
+                        tip = Some(format!("{} · {n} · click: a stack, right-click: one", name_of(id)));
+                    }
+                }
+            }
+            Hit::Up | Hit::Down => {
+                if !v.linked {
+                    continue;
+                }
+                let live = if hit == Hit::Up { page > 0 } else { page + 1 < pages(v.network.len()) };
+                button(d, r, if live && hot { BUTTON_HOT } else { BUTTON });
+                centred(d, if hit == Hit::Up { "^" } else { "v" }, r, if live { WHITE } else { 0xFFC0_C0C0 }, true);
+            }
         }
+    }
+    if v.linked {
+        let label = format!("Send from the network ({}/{})", page + 1, pages(v.network.len()));
+        d.text(&label, [o[0] + PAD, o[1] + NET_Y - 11.0], TEXT, false);
+        if v.network.is_empty() {
+            centred(d, "The racks are empty", [o[0], o[1] + NET_Y + 23.0, W, 8.0], TEXT, false);
+        }
+    } else {
+        d.text("Send from the network", [o[0] + PAD, o[1] + NET_Y - 11.0], TEXT, false);
+        centred(d, "Not on a controller's universal pipes", [o[0], o[1] + NET_Y + 23.0, W, 8.0], 0xFF70_7070, false);
     }
     let line = MODE_LINES.get(usize::from(v.mode)).copied().unwrap_or("");
     centred(d, line, [o[0], o[1] + MODE_Y + 46.0, W, 8.0], TEXT, false);
@@ -345,13 +444,39 @@ pub fn draw(host: &dyn ClientHost, d: &mut dyn DrawContext, rect: [f32; 4], mous
     }
 }
 
+/// The mouse wheel over the menu pages through the network's items.
+pub fn scrolled(by: f64) {
+    let n = VIEW.lock().ok().and_then(|v| v.as_ref().map(|v| v.network.len())).unwrap_or(0);
+    let page = PAGE.load(Ordering::Relaxed).min(pages(n) - 1);
+    let next = if by > 0.0 { page.saturating_sub(1) } else { (page + 1).min(pages(n) - 1) };
+    PAGE.store(next, Ordering::Relaxed);
+}
+
 pub fn pressed(rect: [f32; 4], mouse: [f32; 2], button: i32) {
-    if button != 0 {
+    if button != 0 && button != 1 {
         return;
     }
     let Some(mut v) = VIEW.lock().ok().and_then(|v| v.clone()) else { return };
     let Some((_, hit)) = areas(origin(rect)).into_iter().find(|(r, _)| inside(*r, mouse)) else { return };
+    if let Hit::Net(k) = hit {
+        let page = PAGE.load(Ordering::Relaxed).min(pages(v.network.len()) - 1);
+        if v.linked
+            && let Some((id, _)) = v.network.get(page * PER_PAGE + usize::from(k))
+        {
+            act(Act::Send(id.clone(), button == 1));
+        }
+        return;
+    }
+    if button != 0 {
+        return;
+    }
     match hit {
+        Hit::Net(_) => {}
+        Hit::Up | Hit::Down => {
+            if v.linked {
+                scrolled(if hit == Hit::Up { 1.0 } else { -1.0 });
+            }
+        }
         Hit::Mode(m) => {
             v.mode = m;
             act(Act::Mode(m));
@@ -391,11 +516,13 @@ mod tests {
             takes: 9,
             items: vec!["minecraft:coal".into(), "minecraft:iron_ore".into()],
             held: "minecraft:diamond".into(),
+            linked: true,
+            network: vec![("minecraft:cobblestone".into(), 9_000_000_000), ("minecraft:dirt".into(), 3)],
         };
         assert_eq!(decode_view(&encode_view(&v)), Some(v));
         assert_eq!(decode_view(&encode_view(&View::default())), Some(View::default()));
-        for a in [Act::Mode(3), Act::Toggle(8), Act::AddHeld, Act::Remove(4), Act::Closed] {
-            assert_eq!(decode_act(&encode_act(a)), Some(a));
+        for a in [Act::Mode(3), Act::Toggle(8), Act::AddHeld, Act::Remove(4), Act::Closed, Act::Send("minecraft:dirt".into(), true)] {
+            assert_eq!(decode_act(&encode_act(&a)), Some(a));
         }
         assert_eq!(decode_act(&[9]), None);
     }

@@ -306,6 +306,9 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
             return Some(());
         }
         let entity = host.block_entity(level, click.pos)?;
+        if let Some(t) = tier(&here) {
+            crate::ensure_slots(host, entity, t.container().slots);
+        }
         let _ = player.open_menu(host, entity);
         return Some(());
     }

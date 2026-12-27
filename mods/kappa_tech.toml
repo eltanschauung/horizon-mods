@@ -32,6 +32,14 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.27.0"
+published = "2026-12-27"
+game = "26.3"
+file = "kappa_tech-0.27.0.hmod"
+sha256 = "1cd9c210a3788132ec3b03f7f0c5a0ef252763e14228788bf25ef9b5c25daf1c"
+changelog = "Gold ports take energy pipes and network cables from cell and drive racks. The universal pipe powers every block it touches (switch off per face) and never pulls items; a terminal on it shows the racks' items, and a face's wrench menu sends them (click a stack, right-click one). The terminal's store no longer draws over JEI's recipes. A Universal Controller entry in the Kappa Guide. Also 0.26.1: a chest or machine never filled opens with its own slots, not the player's inventory."
+
+[[versions]]
 version = "0.26.0"
 published = "2026-12-27"
 game = "26.3"

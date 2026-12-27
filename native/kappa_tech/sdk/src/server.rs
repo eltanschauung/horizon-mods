@@ -671,6 +671,7 @@ fn open(host: &mut dyn ServerHost, player: u128, level: LevelRef, pos: [i32; 3])
     settle(host, level, pos);
     show(host, level, pos, None);
     let Some(entity) = host.block_entity(level, pos) else { return };
+    crate::ensure_slots(host, entity, container().slots);
     let Some(p) = host.player(player) else { return };
     if !matches!(p.open_menu(host, entity), Ok(true)) {
         return;

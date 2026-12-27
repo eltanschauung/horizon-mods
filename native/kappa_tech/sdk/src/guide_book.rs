@@ -32,6 +32,8 @@ pub enum Page {
     Row(&'static [&'static str], &'static str),
     /// A button that sends a command (`/` first) as the reader, and text.
     Run(&'static str, &'static str, &'static str),
+    /// The Universal Controller's network drawn with its blocks, and text.
+    Network(&'static str),
 }
 
 pub struct Entry {
@@ -198,6 +200,14 @@ pub static BOOK: &[Category] = &[
                 Note("It needs power to take or craft: pipe energy in.\n\nBeside the grid: a charge slot, a fast energy furnace and an anvil that runs on power."),
                 Craft(k!("kappa_terminal"), ""),
                 Craft(k!("kappa_network_cable"), ""),
+            ] },
+            Entry { name: "Universal Controller", icon: k!("kappa_universal_controller"), pages: &[
+                Network("Racks feed the gold ports; white pipes feed machines."),
+                Note("Gold ports, top and back: energy pipes and Network Cables from Kappa Servers. Cell racks give power, drive racks give items.\n\nThe four teal faces take Universal Pipes."),
+                Note("A Universal Pipe powers every block it touches. To stop one, sneak and use the Wrench on that face and turn Power off.\n\nIt never pulls items. A terminal on it shows the racks' items."),
+                Note("To send items, sneak and use the Wrench on a machine's face on the pipe: click an item for a stack, right-click for one.\n\nA Fill face with set items is sent those on its own."),
+                Craft(k!("kappa_universal_controller"), ""),
+                Craft(k!("kappa_universal_pipe"), ""),
             ] },
         ],
     },
@@ -775,6 +785,22 @@ fn page_draw(dr: &mut Draw<'_>, page: &Page, x: f32, mut y: f32, bottom: f32) {
             y += items.len().div_ceil(per) as f32 * 20.0 + 4.0;
             dr.body(body, x, y, bottom);
         }
+        Network(body) => {
+            let x0 = x + (CW - 104.0) / 2.0;
+            let col = |n: f32| x0 + n * 19.0;
+            dr.slot(k!("kappa_server"), col(0.0), y);
+            dr.slot(k!("kappa_energy_pipe"), col(1.0), y);
+            dr.text("↘", col(2.0) + 1.0, y + 9.0, FAINT);
+            dr.slot(k!("kappa_universal_controller"), col(2.0) + 10.0, y + 20.0);
+            dr.slot(k!("kappa_universal_pipe"), col(3.0) + 10.0, y + 20.0);
+            dr.slot(k!("kappa_terminal"), col(4.0) + 10.0, y);
+            dr.slot(k!("kappa_boiler"), col(4.0) + 10.0, y + 40.0);
+            dr.slot(k!("kappa_server"), col(0.0), y + 40.0);
+            dr.slot(k!("kappa_network_cable"), col(1.0), y + 40.0);
+            dr.text("↗", col(2.0) + 1.0, y + 33.0, FAINT);
+            dr.text("cells", col(0.0) - 1.0, y + 20.0 + 5.0, FAINT);
+            dr.body(body, x, y + 62.0, bottom);
+        }
         Run(label, command, body) => {
             let r = run_button(x, y);
             let hot = inside(r, dr.mouse);
@@ -855,6 +881,7 @@ mod tests {
                         Altar(t) => (t, 10),
                         Row(items, t) => (t, 2 * items.len().div_ceil(6) + 1),
                         Run(_, _, t) => (t, 4),
+                        Network(t) => (t, 7),
                     };
                     if lines(text) + used > room {
                         over.push(format!("{} page {} ({} lines)", e.name, i + 1, lines(text) + used));
