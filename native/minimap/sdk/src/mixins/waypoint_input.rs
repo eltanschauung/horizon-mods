@@ -5,5 +5,9 @@ fn handle(
     modifiers: u32,
     canceled: &mut bool,
 ) {
-    crate::game::minimap_waypoints::input(game, screen, key, modifiers, canceled);
+    if crate::game::minimap_world_map::is_open(game, screen) {
+        crate::game::minimap_world_map::key(game, screen, key, canceled);
+    } else {
+        crate::game::minimap_waypoints::input(game, screen, key, modifiers, canceled);
+    }
 }

@@ -1,7 +1,7 @@
 id = "minimap"
 name = "Minimap"
-version = "2.1.2"
-description = "Biome-colored minimap, coordinates, player heads and waypoints."
+version = "2.2.8"
+description = "Biome-colored minimap, coordinates, player heads, waypoints, a world map (M) and info lines."
 authors = ["Horizon", "eltanschauung"]
 license = "GPL-3.0-or-later"
 api = "0.2"
@@ -27,10 +27,25 @@ name = "minimap_waypoints"
 source = "src/mixins/waypoints.rs"
 
 [[native.module]]
+id = "world-map"
+file = "crates/horizon-client/src/game.rs"
+name = "minimap_world_map"
+source = "src/mixins/world_map.rs"
+
+[[native.module]]
 id = "grave-waypoints"
 file = "crates/horizon-client/src/game.rs"
 name = "game_grave_waypoints"
 source = "src/mixins/grave_waypoints.rs"
+
+[[native.mixin]]
+id = "map-capture"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::render_frame_pre::Game::native_render_frame_pre"
+helper = "src/mixins/map_capture.rs"
+bindings = [
+    { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
 
 [[native.mixin]]
 id = "minimap"
@@ -154,6 +169,7 @@ bindings = [
     { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
     { name = "screen", ty = "&mod_api::ScreenView<'_>", value = "screen" },
     { name = "button", ty = "i32", value = "button" },
+    { name = "delta", ty = "[f32; 2]", value = "delta" },
     { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
 ]
 target = "horizon_client::game::native_hooks::base::Game::native_screen_mouse_dragged_pre"
@@ -165,6 +181,7 @@ helper = "src/mixins/waypoint_wheel.rs"
 bindings = [
     { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
     { name = "screen", ty = "&mod_api::ScreenView<'_>", value = "screen" },
+    { name = "scroll", ty = "[f64; 2]", value = "scroll" },
     { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
 ]
 target = "horizon_client::game::native_hooks::base::Game::native_screen_mouse_scrolled_pre"

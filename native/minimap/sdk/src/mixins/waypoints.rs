@@ -546,7 +546,7 @@ pub(super) fn markers(game: &Game<'_>, settings: minimap::runtime::Settings) {
     for m in game
         .mobs
         .iter()
-        .filter(|m| m.kind.id.as_str() == "minecraft:player" && !m.is_invisible())
+        .filter(|m| settings.show_players && m.kind.id.as_str() == "minecraft:player" && !m.is_invisible())
     {
         let (x, y) = project(
             m.previous.x + (m.position.x - m.previous.x) * partial,
@@ -567,6 +567,7 @@ pub(super) fn markers(game: &Game<'_>, settings: minimap::runtime::Settings) {
                 color,
                 label: String::new(),
                 size: 0.0,
+                name: String::new(),
             });
         }
     }
@@ -585,6 +586,7 @@ pub(super) fn markers(game: &Game<'_>, settings: minimap::runtime::Settings) {
             color: u32::MAX,
             label: String::new(),
             size: 0.0,
+            name: String::new(),
         });
         OWN_HEAD.with(|v| v.set(true));
     }
@@ -614,13 +616,14 @@ pub(super) fn markers(game: &Game<'_>, settings: minimap::runtime::Settings) {
                 color: alpha(color, opacity),
                 label: glyph.to_string(),
                 size,
+                name: String::new(),
             });
         });
     }
     MARKERS.with_borrow_mut(|v| *v = markers);
 }
 
-fn for_each_waypoint(game: &Game<'_>, mut visit: impl FnMut([f64; 3], &str, char, u32)) {
+pub(super) fn for_each_waypoint(game: &Game<'_>, mut visit: impl FnMut([f64; 3], &str, char, u32)) {
     use minimap::runtime::{self, ID};
 
     if !runtime::settings(|key| game.setting(ID, key)).show_waypoints {

@@ -14,6 +14,7 @@ pub struct Marker {
     pub color: u32,
     pub label: String,
     pub size: f32,
+    pub name: String,
 }
 thread_local! {
  pub static MARKERS: std::cell::RefCell<Vec<Marker>> = const { std::cell::RefCell::new(Vec::new()) };

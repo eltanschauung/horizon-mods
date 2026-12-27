@@ -4,5 +4,9 @@ fn handle(
     button: i32,
     canceled: &mut bool,
 ) {
-    crate::game::minimap_waypoints::press(game, screen, button, canceled);
+    if crate::game::minimap_world_map::is_open(game, screen) {
+        crate::game::minimap_world_map::press(game, screen, button, canceled);
+    } else {
+        crate::game::minimap_waypoints::press(game, screen, button, canceled);
+    }
 }

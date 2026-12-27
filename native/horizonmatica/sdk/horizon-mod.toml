@@ -1,6 +1,6 @@
 id = "horizonmatica"
 name = "Horizonmatica"
-version = "0.5.0"
+version = "0.5.1"
 description = "Litematica for Horizon: load .litematic schematics as a ghost overlay, verify, save areas, material list, printer, and sharing a placement with other players."
 authors = ["keksi2k"]
 api = "0.2"

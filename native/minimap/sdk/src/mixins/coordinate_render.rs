@@ -62,13 +62,27 @@ pub fn draw_markers(
                     w: 8,
                     h: 8,
                 };
-                batch.rect_uv(px - 4.0, py - 4.0, 8.0, 8.0, sprite(face), m.color);
+                let s = if m.size > 0.0 { m.size } else { 8.0 };
+                if m.hat.is_none() {
+                    batch.fill(atlas, px - s / 2.0 - 0.5, py - s / 2.0 - 0.5, s + 1.0, s + 1.0, 0xff000000);
+                }
+                batch.rect_uv(px - s / 2.0, py - s / 2.0, s, s, sprite(face), m.color);
                 if let Some(hat) = m.hat {
                     batch.rect_uv(px - 4.5, py - 4.5, 9.0, 9.0, sprite(hat), m.color);
                 }
             } else {
                 draw_badge(batch, atlas, [px, py], &m.label, m.color, m.size);
             }
+        }
+        for m in markers.iter().filter(|m| !m.name.is_empty()) {
+            use crate::hud::HudBatch;
+            let (px, py) = (x + size / 2.0 + m.x, y + size / 2.0 + m.y);
+            let below = if m.size > 0.0 { m.size } else { 8.0 } / 2.0 + 1.0;
+            let width = HudBatch::text_width(atlas, &m.name) * 0.5;
+            let (tx, ty) = ((px - width / 2.0).round(), py + below);
+            let start = batch.vertices.len();
+            batch.text(atlas, &m.name, tx, ty, 0xffffffff, true);
+            batch.scale_since(start, tx, ty, 0.5, 0.5);
         }
     });
 }
