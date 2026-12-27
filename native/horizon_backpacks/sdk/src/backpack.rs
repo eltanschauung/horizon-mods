@@ -94,13 +94,13 @@ fn opened(worn: &[(usize, String)], sneaking: bool) -> Option<&(usize, String)> 
     if sneaking { opens.next_back() } else { opens.next() }
 }
 
-/// Where a worn backpack is drawn: which of how many things side by side on the back it is. Alice
-/// Dolls counts a backpack beside its dolls the same way.
+/// Where a worn backpack is drawn: alone in the middle of the back. With an Alice doll on the back
+/// it is not drawn at all, and her case keeps its place.
 fn place_on_back(worn: &[(usize, String)]) -> Option<(u8, u8)> {
-    let drawn: Vec<&str> =
-        worn.iter().map(|(_, item)| item.as_str()).filter(|i| *i == BACKPACK || i.starts_with("alice_dolls:")).collect();
-    let at = drawn.iter().position(|i| *i == BACKPACK)?;
-    Some((at as u8, drawn.len() as u8))
+    if worn.iter().any(|(_, item)| item.starts_with("alice_dolls:")) {
+        return None;
+    }
+    worn.iter().any(|(_, item)| item == BACKPACK).then_some((0, 1))
 }
 
 // ---- The slots of a worn one ----
@@ -433,21 +433,29 @@ pub fn client_tick(host: &mut dyn ClientHost) {
 /// The boxes of a worn backpack, in pixels: x across, y up from the bag's bottom, z out from the
 /// back; and what each is made of. The item's model (`assets/horizon_backpacks/models/item/backpack.json`) is the same boxes.
 const BOXES: [([f32; 3], [f32; 3], &str); 4] = [
-    ([-4.0, 0.0, 0.0], [4.0, 8.0, 4.0], "minecraft:block/brown_wool"),
-    ([-4.5, 6.5, -0.2], [4.5, 10.0, 4.5], "minecraft:block/brown_terracotta"),
-    ([-3.0, 0.5, 4.0], [3.0, 4.5, 6.0], "minecraft:block/brown_terracotta"),
-    ([-1.0, 5.5, 4.0], [1.0, 7.5, 5.0], "minecraft:block/gold_block"),
+    ([-4.0, 0.0, 0.0], [4.0, 8.0, 4.0], "block/brown_wool"),
+    ([-4.5, 6.5, -0.2], [4.5, 10.0, 4.5], "block/brown_terracotta"),
+    ([-3.0, 0.5, 4.0], [3.0, 4.5, 6.0], "block/brown_terracotta"),
+    ([-1.0, 5.5, 4.0], [1.0, 7.5, 5.0], "block/gold_block"),
 ];
 
 /// The backpack `event`'s player wears, on their back.
-pub fn draw_worn(event: &mut mod_api::RenderPlayerPostEvent<'_>) {
+pub fn draw_worn(host: &dyn mod_api::ClientHost, event: &mut mod_api::RenderPlayerPostEvent<'_>) {
     let Some((i, many)) = CLIENT_WORN.lock().ok().and_then(|w| w.get(event.who.name).copied()) else { return };
     let body = event.parts.and_then(|p| p.get(mod_api::HumanoidPart::Body)).map(|p| p.pose);
     let many = many.max(1);
     let side = (f32::from(i) - f32::from(many - 1) / 2.0) * 0.42;
     let size = if many > 1 { 0.75 } else { 1.0 };
+    let grown = host
+        .entity(event.player.id)
+        .and_then(|e| e.bounding_box(host))
+        .map(|[lo, hi]| ((hi[0] - lo[0]) / 0.6) as f32)
+        .filter(|s| s.is_finite())
+        .map_or(1.0, |s| s.clamp(0.05, 16.0));
     let draw: &mut dyn BlockEntityDrawContext = &mut *event.draw;
     draw.push();
+    // As big as the player: a smaller one carries a smaller backpack.
+    draw.scale([grown; 3]);
     // `AvatarRenderer.scale`: a player's model is drawn a little smaller than life.
     draw.scale([0.9375; 3]);
     if let Some(pose) = body {
@@ -498,7 +506,7 @@ mod tests {
     fn it_stands_beside_a_worn_doll_and_alone_in_the_middle() {
         assert_eq!(place_on_back(&worn(&[BACKPACK])), Some((0, 1)));
         assert_eq!(place_on_back(&worn(&["minecraft:elytra", BACKPACK])), Some((0, 1)));
-        assert_eq!(place_on_back(&worn(&["alice_dolls:aya_doll", BACKPACK])), Some((1, 2)));
+        assert_eq!(place_on_back(&worn(&["alice_dolls:aya_doll", BACKPACK])), None, "hidden by a doll");
         assert_eq!(place_on_back(&worn(&["alice_dolls:aya_doll"])), None);
     }
 

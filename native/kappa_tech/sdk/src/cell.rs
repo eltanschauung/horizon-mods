@@ -6,7 +6,8 @@
 //!
 //! Its energy is the game's own (`Registrar::block_energy`), so Kappa pipes, the Kappa machines
 //! beside it and other mods' cables all reach it. Right-click it to see its screen: how full it
-//! is and how fast it fills or empties. Broken, it drops itself with its energy kept, and set down
+//! is and how fast it fills or empties, and a charge slot that fills whatever powered item is put
+//! in it from the cell, at the cell's rate. Broken, it drops itself with its energy kept, and set down
 //! again it still holds it.
 
 use mod_api::{
@@ -85,7 +86,7 @@ impl Tier {
         }
     }
 
-    /// Its container: the one slot its menu needs, hidden, and no side reaching it.
+    /// Its container: the charge slot on its screen, and no side reaching it.
     pub fn container(&self) -> ModContainer {
         ModContainer { slots: 1, faces: Default::default(), inputs: Vec::new(), outputs: Vec::new(), menu: Some(self.menu().to_owned()) }
     }
@@ -273,7 +274,7 @@ pub fn item_lines(tier: &Tier, energy: u32) -> Vec<String> {
     vec![
         format!("§7Stored: {} / {} FE", fe(energy), fe(tier.capacity)),
         format!("§7Takes in and gives out {} FE a tick, every side", fe(tier.rate)),
-        "§8Right-click it placed to see its screen".to_owned(),
+        "§8Right-click it placed for its screen and charge slot".to_owned(),
     ]
 }
 
@@ -369,12 +370,28 @@ impl BlockEntityPart for CellPart {
         }
     }
 
-    fn block_entity_tick(&self, _: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
+    fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
         let infinite = event.entity.id().ends_with("infinite_kappa_cell");
-        let energy = if infinite { i32::MAX as u32 } else { energy_in(&event.entity.nbt) };
+        let mut energy = if infinite { i32::MAX as u32 } else { energy_in(&event.entity.nbt) };
+        // The charge slot: what is in it is filled from the cell, at most the cell's rate a tick.
+        let mut charged = false;
+        if event.entity.items.is_empty() {
+            event.entity.items.resize(1, None);
+        }
+        if let (Some(tier), Some(stack)) = (tier(event.entity.id()), event.entity.items[0].clone())
+            && energy > 0
+            && let Some((put, back)) = crate::screens::charge(host, &stack, energy.min(tier.rate))
+        {
+            event.entity.items[0] = back;
+            if !infinite {
+                energy -= put.min(energy);
+                event.entity.nbt.insert(ENERGY.into(), Tag::Int(energy as i32));
+            }
+            charged = true;
+        }
         let before = read_data(&event.entity.data).map(|(e, _)| e);
         let data = data_of(energy, before);
-        if event.entity.data == data {
+        if event.entity.data == data && !charged {
             *event.reply = mod_api::BlockEntityTickReply::Unchanged;
         } else {
             event.entity.data = data;
@@ -385,7 +402,7 @@ impl BlockEntityPart for CellPart {
         tier(event.block).map(|_| Screen {
             width: 176.0,
             height: 166.0,
-            slots: vec![None],
+            slots: vec![Some(CHARGE_SLOT)],
             inventory_y: 84.0,
             inventory_x: 8.0,
             own_labels: true,
@@ -405,6 +422,7 @@ impl BlockEntityPart for CellPart {
         gui.label("Inventory", 8.0, 72.0);
         gui.inventory_slots(8.0, 84.0);
         gui.inner_screen(CELL_SCREEN[0], CELL_SCREEN[1], CELL_SCREEN[2], CELL_SCREEN[3]);
+        gui.slot(crate::gui_kit::Slot::Power, CHARGE_SLOT[0], CHARGE_SLOT[1]);
         for (i, line) in lines(tier, energy, net).iter().enumerate() {
             gui.screen_text(line, CELL_SCREEN[0] + 4.0, CELL_SCREEN[1] + 4.0 + 11.0 * i as f32);
         }
@@ -421,6 +439,9 @@ impl BlockEntityPart for CellPart {
         let (energy, net) = read_data(event.data).unwrap_or((0, 0));
         if crate::gui_kit::over(event.at, CELL_BAR) {
             event.lines.extend(crate::gui_kit::power_lines(u64::from(energy), u64::from(tier.capacity)));
+        } else if crate::gui_kit::over(event.at, [CHARGE_SLOT[0] - 1.0, CHARGE_SLOT[1] - 1.0, 18.0, 18.0]) && event.lines.is_empty() {
+            event.lines.push("§aCharge slot".to_owned());
+            event.lines.push("§7Fills a powered item from this cell".to_owned());
         } else if crate::gui_kit::over(event.at, [-26.0, 6.0, 26.0, 26.0]) {
             event.lines.push(format!("§a{}", tier_name(tier)));
             event.lines.push(format!("§7Rate: {} FE/t", fe(tier.rate)));
@@ -429,7 +450,9 @@ impl BlockEntityPart for CellPart {
     }
 }
 
-const CELL_SCREEN: [f32; 4] = [8.0, 17.0, 148.0, 50.0];
+const CELL_SCREEN: [f32; 4] = [8.0, 17.0, 132.0, 50.0];
+/// The charge slot, between the numbers and the bar.
+const CHARGE_SLOT: [f32; 2] = [144.0, 35.0];
 const CELL_BAR: [f32; 4] = [164.0, 15.0, 6.0, 54.0];
 
 /// `kappa_tech:upgraded_kappa_cell` as `Upgraded Kappa Cell`.

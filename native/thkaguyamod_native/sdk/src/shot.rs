@@ -58,6 +58,8 @@ pub mod special {
     pub const WIND: i32 = 180;
     /// Perfect Freeze's frozen shot: still, then off again from its twentieth tick.
     pub const FREEZE: i32 = 900;
+    /// Sets what it hits burning for four seconds (no fire is placed, so none spreads).
+    pub const IGNITE: i32 = 7001;
 }
 
 /// `ShotData`: what a pattern asks for.
@@ -163,6 +165,10 @@ pub struct Shot {
     pub target: u32,
     /// Ticks it stays still for, in stopped time (Sakuya's watch).
     pub frozen: u8,
+    /// Fired from an item with Ender's Ender: it hurts endermen (`enchants`).
+    pub ender: bool,
+    /// Its owner's Range (Gensokyo Flight's Patchouli heart) was looked at.
+    pub ranged: bool,
 }
 
 /// What a tick's first half found.
@@ -233,6 +239,8 @@ impl Shot {
             y_offset: 0.0,
             target: 0,
             frozen: 0,
+            ender: false,
+            ranged: false,
         };
         s.face_angle();
         s
@@ -262,6 +270,13 @@ impl Shot {
     }
 
     /// The tick up to its special movement: turning and speeding up.
+    /// Its owner's heart has Range: it lives half again as long (so flies half again as far), and a
+    /// laser reaches half again as far.
+    pub fn reach_further(&mut self) {
+        self.end = self.end.saturating_add(self.end / 2);
+        self.max_length *= 1.5;
+    }
+
     pub fn begin(&mut self) -> Phase {
         self.ticks += 1;
         self.prev = self.pos;
@@ -506,6 +521,8 @@ impl Shot {
             y_offset: 0.0,
             target: 0,
             frozen: 0,
+            ender: false,
+            ranged: false,
         };
         Some((shot, r.0))
     }
@@ -632,6 +649,14 @@ mod tests {
         let mut s = plain(0.1, 0.1, 0.0, shot(form::SMALL, 0, 0, 10, 0));
         let lived = (0..100).take_while(|_| s.step()).count();
         assert_eq!(lived, 12);
+    }
+
+    #[test]
+    fn a_range_owners_shot_flies_half_again_as_far() {
+        let mut s = plain(0.1, 0.1, 0.0, shot(form::SMALL, 0, 0, 10, 0));
+        s.reach_further();
+        let lived = (0..100).take_while(|_| s.step()).count();
+        assert_eq!(lived, 17);
     }
 
     #[test]

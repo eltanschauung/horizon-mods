@@ -171,6 +171,7 @@ fn lines(kind: Kind, s: &Shown) -> Vec<String> {
         ],
         Kind::Charger => vec![
             format!("Dolls: {}", s.extra),
+            format!("PE: {}", s.steam),
             format!("Use: {}/s", fe(s.extra * machines::CHARGE_PER_DOLL)),
             format!("Stored: {}", fe(s.stored)),
         ],
@@ -178,7 +179,7 @@ fn lines(kind: Kind, s: &Shown) -> Vec<String> {
 }
 
 /// Charges `stack` from up to `have` FE: what went in, and the stack as it is after.
-fn charge(host: &mut dyn ServerHost, stack: &mod_api::ItemStack, have: u32) -> Option<(u32, Option<mod_api::ItemStack>)> {
+pub(crate) fn charge(host: &mut dyn ServerHost, stack: &mod_api::ItemStack, have: u32) -> Option<(u32, Option<mod_api::ItemStack>)> {
     host.transaction(|host, tx| {
         let place = host.scratch_stack(tx, stack.clone()).ok().flatten().ok_or(())?;
         let energy = place.capability(host, &mod_api::ITEM_ENERGY).ok_or(())?;
@@ -209,6 +210,11 @@ impl BlockEntityPart for MachineScreenPart {
     fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
         let Some(kind) = Kind::of_block(event.entity.id()) else { return };
         let pos = event.pos;
+        // A machine works without being clicked: one the store doesn't know yet is taken in here,
+        // in whichever level has it at this spot (looked for once a second at most).
+        if crate::TICKS.load(std::sync::atomic::Ordering::Relaxed) % 20 == u64::from(pos[0].unsigned_abs() % 20) {
+            crate::take_in(host, kind, pos);
+        }
         // The machine at this spot (the store is by dimension; the same spot in two dimensions
         // with the same machine is rare, and then either shows).
         let at = |m: &Machine| m.kind == kind && m.pos == pos;

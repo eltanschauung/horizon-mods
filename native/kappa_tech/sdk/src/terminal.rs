@@ -10,6 +10,10 @@
 //! - The search box takes a name, or `@mod` for a mod's items. The button beside it sorts by
 //!   count, by name or by mod.
 //!
+//! - It runs on power (`terminal_tools`): energy pipes fill it. Without power it neither hands
+//!   out items nor crafts. Beside the grid are a charge slot, an energy furnace and an anvil that
+//!   spend its power.
+//!
 //! The server keeps each open terminal's item list and sends it when it changes; the client draws
 //! it over the terminal's screen and sends back what was clicked by its place in that list.
 
@@ -31,6 +35,8 @@ pub const MENU: &str = "kappa_tech:kappa_terminal";
 pub const ITEMS_PAYLOAD: &str = "kappa_tech:terminal_items";
 /// Client to server: a click on the item view.
 pub const ACT_PAYLOAD: &str = "kappa_tech:terminal_act";
+/// Server to client: an open terminal's power.
+pub const ENERGY_PAYLOAD: &str = "kappa_tech:terminal_energy";
 
 /// The most containers one terminal reaches (the engine lends at most 64 to a recipe).
 pub const MAX_STORAGES: usize = 64;
@@ -49,17 +55,27 @@ const BAR: [f32; 4] = [174.0, 18.0, 12.0, 90.0];
 const CRAFT: [f32; 2] = [26.0, 116.0];
 const RESULT: [f32; 2] = [120.0, 134.0];
 const INVENTORY_Y: f32 = 182.0;
+/// The tools beside the grid: the charge slot left of it with the power bar under, the furnace
+/// (in, out) and the anvil (left, right, result) right of the result.
+const CHARGE_AT: [f32; 2] = [6.0, 116.0];
+const POWER: [f32; 4] = [8.0, 137.0, 12.0, 33.0];
+const SMELT_IN_AT: [f32; 2] = [144.0, 116.0];
+const SMELT_OUT_AT: [f32; 2] = [168.0, 116.0];
+const ANVIL_LEFT_AT: [f32; 2] = [144.0, 134.0];
+const ANVIL_RIGHT_AT: [f32; 2] = [168.0, 134.0];
+const ANVIL_OUT_AT: [f32; 2] = [168.0, 152.0];
 
-/// The terminal's own slots: the crafting grid (0 to 8) and its result (9). Nothing reaches them
-/// from outside.
+/// The terminal's own slots: the crafting grid (0 to 8), its result (9), then the charge slot,
+/// the furnace's two and the anvil's three (`terminal_tools`). Nothing reaches them from outside.
 pub fn container() -> ModContainer {
-    ModContainer { slots: 10, faces: Default::default(), inputs: vec![], outputs: vec![], menu: Some(MENU.to_owned()) }
+    ModContainer { slots: crate::terminal_tools::SLOTS, faces: Default::default(), inputs: vec![], outputs: vec![], menu: Some(MENU.to_owned()) }
 }
 
 pub fn screen() -> Screen {
     let mut slots: Vec<Option<[f32; 2]>> =
         (0..9).map(|i| Some([CRAFT[0] + 18.0 * (i % 3) as f32, CRAFT[1] + 18.0 * (i / 3) as f32])).collect();
     slots.push(Some(RESULT));
+    slots.extend([CHARGE_AT, SMELT_IN_AT, SMELT_OUT_AT, ANVIL_LEFT_AT, ANVIL_RIGHT_AT, ANVIL_OUT_AT].map(Some));
     Screen {
         width: 194.0,
         height: INVENTORY_Y + 82.0,
@@ -82,6 +98,8 @@ struct Session {
     generation: u32,
     list: Vec<ItemResource>,
     sent: Option<u64>,
+    /// The power last sent.
+    energy: Option<u32>,
 }
 
 static SESSIONS: LazyLock<Mutex<HashMap<u128, Session>>> = LazyLock::new(Default::default);
@@ -335,7 +353,7 @@ fn give_stack(host: &mut dyn ServerHost, tx: &Transaction, player: u128, resourc
 /// A player opened the terminal at `pos`: its items go to them from the next tick.
 pub fn opened(player: u128, dimension: &str, pos: [i32; 3]) {
     if let Ok(mut s) = SESSIONS.lock() {
-        s.insert(player, Session { dimension: dimension.to_owned(), pos, generation: 0, list: Vec::new(), sent: None });
+        s.insert(player, Session { dimension: dimension.to_owned(), pos, generation: 0, list: Vec::new(), sent: None, energy: None });
     }
 }
 
@@ -384,6 +402,16 @@ fn refresh(host: &mut dyn ServerHost, player: u128) {
     }
     let Some((dimension, pos)) = session_at(player) else { return };
     let Some(level) = host.level(&dimension) else { return };
+    let energy = crate::terminal_tools::energy_at(host, level, pos);
+    let new_energy = SESSIONS.lock().ok().and_then(|mut s| {
+        let session = s.get_mut(&player)?;
+        (session.energy != Some(energy)).then(|| session.energy = Some(energy))
+    });
+    if new_energy.is_some()
+        && let Some(p) = host.player(player)
+    {
+        let _ = p.send_payload(host, &mod_api::PayloadId(ENERGY_PAYLOAD.into()), mod_api::PayloadBytes(energy.to_le_bytes().to_vec()));
+    }
     let found = storages(host, level, pos);
     let list = contents(host, level, &found);
     let entries: Vec<(String, u64)> = list.iter().map(|(r, n)| (r.item().id(host), *n)).collect();
@@ -442,6 +470,12 @@ fn click(host: &mut dyn ServerHost, player: u128, act: Act) -> Option<()> {
         }
         session.list.get(act.index as usize)?.clone()
     };
+    // Taking needs power: a little for each stack.
+    if crate::terminal_tools::energy_at(host, level, pos) < crate::terminal_tools::TAKE_FE {
+        crate::action_bar(host, player, "Kappa Terminal: no power");
+        return Some(());
+    }
+    crate::terminal_tools::spend(pos, crate::terminal_tools::TAKE_FE);
     let max = host.max_stack_size(resource.item()).unwrap_or(64).max(1);
     let want = if act.button == 1 && !act.shift { max.div_ceil(2) } else { max };
     let _ = host.transaction(|host, tx| {
@@ -509,6 +543,15 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
     Some(())
 }
 
+/// A craft from a terminal's grid costs it power (the grid's result is hidden while it has none).
+pub fn crafted(host: &dyn ServerHost, player: u128) {
+    if still_open(host, player)
+        && let Some((_, pos)) = session_at(player)
+    {
+        crate::terminal_tools::spend(pos, crate::terminal_tools::CRAFT_FE);
+    }
+}
+
 pub struct TerminalPart;
 
 #[mod_api::horizon_part]
@@ -516,6 +559,20 @@ impl BlockPart for TerminalPart {}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for TerminalPart {
+    fn block_entity_ticks(&self, _: &dyn mod_api::Host, event: &mut mod_api::BlockEntityTicksEvent<'_>) {
+        if event.block == TERMINAL {
+            event.ticks = true;
+        }
+    }
+
+    fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut mod_api::BlockEntityTickEvent<'_>) {
+        let pos = event.pos;
+        let entity = &mut *event.entity;
+        if !crate::terminal_tools::tick(host, pos, &mut entity.nbt, &mut entity.items) {
+            *event.reply = mod_api::BlockEntityTickReply::Unchanged;
+        }
+    }
+
     fn screen(&self, _: &dyn mod_api::Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
         (event.block == TERMINAL).then(screen)
     }
@@ -554,6 +611,14 @@ struct View {
 }
 
 static VIEW: LazyLock<Mutex<View>> = LazyLock::new(Default::default);
+/// The open terminal's power, from the server.
+static POWER_SHOWN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn receive_energy(bytes: &[u8]) {
+    if let Ok(b) = <[u8; 4]>::try_from(bytes) {
+        POWER_SHOWN.store(u32::from_le_bytes(b), std::sync::atomic::Ordering::Relaxed);
+    }
+}
 
 /// The terminal's items, from the server.
 pub fn receive_items(bytes: &[u8]) {
@@ -705,6 +770,58 @@ pub fn draw(host: &dyn ClientHost, d: &mut dyn mod_api::DrawContext, rect: [f32;
         d.fill([ax + 16.0 + fi, ay + fi - 1.0, 1.0, 11.0 - 2.0 * fi], 0xFF8B_8B8B);
     }
     drop(v);
+    // Its power: a bar under the charge slot, and the store dimmed while there is none.
+    let energy = POWER_SHOWN.load(std::sync::atomic::Ordering::Relaxed);
+    let p = at(o, POWER);
+    d.fill([p[0] - 1.0, p[1] - 1.0, p[2] + 2.0, p[3] + 2.0], 0xFF37_3737);
+    d.fill(p, 0xFF10_1810);
+    let full = (p[3] * energy.min(crate::terminal_tools::CAPACITY) as f32 / crate::terminal_tools::CAPACITY as f32).round();
+    if full > 0.0 {
+        d.fill([p[0], p[1] + p[3] - full, p[2], full], 0xFF36_E38A);
+    }
+    let fe = |n: u32| crate::gui_kit::fe(u64::from(n));
+    if inside(p, mouse) {
+        tip = Some(vec![
+            Text::literal(format!("{} / {} FE", fe(energy), fe(crate::terminal_tools::CAPACITY))),
+            Text::literal("Energy pipes fill it"),
+        ]);
+    }
+    if energy < crate::terminal_tools::TAKE_FE {
+        let g = at(o, [GRID[0], GRID[1], 18.0 * COLS as f32 - 2.0, 18.0 * ROWS as f32 - 2.0]);
+        d.fill(g, 0xB000_0000);
+        let line = "No power";
+        let w = d.text_width(line);
+        d.text(line, [g[0] + (g[2] - w) / 2.0, g[1] + g[3] / 2.0 - 4.0], 0xFFFF_5555, true);
+    }
+    // The furnace's arrow, the anvil's plus and its arrow down to the result.
+    let (fx, fy) = (o[0] + SMELT_IN_AT[0] + 17.0, o[1] + SMELT_IN_AT[1] + 6.0);
+    d.fill([fx, fy, 6.0, 3.0], 0xFF8B_8B8B);
+    let (px, py) = (o[0] + ANVIL_LEFT_AT[0] + 18.0, o[1] + ANVIL_LEFT_AT[1] + 7.0);
+    d.fill([px, py, 4.0, 2.0], 0xFF8B_8B8B);
+    d.fill([px + 1.0, py - 1.0, 2.0, 4.0], 0xFF8B_8B8B);
+    let (ax2, ay2) = (o[0] + ANVIL_OUT_AT[0] - 18.0, o[1] + ANVIL_OUT_AT[1]);
+    if let Some(s) = stack(host, "minecraft:anvil") {
+        d.gui_draw_item_with(&s, [ax2, ay2], None);
+    }
+    let tools: [([f32; 2], &str, String); 6] = [
+        (CHARGE_AT, "Charge slot", "Fills a powered item from the terminal".to_owned()),
+        (SMELT_IN_AT, "Energy furnace", format!("{} FE an item, {} a tick", fe(crate::terminal_tools::SMELT_FE), crate::terminal_tools::SMELT_PER_TICK)),
+        (SMELT_OUT_AT, "Energy furnace: out", String::new()),
+        (ANVIL_LEFT_AT, "Anvil: the item", "Repairs and enchants on power, not levels".to_owned()),
+        (ANVIL_RIGHT_AT, "Anvil: book, the same item or its material", format!("{} FE a job, {} more a level", fe(crate::terminal_tools::ANVIL_FE), fe(crate::terminal_tools::ANVIL_FE_PER_LEVEL))),
+        (ANVIL_OUT_AT, "Anvil: result", String::new()),
+    ];
+    if tip.is_none() {
+        for (spot, name, more) in tools {
+            if inside(at(o, [spot[0] - 1.0, spot[1] - 1.0, 18.0, 18.0]), mouse) {
+                let mut lines = vec![Text::literal(name)];
+                if !more.is_empty() {
+                    lines.push(Text::literal(more));
+                }
+                tip = Some(lines);
+            }
+        }
+    }
     if let Some(lines) = tip {
         let _ = d.gui_tooltip(&lines, mouse);
     }
@@ -828,7 +945,14 @@ mod tests {
     #[test]
     fn the_screen_has_the_grid_and_its_result_over_the_inventory() {
         let s = screen();
-        assert_eq!(s.slots.len(), 10);
+        assert_eq!(s.slots.len(), crate::terminal_tools::SLOTS);
+        // The tools sit clear of the grid, the result and the inventory.
+        for spot in [CHARGE_AT, SMELT_IN_AT, SMELT_OUT_AT, ANVIL_LEFT_AT, ANVIL_RIGHT_AT, ANVIL_OUT_AT] {
+            assert!(spot[1] + 17.0 <= INVENTORY_Y - 10.0 && spot[1] >= CRAFT[1]);
+            assert!(spot[0] + 17.0 < CRAFT[0] || spot[0] > RESULT[0] + 17.0, "{spot:?}");
+            assert!(spot[0] + 17.0 <= s.width);
+        }
+        assert!(POWER[1] + POWER[3] <= INVENTORY_Y - 10.0 && POWER[0] + POWER[2] < CRAFT[0] - 1.0);
         assert_eq!(s.slots[9], Some(RESULT));
         // The crafting grid ends above the inventory's label.
         assert!(CRAFT[1] + 18.0 * 3.0 <= INVENTORY_Y - 10.0);

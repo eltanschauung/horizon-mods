@@ -418,7 +418,7 @@ pub(super) fn worn(host: &mut dyn ServerHost, dimension: &str) {
                 let ticks = if *id == "night_vision" { 400 } else { 60 };
                 let id = format!("minecraft:{id}");
                 let e = EffectSpec {
-                    particles: false,
+                    particles: true,
                     ..effect(&id, *amplifier, ticks)
                 };
                 host.apply_effect(p.uuid, &e);

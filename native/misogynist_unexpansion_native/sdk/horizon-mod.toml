@@ -1,6 +1,6 @@
 id = "misogynist_unexpansion_native"
 name = "Minecraft Misogynist Unexpansion"
-version = "0.21.0+sdk.1"
+version = "0.21.1+sdk.1"
 description = "Restores classic mob variants and sounds and adds survival rules for crafting, farming and exploration."
 authors = ["mxpbxb"]
 api = "0.2"
@@ -60,13 +60,6 @@ kind = "RETURN"
 target = "horizon_client_lib::mob_variants::sound_id"
 helper = "src/mixins/classic_sounds.rs"
 bindings = [{ name = "value", ty = "String", value = "$value" }, { name = "species", ty = "crate::mobs::Species", value = "_species" }, { name = "kind", ty = "&str", value = "_kind" }]
-
-[[native.mixin]]
-id = "original-variants"
-kind = "RETURN"
-target = "horizon_client_lib::mob_variants::index"
-helper = "src/mixins/original_variants.rs"
-bindings = [{ name = "value", ty = "u8", value = "$value" }, { name = "s", ty = "crate::mobs::Species", value = "_species" }]
 
 [[native.mixin]]
 id = "half-level-enchant-before"

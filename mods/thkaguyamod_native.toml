@@ -30,6 +30,14 @@ categories = ["adventure", "equipment"]
 tags = ["touhou", "weapons", "danmaku", "spell-cards"]
 
 [[versions]]
+version = "0.14.20"
+published = "2026-12-27"
+game = "26.3"
+file = "thkaguyamod_native-0.14.20.hmod"
+sha256 = "3d61d7a3dfee89e7a5c50fb0ae242c40f98858ad7f20bb485d213630f992cf56"
+changelog = "Reisen's gun: only Reisen fires it, 64 shots that recharge while carried, enchantable (Quick Charge, Multishot, Piercing). Yukari's Gap Pearl, a gap straight where she looks. Little Maid's Hakurei Gohei. Shots carry Speedy Danmaku and Ender's Ender; Speedy II is for goheis only. A Range heart's danmaku reaches further. The Third Eye's locator-bar hook from the index is kept."
+
+[[versions]]
 version = "0.12.0"
 published = "2026-12-25"
 game = "26.3"

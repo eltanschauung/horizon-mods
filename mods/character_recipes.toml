@@ -1,0 +1,24 @@
+id = "character_recipes"
+kind = "native-mod"
+name = "Character Recipes"
+summary = "Lunatic characters get their own, cheaper recipes: Nitori for Kappa Tech, Alice for her dolls."
+description = """
+Each [Lunatic](https://playhorizon.dev/mods/lunatic) character can have her own set of cheaper recipes, one JSON set per character: Nitori for all of Kappa Tech, Alice for Alice Dolls Restringed's dolls. They work in the crafting table, the inventory grid and other mods' crafting menus, for the host and for guests.
+
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. Icon: BiblioCraft's recipe book."""
+authors = ["mxpbxb"]
+owners = ["mxpbxb"]
+owner_ids = [73505523]
+license = "MIT"
+source = "https://github.com/mxpbxb/character-recipes"
+icon = "icons/character_recipes.png"
+categories = ["utility"]
+tags = ["touhou", "recipes", "lunatic"]
+
+[[versions]]
+version = "0.1.2"
+published = "2026-12-27"
+game = "26.3"
+file = "character_recipes-0.1.2.hmod"
+sha256 = "8439a67b8345ff458e898095ac095d67da334964e5e9ec188d635ac7cea7f5de"
+changelog = "First release: per-character recipe sets for Nitori (Kappa Tech) and Alice (her dolls)."

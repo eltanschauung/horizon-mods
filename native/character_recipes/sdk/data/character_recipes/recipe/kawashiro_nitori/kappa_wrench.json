@@ -2,18 +2,15 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "IRI",
-    "DRD",
-    "ILI"
+    "I I",
+    " G "
   ],
   "key": {
     "I": "minecraft:iron_ingot",
-    "R": "minecraft:redstone",
-    "D": "minecraft:diamond",
-    "L": "minecraft:lapis_lazuli"
+    "G": "minecraft:green_dye"
   },
   "result": {
-    "id": "kappa_tech:building_gadget",
+    "id": "kappa_tech:kappa_wrench",
     "count": 1
   }
 }

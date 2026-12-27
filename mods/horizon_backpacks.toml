@@ -20,6 +20,14 @@ categories = ["storage", "equipment"]
 tags = ["backpacks", "storage"]
 
 [[versions]]
+version = "0.1.3"
+published = "2026-12-27"
+game = "26.3"
+file = "horizon_backpacks-0.1.3.hmod"
+sha256 = "4de13f63ea5419be85a59adb3ac220b7a1a1def3dfd391b2c9c3f3f474882c1a"
+changelog = "The worn backpack is drawn at its wearer's size, is hidden while an Alice doll is on the back, and names vanilla's textures as the game does."
+
+[[versions]]
 version = "0.1.0"
 published = "2026-12-20"
 game = "26.3"

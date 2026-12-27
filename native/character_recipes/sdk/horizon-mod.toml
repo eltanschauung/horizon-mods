@@ -1,0 +1,47 @@
+id = "character_recipes"
+name = "Character Recipes"
+version = "0.1.2"
+description = "Lunatic characters get their own, cheaper recipes: Nitori for all of Kappa Tech, Alice for her dolls. One JSON set per character."
+authors = ["mxpbxb"]
+license = "MIT"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.mixin]]
+id = "character-recipes-own-grid"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::inventory_slots::Game::craft_recipe"
+helper = "src/mixins/own_grid.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "character-recipes-guest-grid"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::lan_crafting::Game::guest_craft_result"
+helper = "src/mixins/guest_grid.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "conn", ty = "u32", value = "conn" },
+]
+
+[[native.mixin]]
+id = "character-recipes-guest-tables"
+kind = "HEAD"
+target = "horizon_client::game::lan_crafting::Game::lan_tables_tick"
+helper = "src/mixins/guest_tables.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "character-recipes-order"
+kind = "HEAD"
+target = "horizon_client::game::character_sync::Game::tick_character_sync"
+helper = "src/mixins/order.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]

@@ -149,8 +149,28 @@ impl ServerEnergy {
 
     fn shown(&self, host: &dyn ServerHost) -> (u32, u32) {
         let Some((racks, _)) = group(host, self.level, self.pos) else { return (0, 0) };
+        if mode(host, self.level, &racks) == Mode::Drives {
+            return (drive_power(host, self.level, racks[0]), drive_power_cap(racks.len()));
+        }
         let (have, max, _) = totals(host, self.level, &racks);
         narrow(have, max)
+    }
+
+    /// A server of drives: power piped in fills its own store, and none is taken out.
+    fn drive_shift(&self, host: &mut dyn ServerHost, amount: u32, fill: bool) -> Option<u32> {
+        let (racks, _) = group(&*host, self.level, self.pos)?;
+        if mode(&*host, self.level, &racks) != Mode::Drives {
+            return None;
+        }
+        if !fill {
+            return Some(0);
+        }
+        let have = drive_power(&*host, self.level, racks[0]);
+        let went = drive_power_cap(racks.len()).saturating_sub(have).min(amount);
+        if went > 0 {
+            set_drive_power(host, self.level, racks[0], have + went);
+        }
+        Some(went)
     }
 
     /// Moves up to `amount` into (`fill`) or out of the cells, in order.
@@ -193,11 +213,71 @@ impl mod_api::EnergyHandler for ServerEnergy {
     fn capacity(&self, host: &mut dyn ServerHost) -> u32 {
         self.shown(host).1
     }
+    // A drive server's store is the mod's own: a move counts at once, as the Doll Charger's does.
     fn insert(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, amount: u32) -> u32 {
-        self.shift(host, tx, amount, true)
+        self.drive_shift(host, amount, true).unwrap_or_else(|| self.shift(host, tx, amount, true))
     }
     fn extract(&self, host: &mut dyn ServerHost, tx: &mod_api::Transaction, amount: u32) -> u32 {
-        self.shift(host, tx, amount, false)
+        self.drive_shift(host, amount, false).unwrap_or_else(|| self.shift(host, tx, amount, false))
+    }
+}
+
+// ---- A drive server's power: a little for each drive, as Refined Storage's disk drives ----
+
+/// What each drive takes a tick (Refined Storage's 1 FE/t a disk; the rack itself takes none).
+pub const DRIVE_FE: u32 = 1;
+/// What a drive server holds, for each rack joined (a Refined Storage controller's 32k).
+pub const DRIVE_POWER_PER_RACK: u32 = 32_000;
+/// How often the drives are paid for, in ticks.
+const DRIVE_PAY_EVERY: u32 = 20;
+/// Where the leftmost rack keeps the server's power.
+const DRIVE_POWER: &str = "drive_power";
+
+pub fn drive_power_cap(racks: usize) -> u32 {
+    DRIVE_POWER_PER_RACK.saturating_mul(racks.max(1) as u32)
+}
+
+/// What `drives` drives take a tick.
+pub fn drive_draw(drives: usize) -> u32 {
+    DRIVE_FE.saturating_mul(drives as u32)
+}
+
+/// Whether `have` pays for `drives` drives' next second: until then they hand out and take nothing.
+pub fn drives_powered(have: u32, drives: usize) -> bool {
+    have >= drive_draw(drives).saturating_mul(DRIVE_PAY_EVERY)
+}
+
+/// The power left after paying for `drives` drives' second, or none if it does not reach.
+pub fn after_paying(have: u32, drives: usize) -> Option<u32> {
+    have.checked_sub(drive_draw(drives).saturating_mul(DRIVE_PAY_EVERY))
+}
+
+fn drive_power(host: &dyn ServerHost, level: LevelRef, key: [i32; 3]) -> u32 {
+    let data = host.block_entity(level, key).and_then(|e| e.data(host));
+    match data.as_ref().and_then(|d| d.get(&DRIVE_POWER.into())) {
+        Some(Tag::Int(n)) => (*n).max(0) as u32,
+        _ => 0,
+    }
+}
+
+fn set_drive_power(host: &mut dyn ServerHost, level: LevelRef, key: [i32; 3], n: u32) {
+    let Some(rack) = host.block_entity(level, key) else { return };
+    let mut patch = Compound::new();
+    patch.insert(DRIVE_POWER.into(), Tag::Int(n.min(i32::MAX as u32) as i32));
+    let _ = rack.merge_data(host, patch);
+}
+
+/// One second of a drive server's drives paid for from its power, if it has enough.
+fn pay_drives(host: &mut dyn ServerHost, level: LevelRef, racks: &[[i32; 3]]) {
+    if mode(&*host, level, racks) != Mode::Drives {
+        return;
+    }
+    let drives = drives_in(&*host, level, racks).len();
+    let have = drive_power(&*host, level, racks[0]);
+    let cap = drive_power_cap(racks.len());
+    let left = after_paying(have, drives).unwrap_or(have).min(cap);
+    if left != have {
+        set_drive_power(host, level, racks[0], left);
     }
 }
 
@@ -303,7 +383,11 @@ impl DriveStore {
         let block = level.block(host, pos)?.id(host);
         let base = key_of(host, level, pos, &block)?;
         let (racks, _) = group(host, level, base)?;
-        (mode(host, level, &racks) == Mode::Drives).then_some(Self { level, base })
+        if mode(host, level, &racks) != Mode::Drives {
+            return None;
+        }
+        // Without power the drives keep what they hold, but nothing reaches it.
+        drives_powered(drive_power(host, level, racks[0]), drives_in(host, level, &racks).len()).then_some(Self { level, base })
     }
 
     fn drives(&self, host: &dyn ServerHost) -> Vec<(BlockEntityRef, usize, ItemStack, &'static crate::drive::Drive)> {
@@ -691,12 +775,16 @@ pub struct Shown {
     pub net: i32,
     /// Cells, drives, or both.
     pub mode: Mode,
+    /// A drive server's own power, the most it holds, and what its drives take a tick.
+    pub power: u32,
+    pub power_cap: u32,
+    pub draw: u32,
 }
 
 impl Shown {
     /// In 16-bit halves, as menu data goes.
     pub fn encode(&self) -> Vec<i32> {
-        let mut out = Vec::with_capacity(15);
+        let mut out = Vec::with_capacity(SHOWN_LEN);
         for v in [self.stored, self.capacity] {
             out.extend((0..4).map(|i| ((v >> (16 * i)) & 0xFFFF) as i32));
         }
@@ -704,7 +792,12 @@ impl Shown {
         let net = self.net as u32;
         out.extend([(net & 0xFFFF) as i32, (net >> 16) as i32]);
         out.push(self.mode.code());
-        out.resize(15, 0);
+        out.resize(14, 0);
+        for v in [self.power, self.power_cap] {
+            out.extend([(v & 0xFFFF) as i32, (v >> 16) as i32]);
+        }
+        out.push(self.draw.min(0xFFFF) as i32);
+        out.resize(SHOWN_LEN, 0);
         out
     }
 
@@ -714,6 +807,8 @@ impl Shown {
         }
         let half = |i: usize| u64::from(data[i] as u32 & 0xFFFF);
         let long = |i: usize| (0..4).map(|k| half(i + k) << (16 * k)).sum::<u64>();
+        let at = |i: usize| data.get(i).map_or(0, |d| *d as u32 & 0xFFFF);
+        let word = |i: usize| at(i) | (at(i + 1) << 16);
         Some(Self {
             stored: long(0),
             capacity: long(4),
@@ -722,9 +817,15 @@ impl Shown {
             cells: half(10) as usize,
             net: (half(11) | (half(12) << 16)) as u32 as i32,
             mode: Mode::of_code(data.get(13).copied().unwrap_or(0)),
+            power: word(14),
+            power_cap: word(16),
+            draw: data.get(18).map_or(0, |d| *d as u32 & 0xFFFF),
         })
     }
 }
+
+/// How many numbers a rack's screen is sent.
+pub const SHOWN_LEN: usize = 19;
 
 /// How often an open screen's numbers are looked at again, in ticks.
 const EVERY: u64 = 4;
@@ -737,7 +838,12 @@ fn show(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], before: Optio
         if mode == Mode::Drives { drive_totals(host, level, &racks) } else { totals(host, level, &racks) };
     let net = before.map_or(0, |b| (stored as i64 - b as i64) / EVERY as i64);
     let net = net.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    let data = Shown { stored, capacity, racks: racks.len(), index, cells, net, mode }.encode();
+    let (power, power_cap, draw) = if mode == Mode::Drives {
+        (drive_power(host, level, racks[0]), drive_power_cap(racks.len()), drive_draw(cells))
+    } else {
+        (0, 0, 0)
+    };
+    let data = Shown { stored, capacity, racks: racks.len(), index, cells, net, mode, power, power_cap, draw }.encode();
     let entity = host.block_entity(level, pos)?;
     if entity.data_slots(host).as_ref() != Some(&data) {
         let _ = entity.set_data_slots(host, data);
@@ -780,10 +886,16 @@ pub fn tick(host: &mut dyn ServerHost, tick: u64) {
             return;
         }
         let levels = crate::levels_played(host);
+        let mut paid: HashSet<(String, [i32; 3])> = HashSet::new();
         for pos in live {
             for level in &levels {
                 if crate::is_loaded_at(host, *level, pos) && facing_at(host, *level, pos).is_some() {
                     settle(host, *level, pos);
+                    if let Some((racks, _)) = group(host, *level, pos)
+                        && paid.insert((level.dimension_id().to_owned(), racks[0]))
+                    {
+                        pay_drives(host, *level, &racks);
+                    }
                 }
             }
         }
@@ -969,6 +1081,9 @@ impl BlockEntityPart for ServerPart {
         let draw = &mut *event.draw;
         draw.push();
         draw.rotate_about([0.0, 1.0, 0.0], crate::wind::facing_degrees(&facing), [0.5, 0.5, 0.5]);
+        // Inside a solid block the light is nil: the drives and cells glow as block light 15.
+        let lit = (draw.light() & 0xFF) | (15 * 16) << 8;
+        draw.set_light(lit);
         for (slot, c) in cells.chars().enumerate().take(SLOTS + BONUS) {
             if let Some(d) = crate::drive::of_letter(c) {
                 // Its face out, the user's side texture all round.
@@ -1054,7 +1169,8 @@ impl BlockEntityPart for ServerPart {
         for (i, line) in lines(&s).iter().enumerate() {
             gui.screen_text(line, NUMBERS[0] + 4.0, NUMBERS[1] + 4.0 + 11.0 * i as f32);
         }
-        let fill = if s.capacity == 0 { 0.0 } else { (s.stored as f64 / s.capacity as f64) as f32 };
+        let (have, max) = if s.mode == Mode::Drives { (u64::from(s.power), u64::from(s.power_cap)) } else { (s.stored, s.capacity) };
+        let fill = if max == 0 { 0.0 } else { (have as f64 / max as f64) as f32 };
         gui.power_bar(BAR[0], BAR[1], BAR[3] - 2.0, fill);
         let here = slots_at(s.index);
         for i in 0..SLOTS + BONUS {
@@ -1072,8 +1188,11 @@ impl BlockEntityPart for ServerPart {
     fn screen_tooltip(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenTooltipEvent<'_>) {
         let s = Shown::decode(event.data).unwrap_or_default();
         if gui_kit::over(event.at, BAR) && s.mode == Mode::Drives {
-            let n = crate::drive::grouped;
-            event.lines.push(format!("§a{} / {} items", n(s.stored), n(s.capacity)));
+            event.lines.extend(gui_kit::power_lines(u64::from(s.power), u64::from(s.power_cap)));
+            event.lines.push(format!("§7Drives use {}/t ({} FE/t each)", gui_kit::fe(u64::from(s.draw)), DRIVE_FE));
+            if !drives_powered(s.power, s.cells) {
+                event.lines.push("§cNo power: the drives' items can't be reached".to_owned());
+            }
         } else if gui_kit::over(event.at, BAR) {
             event.lines.extend(gui_kit::power_lines(s.stored, s.capacity));
         } else if s.index > 0 && gui_kit::over(event.at, PREV) {
@@ -1102,8 +1221,9 @@ pub fn lines(s: &Shown) -> [String; 3] {
             let moved = u64::from(s.net.unsigned_abs());
             return [
                 format!("{} / {} items", n(s.stored), n(s.capacity)),
-                format!("Drives: {} / {}", s.cells, slots_of(s.racks.max(1))),
+                format!("Drives: {} / {}, {}/t", s.cells, slots_of(s.racks.max(1)), fe(u64::from(s.draw))),
                 match s.net {
+                    _ if !drives_powered(s.power, s.cells) => "No power: pipe FE in".to_owned(),
                     0 => "Idle".to_owned(),
                     m if m > 0 => format!("Storing: +{}/t", n(moved)),
                     _ => format!("Giving out: -{}/t", n(moved)),
@@ -1171,15 +1291,42 @@ mod tests {
     #[test]
     fn the_screen_numbers_cross_in_16_bits() {
         for (net, mode) in [(0, Mode::Empty), (5, Mode::Cells), (-70_000, Mode::Drives), (i32::MIN, Mode::Mixed), (i32::MAX, Mode::Cells)] {
-            let s = Shown { stored: 225_280_000_123, capacity: 225_280_000_999, racks: 100, index: 99, cells: 2200, net, mode };
+            let s = Shown {
+                stored: 225_280_000_123,
+                capacity: 225_280_000_999,
+                racks: 100,
+                index: 99,
+                cells: 2200,
+                net,
+                mode,
+                power: 3_199_999,
+                power_cap: 3_200_000,
+                draw: 2200,
+            };
             let mut data = s.encode();
-            assert_eq!(data.len(), 15);
+            assert_eq!(data.len(), SHOWN_LEN);
             assert!(data.iter().all(|d| (0..=0xFFFF).contains(d)));
             assert_eq!(Shown::decode(&data), Some(s));
             data.iter_mut().for_each(|d| *d = i32::from(*d as u16 as i16));
             assert_eq!(Shown::decode(&data), Some(s));
         }
         assert_eq!(Shown::decode(&[]), None);
+    }
+
+    #[test]
+    fn drives_take_a_little_power_each() {
+        assert_eq!(drive_draw(0), 0);
+        assert_eq!(drive_draw(30), 30);
+        assert_eq!(drive_power_cap(1), 32_000);
+        assert_eq!(drive_power_cap(5), 160_000);
+        // A second of 30 drives is 600 FE.
+        assert!(drives_powered(600, 30));
+        assert!(!drives_powered(599, 30));
+        assert!(drives_powered(0, 0));
+        assert_eq!(after_paying(1000, 30), Some(400));
+        assert_eq!(after_paying(599, 30), None);
+        // A full rack of drives runs on one rack's store for most of a minute with nothing piped in.
+        assert!(drive_power_cap(1) / (drive_draw(30) * 20) >= 50);
     }
 
     #[test]
@@ -1190,9 +1337,22 @@ mod tests {
         assert_eq!(m.with("kappa_tech:kappa_cell"), Mode::Mixed);
         assert_eq!(Mode::Empty.with("kappa_tech:upgraded_kappa_cell").with("minecraft:dirt"), Mode::Cells);
         assert_eq!(Mode::Cells.with("kappa_tech:upgraded_kappa_drive"), Mode::Mixed);
-        let s = Shown { stored: 1_250, capacity: 2_500, racks: 1, index: 0, cells: 1, net: 0, mode: Mode::Drives };
+        let s = Shown {
+            stored: 1_250,
+            capacity: 2_500,
+            racks: 1,
+            index: 0,
+            cells: 1,
+            net: 0,
+            mode: Mode::Drives,
+            power: 20,
+            power_cap: 32_000,
+            draw: 1,
+        };
         assert_eq!(lines(&s)[0], "1,250 / 2,500 items");
-        assert_eq!(lines(&s)[1], "Drives: 1 / 20");
+        assert_eq!(lines(&s)[1], "Drives: 1 / 20, 1 FE/t");
+        assert_eq!(lines(&s)[2], "Idle");
+        assert_eq!(lines(&Shown { power: 19, ..s })[2], "No power: pipe FE in");
         assert!(lines(&Shown { mode: Mode::Mixed, ..s })[0].contains("mixed"));
     }
 

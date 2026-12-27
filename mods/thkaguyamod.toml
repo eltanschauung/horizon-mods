@@ -16,6 +16,14 @@ categories = ["adventure", "library"]
 tags = ["touhou", "items", "assets"]
 
 [[versions]]
+version = "0.13.20"
+published = "2026-12-27"
+game = "26.3"
+file = "thkaguyamod-0.13.20.hmod"
+sha256 = "c934286ed9feba342e73a6e3b9bd4b5880d7fac10d44b688c95c05519f04d18b"
+changelog = "Art and items for native 0.14.20: Reisen's gun (art from Touhou Little Maid, used with permission), Yukari's Gap Pearl, Little Maid's Hakurei Gohei. The Onbashira Pillar faces no way, as a plank block. The Satori Doll's recipe needs no NeoForge condition."
+
+[[versions]]
 version = "0.12.1"
 published = "2026-12-25"
 game = "26.3"
