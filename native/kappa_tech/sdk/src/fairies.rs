@@ -41,20 +41,18 @@ impl Rarity {
     /// Fairy Milk each fairy of the jar gives at a milking.
     pub fn milk(self) -> u32 {
         match self {
-            Self::Common => 1,
-            Self::Uncommon => 2,
-            Self::Rare => 3,
-            Self::Epic => 5,
+            Self::Common | Self::Uncommon | Self::Rare => 1,
+            Self::Epic => 2,
         }
     }
 
     /// The seconds a Kappa Extractor takes to milk a jar of them.
     pub fn seconds(self) -> u32 {
         match self {
-            Self::Common => 6,
-            Self::Uncommon => 5,
-            Self::Rare => 4,
-            Self::Epic => 3,
+            Self::Common => 60,
+            Self::Uncommon => 50,
+            Self::Rare => 40,
+            Self::Epic => 30,
         }
     }
 }
@@ -192,6 +190,20 @@ pub fn milking(fairy: &Fairy, count: u32) -> (u32, u32) {
     (fairy.rarity.milk() * count.clamp(1, JAR_MAX), fairy.rarity.seconds())
 }
 
+/// A fairy leaves its jar after a milking once in this many milkings.
+pub const LEAVES_ONE_IN: u64 = 12;
+
+/// How many fairies of `count` a milking leaves in the jar, for the random number `roll`.
+pub fn after_milking(count: u32, roll: u64) -> u32 {
+    if roll % LEAVES_ONE_IN == 0 { count.saturating_sub(1) } else { count }
+}
+
+/// A random number, for [`after_milking`].
+pub fn roll() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    std::collections::hash_map::RandomState::new().build_hasher().finish() >> 7
+}
+
 /// A jar's tooltip lines.
 pub fn jar_lines(fairy: &Fairy, count: u32) -> Vec<String> {
     let (milk, secs) = milking(fairy, count);
@@ -199,6 +211,7 @@ pub fn jar_lines(fairy: &Fairy, count: u32) -> Vec<String> {
         format!("§7Holds {} ({count}/{JAR_MAX})", fairy.count_name(count)),
         format!("§7Rarity: {}{}", fairy.rarity.colour(), fairy.rarity.name()),
         format!("§7Kappa Extractor: {milk} Fairy Milk every {secs}s"),
+        "§8Now and then one is milked dry and leaves the jar".to_owned(),
         "§8Right-click a block to set the jar down".to_owned(),
     ]
 }
@@ -231,12 +244,14 @@ mod tests {
     fn rarer_fairies_give_more_milk_sooner() {
         let common = fairy("thmobs:fairy").unwrap();
         let epic = fairy("thmobs:sunflower_fairy").unwrap();
-        assert_eq!(milking(common, 1), (1, 6));
-        assert_eq!(milking(common, 8), (8, 6));
-        assert_eq!(milking(epic, 2), (10, 3));
+        assert_eq!(milking(common, 1), (1, 60));
+        assert_eq!(milking(common, 8), (8, 60));
+        assert_eq!(milking(epic, 2), (4, 30));
+        // A milking in twelve leaves one fairy less; the last leaves the jar empty.
+        assert_eq!((after_milking(3, 12), after_milking(3, 13), after_milking(1, 24)), (2, 3, 0));
         let mut last = (0, u32::MAX);
         for r in [Rarity::Common, Rarity::Uncommon, Rarity::Rare, Rarity::Epic] {
-            assert!(r.milk() > last.0 && r.seconds() < last.1, "{r:?}");
+            assert!(r.milk() >= last.0 && r.seconds() < last.1, "{r:?}");
             last = (r.milk(), r.seconds());
         }
     }

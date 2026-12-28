@@ -9,10 +9,12 @@
 //! - Set items, up to nine: what a universal pipe fills this face with, and the only things an
 //!   Auto-empty face sends (none set: anything).
 //!
-//! The Universal Controller has the gold port on its top and back: those take energy pipes and
-//! network cables from Kappa Servers (the racks), cell racks for power and drive racks for items.
-//! Universal pipes join its other four faces, and a universal network with no controller on it
-//! moves nothing. With one:
+//! The Universal Controller has two ports, which have no face menu. The dark gold one on its back
+//! takes network cables, both ways: the Kappa Servers (racks) they reach are its store, cell racks
+//! for power and drive racks for items, and a terminal on them sees all the controller does. The
+//! gold one on its top takes energy pipes, in only: power from the racks, cells and generators on
+//! them. Universal pipes join its other four faces, and a universal network with no controller or
+//! connector on it moves nothing. With one:
 //!
 //! - Power: every face on the network that takes it is fed from the racks, 6,400 FE a tick each;
 //!   turn Power off in a face's menu and it gets none. An Auto-empty face (a generator) is drained
@@ -21,6 +23,11 @@
 //!   face's menu lists them to send: a click sends a stack into that face, a right-click one. A
 //!   Fill face is sent its set items on its own, each half second.
 //! - Liquids, each half second: from Auto-empty faces to the other faces that take liquids.
+//!
+//! The Universal Connector, red, is a controller's far end: it has no store of its own but that of
+//! the controllers a Faith Shrine joins it to (`shrine_net`), and feeds its red faces the same way.
+//! The gold port on its top gives power out to the energy pipes or block there; the orange one on
+//! its back is for tanks, which are yet to come. Controllers a shrine joins share their stores too.
 //!
 //! The settings, and the controllers known, are kept in `<world>/kappa_tech/faces.tsv`.
 
@@ -35,6 +42,61 @@ use crate::pipes::{self, Pipe, SIDES};
 
 pub const UNIVERSAL: &str = "kappa_tech:kappa_universal_pipe";
 pub const CONTROLLER: &str = "kappa_tech:kappa_universal_controller";
+pub const CONNECTOR: &str = "kappa_tech:kappa_universal_connector";
+
+/// A controller's or connector's port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Port {
+    /// A controller's back: network cables.
+    Network,
+    /// A controller's top: energy pipes, into it.
+    PowerIn,
+    /// A connector's top: energy pipes, out of it.
+    PowerOut,
+    /// A connector's back: tanks, some day.
+    Tanks,
+}
+
+impl Port {
+    fn line(self) -> &'static str {
+        match self {
+            Self::Network => "Network port: Network Cables only, both ways",
+            Self::PowerIn => "Power port: energy pipes only, into the controller",
+            Self::PowerOut => "Power port: energy pipes only, out of the connector",
+            Self::Tanks => "Tank port: nothing joins it yet",
+        }
+    }
+}
+
+pub fn is_head(block: &str) -> bool {
+    block == CONTROLLER || block == CONNECTOR
+}
+
+/// The port on `side` of a `block` that faces `facing`.
+pub fn port_of(block: &str, facing: &str, side: Direction) -> Option<Port> {
+    let (top, back) = match block {
+        CONTROLLER => (Port::PowerIn, Port::Network),
+        CONNECTOR => (Port::PowerOut, Port::Tanks),
+        _ => return None,
+    };
+    if side == Direction::Up {
+        Some(top)
+    } else if side == back_of(facing) {
+        Some(back)
+    } else {
+        None
+    }
+}
+
+/// Whether a pipe of `pipe` joins a controller or connector where it has `port`.
+pub fn port_joins(port: Option<Port>, pipe: Pipe) -> bool {
+    match port {
+        Some(Port::Network) => pipe == Pipe::Cable,
+        Some(Port::PowerIn | Port::PowerOut) => pipe == Pipe::Energy,
+        Some(Port::Tanks) => false,
+        None => pipe == Pipe::Universal,
+    }
+}
 
 pub const NORMAL: u8 = 0;
 pub const NO_PIPES: u8 = 1;
@@ -231,10 +293,10 @@ fn back_of(facing: &str) -> Direction {
     }
 }
 
-/// Whether `side` of the controller at `pos` has a gold port: its top and its back.
-pub fn is_port(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], side: Direction) -> bool {
+/// The port on `side` of the controller or connector `block` at `pos`.
+pub fn port(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], block: &str, side: Direction) -> Option<Port> {
     let facing = level.block_property(host, pos, "facing").unwrap_or_else(|| "north".to_owned());
-    side == Direction::Up || side == back_of(&facing)
+    port_of(block, &facing, side)
 }
 
 fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
@@ -247,60 +309,155 @@ fn index_of(side: Direction) -> usize {
 
 // ---- The controller ----
 
-/// The racks a controller at `pos` reaches through its ports: each once, with the side reached from.
-fn racks(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<([i32; 3], Direction)> {
-    let mut found = Vec::new();
-    let mut starts = Vec::new();
-    let mut energy = Vec::new();
-    for &(d, side) in &SIDES {
-        if !is_port(host, level, pos, side) {
-            continue;
-        }
-        let q = add(pos, d);
-        match crate::block_at(host, level, q).as_deref() {
-            Some(b) if is_rack(b) => found.push((q, pipes::opposite(side))),
-            Some(crate::terminal::CABLE) => starts.push(q),
-            Some(crate::machines::ENERGY_PIPE) => energy.push(q),
-            _ => {}
-        }
-    }
-    for (pipe, starts) in [(Pipe::Cable, starts), (Pipe::Energy, energy)] {
-        let beside = pipes::pipes_beside(host, level, pipe, pos);
-        let starts: Vec<[i32; 3]> = starts.into_iter().filter(|q| beside.iter().any(|(p, _)| p == q)).collect();
-        if !starts.is_empty() {
-            found.extend(pipes::network(host, level, pipe, &starts));
-        }
-    }
-    let mut seen = HashSet::new();
-    found
-        .into_iter()
-        .filter_map(|(q, side)| {
-            let block = crate::block_at(host, level, q)?;
-            if !is_rack(&block) {
-                return None;
+type End = ([i32; 3], Direction);
+
+/// The blocks on `port` of the controller or connector `block` at `pos`: the one against it, or
+/// those its pipes there reach.
+fn on_port(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], block: &str, wanted: Port, pipe: Pipe) -> Vec<End> {
+    let Some(&(d, side)) = SIDES.iter().find(|(_, side)| port(host, level, pos, block, *side) == Some(wanted)) else { return Vec::new() };
+    let q = add(pos, d);
+    match crate::block_at(host, level, q) {
+        Some(b) if b == pipe.block() => {
+            if pipes::pipes_beside(host, level, pipe, pos).iter().any(|(p, _)| *p == q) {
+                pipes::network(host, level, pipe, &[q])
+            } else {
+                Vec::new()
             }
-            let key = crate::server::key_of(host, level, q, &block)?;
-            seen.insert(key).then_some((key, side))
-        })
-        .collect()
+        }
+        Some(b) if Pipe::of_block(&b).is_none() => vec![(q, pipes::opposite(side))],
+        _ => Vec::new(),
+    }
 }
 
-/// The racks of every controller whose universal pipes reach the block at `pos`.
-pub fn racks_reaching(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<([i32; 3], Direction)> {
-    let controllers: Vec<[i32; 3]> = with_faces(host, |f| (f.controllers.iter().copied().collect(), false)).unwrap_or_default();
-    let mut out: Vec<([i32; 3], Direction)> = Vec::new();
-    for c in controllers {
-        if !crate::is_loaded_at(host, level, c) || crate::block_at(host, level, c).as_deref() != Some(CONTROLLER) {
-            continue;
-        }
-        if fed(host, level, c).iter().any(|(q, _)| *q == pos) {
-            for r in racks(host, level, c) {
-                if !out.iter().any(|(q, _)| *q == r.0) {
-                    out.push(r);
+/// What a controller or connector works with: its racks, and all that gives it power.
+#[derive(Clone, Default)]
+struct Store {
+    racks: Vec<End>,
+    power: Vec<End>,
+}
+
+impl Store {
+    fn add(&mut self, other: Self) {
+        for (list, more) in [(&mut self.racks, other.racks), (&mut self.power, other.power)] {
+            for e in more {
+                if !list.iter().any(|(q, _)| *q == e.0) {
+                    list.push(e);
                 }
             }
         }
     }
+}
+
+/// The store on the ports of the controller at `pos` itself: each rack once. A connector has none.
+fn own_store(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Store {
+    let mut out = Store::default();
+    if !crate::is_loaded_at(host, level, pos) || crate::block_at(host, level, pos).as_deref() != Some(CONTROLLER) {
+        return out;
+    }
+    let mut seen = HashSet::new();
+    let mut rack = |q: [i32; 3], side: Direction, block: &str| {
+        let key = crate::server::key_of(host, level, q, block)?;
+        seen.insert(key).then_some((key, side))
+    };
+    for (q, side) in on_port(host, level, pos, CONTROLLER, Port::Network, Pipe::Cable) {
+        let Some(block) = crate::block_at(host, level, q) else { continue };
+        if is_rack(&block) {
+            out.racks.extend(rack(q, side, &block));
+        }
+    }
+    out.power.clone_from(&out.racks);
+    for (q, side) in on_port(host, level, pos, CONTROLLER, Port::PowerIn, Pipe::Energy) {
+        let Some(block) = crate::block_at(host, level, q) else { continue };
+        if is_rack(&block) {
+            out.power.extend(rack(q, side, &block));
+        } else if crate::cell::tier(&block).is_some() || pipes::is_generator(&block) {
+            out.power.push((q, side));
+        }
+    }
+    out
+}
+
+/// Each controller's and connector's store, kept for half a second: it is asked every tick.
+type StoreKey = (String, [i32; 3]);
+static STORES: LazyLock<Mutex<(u64, HashMap<StoreKey, Store>)>> = LazyLock::new(Default::default);
+
+/// What the controller or connector at `pos` works with: its own store, and those of the
+/// controllers Faith Shrines join it to.
+fn store(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Store {
+    let now = crate::ticks() / 10;
+    let key = (level.dimension_id().to_owned(), pos);
+    if let Ok(mut s) = STORES.lock() {
+        if s.0 != now {
+            *s = (now, HashMap::new());
+        }
+        if let Some(found) = s.1.get(&key) {
+            return found.clone();
+        }
+    }
+    let mut out = own_store(host, level, pos);
+    for other in crate::shrine_net::shared(&key.0, pos) {
+        out.add(own_store(host, level, other));
+    }
+    if let Ok(mut s) = STORES.lock() {
+        s.1.insert(key, out.clone());
+    }
+    out
+}
+
+/// Where the racks and power of the controller at `pos` itself stand.
+pub fn sources_of(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<[i32; 3]> {
+    own_store(host, level, pos).power.into_iter().map(|(q, _)| q).collect()
+}
+
+/// The controllers and connectors known that stand in `level` now.
+fn heads(host: &dyn ServerHost, level: LevelRef) -> Vec<([i32; 3], String)> {
+    let known: Vec<[i32; 3]> = with_faces(host, |f| (f.controllers.iter().copied().collect(), false)).unwrap_or_default();
+    known
+        .into_iter()
+        .filter(|c| crate::is_loaded_at(host, level, *c))
+        .filter_map(|c| Some((c, crate::block_at(host, level, c).filter(|b| is_head(b))?)))
+        .collect()
+}
+
+/// The controllers and connectors within `reach` blocks of `pos`, nearest first.
+pub fn heads_near(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], reach: i32) -> Vec<([i32; 3], String)> {
+    let far = |c: &[i32; 3]| (0..3).map(|i| (c[i] - pos[i]).abs()).max().unwrap_or(0);
+    let mut near: Vec<_> = heads(host, level).into_iter().filter(|(c, _)| far(c) <= reach).collect();
+    near.sort_by_key(|(c, _)| (far(c), *c));
+    near
+}
+
+/// The racks of every controller and connector whose universal pipes, or whose network port's
+/// cables, reach the block at `pos`.
+pub fn racks_reaching(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<End> {
+    let mut out = Store::default();
+    for (c, block) in heads(host, level) {
+        let cabled = |ends: Vec<End>| ends.iter().any(|(q, _)| *q == pos);
+        if cabled(fed(host, level, c)) || cabled(on_port(host, level, c, &block, Port::Network, Pipe::Cable)) {
+            out.add(store(host, level, c));
+        }
+    }
+    out.racks
+}
+
+/// The blocks on the networks of every controller whose universal pipes reach the block at `pos`.
+pub fn machines_reaching(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<([i32; 3], String)> {
+    let mut out: Vec<([i32; 3], String)> = Vec::new();
+    for (c, _) in heads(host, level) {
+        let ends = fed(host, level, c);
+        if !ends.iter().any(|(q, _)| *q == pos) {
+            continue;
+        }
+        for (q, _) in ends {
+            if q != pos
+                && !out.iter().any(|(o, _)| *o == q)
+                && let Some(block) = crate::block_at(host, level, q)
+            {
+                out.push((q, block));
+            }
+        }
+    }
+    out.sort();
     out
 }
 
@@ -349,9 +506,10 @@ fn send(host: &mut dyn ServerHost, (dimension, pos, face): &Key, item: &str, one
 
 /// The faces a controller at `pos` feeds: the ends of the universal pipes on its other faces.
 fn fed(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<([i32; 3], Direction)> {
+    let block = crate::block_at(host, level, pos).unwrap_or_default();
     let starts: Vec<[i32; 3]> = pipes::pipes_beside(host, level, Pipe::Universal, pos)
         .into_iter()
-        .filter(|&(_, side)| !is_port(host, level, pos, side))
+        .filter(|&(_, side)| port(host, level, pos, &block, side).is_none())
         .map(|(q, _)| q)
         .collect();
     if starts.is_empty() {
@@ -359,7 +517,7 @@ fn fed(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec<([i32; 3], 
     }
     pipes::network(host, level, Pipe::Universal, &starts)
         .into_iter()
-        .filter(|(q, _)| *q != pos && crate::block_at(host, level, *q).is_some_and(|b| b != CONTROLLER && !is_rack(&b)))
+        .filter(|(q, _)| *q != pos && crate::block_at(host, level, *q).is_some_and(|b| !is_head(&b) && !is_rack(&b)))
         .collect()
 }
 
@@ -377,11 +535,12 @@ pub fn tick(host: &mut dyn ServerHost, tick: u64) {
                 here = true;
                 continue;
             }
-            if crate::block_at(host, level, pos).as_deref() != Some(CONTROLLER) {
-                continue;
-            }
+            let Some(block) = crate::block_at(host, level, pos).filter(|b| is_head(b)) else { continue };
             here = true;
             feed(host, level, pos, tick);
+            if block == CONNECTOR {
+                give_out(host, level, pos);
+            }
         }
         if !here {
             gone.push(pos);
@@ -403,15 +562,15 @@ fn feed(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], tick: u64) {
         return;
     }
     let dimension = level.dimension_id().to_owned();
-    let racks = racks(host, level, pos);
+    let Store { racks, power } = store(host, level, pos);
     let faces: Vec<Face> = ends.iter().map(|&(q, side)| face_at(host, &dimension, q, index_of(side))).collect();
-    if !racks.is_empty() {
+    if !power.is_empty() {
         for (&end, face) in ends.iter().zip(&faces) {
             if face.takes & TAKES_POWER == 0 {
                 continue;
             }
             let mut left = POWER_RATE;
-            for &rack in &racks {
+            for &rack in &power {
                 if left == 0 {
                     break;
                 }
@@ -447,6 +606,29 @@ fn feed(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], tick: u64) {
             let Some(b) = level.capability(host, &FLUIDS, tq, Some(tside)) else { continue };
             let moved = host.transaction(|host, tx| move_resources(host, &a, &b, |_| true, left, tx)).unwrap_or(0);
             left -= moved.min(left);
+        }
+    }
+}
+
+/// A connector's power port: power out to the energy blocks on it, as fast as a face is fed.
+fn give_out(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) {
+    let power = store(host, level, pos).power;
+    if power.is_empty() {
+        return;
+    }
+    let dimension = level.dimension_id().to_owned();
+    for (q, side) in on_port(host, level, pos, CONNECTOR, Port::PowerOut, Pipe::Energy) {
+        let Some(block) = crate::block_at(host, level, q) else { continue };
+        let key = crate::server::key_of(host, level, q, &block).unwrap_or(q);
+        if is_head(&block) || pipes::is_generator(&block) || power.iter().any(|(p, _)| *p == q || *p == key) {
+            continue;
+        }
+        let mut left = POWER_RATE;
+        for &from in &power {
+            if left == 0 {
+                break;
+            }
+            left -= pipes::move_at(host, level, &dimension, from, (q, side), left).min(left);
         }
     }
 }
@@ -515,10 +697,16 @@ fn send_view(host: &mut dyn ServerHost, player: u128, (dimension, pos, face): &K
 
 /// Opens the face menu of the face `normal` of the block at `pos`.
 pub fn open(host: &mut dyn ServerHost, player: u128, dimension: &str, pos: [i32; 3], normal: [i32; 3], block: &str) {
-    if block == CONTROLLER {
-        note_controller(host, pos);
-    }
     let face = SIDES.iter().position(|(d, _)| *d == normal).unwrap_or(0);
+    if is_head(block) {
+        note_controller(host, pos);
+        // A port does one thing: it has no settings.
+        let found = host.level(dimension).and_then(|level| port(host, level, pos, block, SIDES[face].1));
+        if let Some(found) = found {
+            crate::action_bar(host, player, found.line().to_owned());
+            return;
+        }
+    }
     let key = (dimension.to_owned(), pos, face);
     if send_view(host, player, &key)
         && let Ok(mut open) = OPEN.lock()
@@ -636,6 +824,22 @@ mod tests {
         assert_eq!(f.items.len(), MAX_SET);
         assert!(Face::default().sends("anything"));
         assert!(!f.sends("m:i11") && f.sends("m:i0"));
+    }
+
+    #[test]
+    fn each_port_takes_its_own_pipe_and_the_other_faces_the_universal_one() {
+        let all = [Pipe::Energy, Pipe::Item, Pipe::Gas, Pipe::Cable, Pipe::Universal];
+        let joins = |block: &str, side| -> Vec<Pipe> { all.into_iter().filter(|p| port_joins(port_of(block, "north", side), *p)).collect() };
+        assert_eq!(joins(CONTROLLER, Direction::Up), [Pipe::Energy]);
+        assert_eq!(joins(CONTROLLER, Direction::South), [Pipe::Cable]);
+        assert_eq!(joins(CONNECTOR, Direction::Up), [Pipe::Energy]);
+        assert_eq!(joins(CONNECTOR, Direction::South), []);
+        for block in [CONTROLLER, CONNECTOR] {
+            for side in [Direction::North, Direction::East, Direction::West, Direction::Down] {
+                assert_eq!(joins(block, side), [Pipe::Universal]);
+            }
+        }
+        assert_eq!(port_of("minecraft:stone", "north", Direction::Up), None);
     }
 
     #[test]

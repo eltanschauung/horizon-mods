@@ -172,6 +172,9 @@ const NAMED_EVERY: u32 = 6000;
 const NAMED_CHANCE: u32 = 35;
 /// Yukari's chance to come through when a Yukari gap is used: 0.05%, 1 in 2,000.
 const YUKARI_FROM_GAP: u32 = 2_000;
+/// Players an operator has promised Yukari to: their next gap brings her for sure
+/// (`/thmobs yukari [player]`).
+static YUKARI_NEXT: LazyLock<Mutex<HashSet<u128>>> = LazyLock::new(Default::default);
 /// A mob with a classic version is that instead, when it spawns, 1 in this many times (0.005%).
 const CLASSIC_IN: u32 = 20_000;
 
@@ -1368,6 +1371,9 @@ impl Server {
             let Some(y) = Self::floor(host, level, dimension, x, z, p.position[1] as i32) else {
                 continue;
             };
+            if on_nether_roof(dimension, y) {
+                continue;
+            }
             let Some(biome) = level.biome_at(host, [x, y, z]) else {
                 continue;
             };
@@ -1483,6 +1489,20 @@ impl Server {
             }
         }
     }
+}
+
+/// Whether `y` is on (or in) the bedrock over the Nether, where nothing of ours comes.
+fn on_nether_roof(dimension: &str, y: i32) -> bool {
+    dimension == "minecraft:the_nether" && y >= 123
+}
+
+#[cfg(test)]
+#[test]
+fn nothing_comes_on_the_nethers_roof() {
+    assert!(on_nether_roof("minecraft:the_nether", 128));
+    assert!(on_nether_roof("minecraft:the_nether", 127));
+    assert!(!on_nether_roof("minecraft:the_nether", 100));
+    assert!(!on_nether_roof("minecraft:overworld", 128));
 }
 
 /// The shots a special fires from where its shot is, this tick: `target` is the nearest player's
@@ -3086,6 +3106,37 @@ impl Hooks for Mod {
         Some(InteractionResult::Consume)
     }
 
+    /// Operators' `/thmobs yukari [player]`: that player's next gap brings Yukari for sure.
+    fn register_commands(&self, _: &mut dyn ServerHost, event: &mut mod_api::RegisterCommandsEvent<'_>) {
+        event.commands.push(mod_api::Command::op("thmobs yukari", 2));
+        event.commands.push(mod_api::Command::op("thmobs yukari <player:player>", 2));
+    }
+
+    fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut mod_api::RunModCommandEvent<'_>) -> Flow {
+        let c = event.command;
+        let words: Vec<&str> = c.literals.iter().map(|l| l.trim_start_matches('/')).collect();
+        if words.first() != Some(&"thmobs") || words.get(1) != Some(&"yukari") {
+            return Flow::Continue;
+        }
+        let named = c.arguments.iter().find_map(|a| match &a.value {
+            mod_api::CommandArgumentValue::Player(p) => Some(*p),
+            _ => None,
+        });
+        let me = match event.source {
+            mod_api::CommandSource::Player { player, .. } => Some(*player),
+            _ => None,
+        };
+        let Some(who) = named.or(me) else { return Flow::Continue };
+        if let Ok(mut n) = YUKARI_NEXT.lock() {
+            n.insert(who.uuid());
+        }
+        let name = who.name(host).unwrap_or_default();
+        if let Some(op) = me {
+            let _ = op.tell(host, mod_api::Text::literal(format!("{name}'s next gap brings Yukari")));
+        }
+        Flow::Cancel
+    }
+
     /// A Yukari gap used: once in 2,000, Yukari comes out of the gap after the player (a Giga Gap
     /// brings Yukari Great Doll).
     fn player_teleported(&self, host: &mut dyn ServerHost, event: &mut PlayerTeleportedEvent<'_>) {
@@ -3108,7 +3159,8 @@ impl Hooks for Mod {
         let Some((gap, giga)) = arrival_gap(&found, to) else {
             return;
         };
-        let roll = SERVER.lock().map_or(1, |mut s| s.rng.int(YUKARI_FROM_GAP));
+        let promised = YUKARI_NEXT.lock().is_ok_and(|mut n| n.remove(&event.player));
+        let roll = if promised { 0 } else { SERVER.lock().map_or(1, |mut s| s.rng.int(YUKARI_FROM_GAP)) };
         if roll != 0 {
             return;
         }

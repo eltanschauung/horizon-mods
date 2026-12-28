@@ -34,6 +34,14 @@ categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
 
 [[versions]]
+version = "0.21.3"
+published = "2026-12-29"
+game = "26.3"
+file = "misogynist_unexpansion_native-0.21.3.hmod"
+sha256 = "369e2b7b2b5823df5871c88f5f44ed94d826d0fc70878b53ce584293f4f82ae4"
+changelog = "Lapis has a worth; camels drop leather."
+
+[[versions]]
 version = "0.21.1"
 published = "2026-12-27"
 game = "26.3"

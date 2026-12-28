@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "OFO",
+    "OEO",
+    "AAA"
+  ],
+  "key": {
+    "O": "thkaguyamod:onbashira_pillar",
+    "F": "kappa_tech:faith_point",
+    "E": "minecraft:ender_eye",
+    "A": "kappa_tech:upgraded_kappa_alloy"
+  },
+  "result": {
+    "id": "kappa_tech:faith_shrine",
+    "count": 1
+  }
+}

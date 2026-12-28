@@ -196,6 +196,7 @@ pub fn client_tick(host: &mut dyn ClientHost) {
     }
     if WANT_OPEN.swap(false, Ordering::Relaxed) {
         crate::face_screen::forget();
+        crate::shrine_screen::forget();
         if host.mod_screen() != Some(MOD_ID) {
             host.mod_screen_open(MOD_ID);
         }
@@ -222,22 +223,22 @@ const GAP: f32 = 6.0;
 const LIST_ROWS: usize = 3;
 const COLS: usize = 2;
 
-const PANEL: u32 = 0xF01A_1024;
-const EDGE: u32 = 0xFF8A_4FC4;
-const TILE: u32 = 0xFF2C_1E3A;
-const TILE_HOVER: u32 = 0xFF4A_3363;
-const WHITE: u32 = 0xFFFF_FFFF;
-const GREY: u32 = 0xFFA0_A0A0;
-const GOLD: u32 = 0xFFFF_C84A;
-const PURPLE: u32 = 0xFFD8_A8FF;
-const GREEN: u32 = 0xFF7C_FF7C;
-const RED: u32 = 0xFFFF_6A6A;
+pub const PANEL: u32 = 0xF01A_1024;
+pub const EDGE: u32 = 0xFF8A_4FC4;
+pub const TILE: u32 = 0xFF2C_1E3A;
+pub const TILE_HOVER: u32 = 0xFF4A_3363;
+pub const WHITE: u32 = 0xFFFF_FFFF;
+pub const GREY: u32 = 0xFFA0_A0A0;
+pub const GOLD: u32 = 0xFFFF_C84A;
+pub const PURPLE: u32 = 0xFFD8_A8FF;
+pub const GREEN: u32 = 0xFF7C_FF7C;
+pub const RED: u32 = 0xFFFF_6A6A;
 
 fn origin(rect: [f32; 4]) -> [f32; 2] {
     [(rect[0] + (rect[2] - W) / 2.0).round(), (rect[1] + (rect[3] - H) / 2.0).round()]
 }
 
-fn inside(r: [f32; 4], p: [f32; 2]) -> bool {
+pub fn inside(r: [f32; 4], p: [f32; 2]) -> bool {
     p[0] >= r[0] && p[0] < r[0] + r[2] && p[1] >= r[1] && p[1] < r[1] + r[3]
 }
 
@@ -288,24 +289,24 @@ fn areas(o: [f32; 2], v: &View, first_row: usize) -> Vec<([f32; 4], Hit)> {
     out
 }
 
-fn item(host: &dyn ClientHost, d: &mut dyn DrawContext, id: &str, x: f32, y: f32, size: f32) {
+pub fn item(host: &dyn ClientHost, d: &mut dyn DrawContext, id: &str, x: f32, y: f32, size: f32) {
     let Some(key) = Identifier::parse(id).ok().and_then(|i| host.item_key(&i)) else { return };
     if let Some(stack) = ItemStack::new(key, 1) {
         d.item_stack(&stack, [x, y], size);
     }
 }
 
-fn frame(d: &mut dyn DrawContext, r: [f32; 4], fill: u32, edge: u32) {
+pub fn frame(d: &mut dyn DrawContext, r: [f32; 4], fill: u32, edge: u32) {
     d.fill([r[0] - 1.0, r[1] - 1.0, r[2] + 2.0, r[3] + 2.0], edge);
     d.fill(r, fill);
 }
 
-fn centred(d: &mut dyn DrawContext, text: &str, r: [f32; 4], argb: u32) {
+pub fn centred(d: &mut dyn DrawContext, text: &str, r: [f32; 4], argb: u32) {
     let tw = d.text_width(text);
     d.text(text, [(r[0] + (r[2] - tw) / 2.0).round(), (r[1] + (r[3] - 8.0) / 2.0).round()], argb, false);
 }
 
-fn fit(d: &dyn DrawContext, text: &str, width: f32) -> String {
+pub fn fit(d: &dyn DrawContext, text: &str, width: f32) -> String {
     if d.text_width(text) <= width {
         return text.to_owned();
     }

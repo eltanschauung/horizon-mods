@@ -68,8 +68,8 @@ pub struct Boil {
 
 pub fn boil(item: &str) -> Option<Boil> {
     match item {
-        // 150 FE and 1,000 mB of steam over 5 seconds, for 100 heat (400 FE heated with power).
-        FAIRY_MILK => Some(Boil { heat: 100, fe: 30, steam: 200, secs: 5 }),
+        // 150 FE and 700 mB of steam over 5 seconds, for 100 heat (400 FE heated with power).
+        FAIRY_MILK => Some(Boil { heat: 100, fe: 30, steam: 140, secs: 5 }),
         // The rare flower's: no steam, but 6,000 FE over 10 seconds for 500 heat, three times
         // the 2,000 FE heating it with power costs.
         NECTAR => Some(Boil { heat: 500, fe: 600, steam: 0, secs: 10 }),
@@ -353,7 +353,15 @@ impl Machine {
         if *left > 0 {
             return Vec::new();
         }
-        let out = extract(item).map_or_else(Vec::new, |(o, _)| o);
+        let mut out = extract(item).map_or_else(Vec::new, |(o, _)| o);
+        // Now and then a fairy is milked dry: the jar comes back with one less, or empty.
+        if let Some((fairy, count)) = crate::fairies::parse_jar(item) {
+            out.pop();
+            out.push(match crate::fairies::after_milking(count, crate::fairies::roll()) {
+                0 => FAIRY_JAR.to_owned(),
+                left => crate::fairies::jar_code(fairy, left),
+            });
+        }
         self.working = None;
         out
     }
@@ -641,16 +649,18 @@ mod tests {
     #[test]
     fn the_extractor_milks_a_fairy_and_gives_the_jar_back() {
         let mut m = Machine::new(Kind::Extractor, OW, [0, 64, 0]);
-        // A jar from before jars held kinds is one common fairy: 1 milk in 6 seconds.
+        // A jar from before jars held kinds is one common fairy: 1 milk a minute. It comes
+        // back, or, milked dry, an empty jar does.
         assert!(m.insert(JAR_OF_FAIRY));
         assert!(m.insert(BLOOM));
         assert!(!m.insert(FAIRY_MILK), "milk is not extracted again");
         let mut out = Vec::new();
-        for _ in 0..14 {
+        for _ in 0..68 {
             out.extend(m.second());
         }
         let jar = "kappa_tech:jar_of_fairy|thmobs:fairy|1";
-        assert_eq!(out, [FAIRY_MILK, jar, NECTAR]);
+        assert_eq!((out.len(), out[0].as_str(), out[2].as_str()), (3, FAIRY_MILK, NECTAR));
+        assert!(out[1] == jar || out[1] == FAIRY_JAR);
         assert!(!m.is_working());
     }
 
@@ -660,11 +670,12 @@ mod tests {
         let jar = "kappa_tech:jar_of_fairy|thmobs:sunflower_fairy|2";
         assert!(m.insert(jar));
         let mut out = Vec::new();
-        for _ in 0..3 {
+        for _ in 0..30 {
             out.extend(m.second());
         }
-        assert_eq!(out.iter().filter(|i| *i == FAIRY_MILK).count(), 10);
-        assert_eq!(out.last().map(String::as_str), Some(jar));
+        assert_eq!(out.iter().filter(|i| *i == FAIRY_MILK).count(), 4);
+        // The jar comes back, now and then with one fairy less.
+        assert!(out.last().is_some_and(|j| j == jar || j == "kappa_tech:jar_of_fairy|thmobs:sunflower_fairy|1"));
         assert!(m.insert("kappa_tech:jar_of_fairy|thmobs:ice_fairy|8"));
         assert!(!m.insert("kappa_tech:jar_of_fairy|minecraft:pig|1"));
         assert_eq!(item_name("kappa_tech:jar_of_fairy|thmobs:ice_fairy|8"), "a jar of 8 Ice Fairies");
@@ -690,7 +701,7 @@ mod tests {
         for _ in 0..5 {
             m.second();
         }
-        assert_eq!((m.made, m.steam, m.heat, m.is_working()), (150, 1000, 150, false));
+        assert_eq!((m.made, m.steam, m.heat, m.is_working()), (150, 700, 150, false));
     }
 
     #[test]

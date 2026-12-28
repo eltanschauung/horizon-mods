@@ -24,8 +24,9 @@
 //! they are). Pick one, set 1 to 50 ☆E every 5 ticks, and Send: it goes from your pool to theirs until you
 //! Stop, leave, or run dry.
 //!
-//! **The Faith Shrine block** (Little Maid's shrine model in Touhou Items' textures) stays, with no
-//! recipe for now: a right-click on one opens your faith menu too.
+//! **The Faith Shrine block** (Little Maid's shrine model in Touhou Items' textures) is `shrine_net`'s.
+//! It is crafted with a **☆E Point** ([`FAITH_POINT`]): a Max Doll Point used on your altar (or on a
+//! shrine), for 100 ☆E.
 //!
 //! **Build guide.** The altar is also a structure file, `kappa_faith_altar.nbt`, which the client
 //! writes into Horizonmatica's `schematics/` folder when it joins a world; the Kappa Guide's
@@ -45,6 +46,8 @@ use mod_api::{Compound, ItemStack, LevelRef, MenuReplace, ServerHost, SoundSourc
 use crate::energies;
 
 pub const SHRINE: &str = "kappa_tech:faith_shrine";
+pub const FAITH_POINT: &str = "kappa_tech:faith_point";
+pub const MAX_DOLL_POINT: &str = "thkaguyamod:max_doll_point";
 /// The posts: two Onbashira Pillars and an Onbashira on top, from Arcadian Dream.
 pub const POST: &str = "arcadiandream:onbashira_pillar";
 pub const POST_TOP: &str = "arcadiandream:onbashira";
@@ -166,6 +169,12 @@ pub struct Altar {
 impl Altar {
     fn has(&self, pos: [i32; 3], block: &str) -> bool {
         cells(self.origin, self.turn).any(|(p, b)| p == pos && b == block)
+    }
+
+    /// Whether `pos` is in its square, between the ground and the top beam.
+    pub fn holds(&self, pos: [i32; 3]) -> bool {
+        let [x, y, z] = [0, 1, 2].map(|i| pos[i] - self.origin[i]);
+        (0..8).contains(&x) && (0..6).contains(&y) && (0..8).contains(&z)
     }
 
     /// The square's middle, whose chunk says whether the altar is loaded.
@@ -317,7 +326,7 @@ fn action_bar(host: &mut dyn ServerHost, player: u128, line: String) {
     }
 }
 
-fn name_of(host: &dyn ServerHost, player: u128) -> String {
+pub fn name_of(host: &dyn ServerHost, player: u128) -> String {
     host.player(player).and_then(|p| p.name(host)).unwrap_or_else(|| "another player".to_owned())
 }
 
@@ -333,14 +342,17 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
         return None;
     }
     let gohei = click.stack.is_some_and(|s| is_gohei(&s.item().id(host)));
-    if !gohei && click.stack.is_some() {
+    let point = click.stack.is_some_and(|s| s.item().id(host) == MAX_DOLL_POINT);
+    if !gohei && !point && click.stack.is_some() {
         return None;
     }
     let dim = level.dimension_id().to_owned();
     let formed = with_altars(host, |all| (all.iter().find(|a| a.dim == dim && a.has(click.pos, &here)).cloned(), false)).flatten();
     if let Some(a) = formed {
         if crate::fresh_click(me) {
-            if a.owner == me {
+            if a.owner == me && point {
+                make_point(host, me, click.hand, level, click.pos);
+            } else if a.owner == me {
                 open(host, me);
             } else {
                 let line = format!("Faith Altar of {}", name_of(host, a.owner));
@@ -348,6 +360,9 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
             }
         }
         return Some(());
+    }
+    if point {
+        return None;
     }
     match find(click.pos, &here, &mut |q| crate::block_at(host, level, q)) {
         None if gohei => {
@@ -364,6 +379,29 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
             Some(())
         }
     }
+}
+
+/// The Max Doll Point in `player`'s hand made a ☆E Point, for their faith.
+pub fn make_point(host: &mut dyn ServerHost, player: u128, hand: mod_api::Hand, level: LevelRef, pos: [i32; 3]) {
+    let cost = crate::shrine_net::POINT_COST;
+    let have = energies::of(host, player).faith;
+    if have < cost {
+        action_bar(host, player, format!("A ☆E Point takes {cost} {UNIT}: you have {}", grouped(have)));
+        return;
+    }
+    let Some(made) = crate::stack_of(host, FAITH_POINT) else { return };
+    if !crate::take_from_hand(host, player, hand) || !energies::take_faith(host, player, cost) {
+        return;
+    }
+    crate::drop_stack(host, level, pos, made);
+    let at = pos.map(|v| f64::from(v) + 0.5);
+    level.play_sound(host, "minecraft:block.amethyst_block.resonate", at, SoundSource::Blocks, 1.0, 1.3);
+    action_bar(host, player, format!("A ☆E Point, for {cost} {UNIT}"));
+}
+
+/// The owner of the formed altar whose square `pos` stands in, if any.
+pub fn altar_round(host: &dyn ServerHost, dim: &str, pos: [i32; 3]) -> Option<u128> {
+    with_altars(host, |all| (all.iter().find(|a| a.dim == dim && a.holds(pos)).map(|a| a.owner), false)).flatten()
 }
 
 /// Any gohei forms an altar: Touhou Items' and Little Maid's.
@@ -409,6 +447,19 @@ pub fn placed_tick(host: &mut dyn ServerHost) {
         let me = player.uuid();
         let Some(level) = player.level(host) else { continue };
         let Some(here) = crate::block_at(host, level, pos) else { continue };
+        if here == SHRINE {
+            let dim = level.dimension_id().to_owned();
+            crate::shrine_net::placed(host, me, &dim, pos);
+            continue;
+        }
+        if crate::faces::is_head(&here) {
+            crate::faces::note_controller(host, pos);
+            continue;
+        }
+        if let Some(tier) = crate::chests::Tier::of_block(&here) {
+            crate::chests::placed(host, me, level, pos, tier);
+            continue;
+        }
         if here != POST && here != POST_TOP && here != TORII {
             continue;
         }

@@ -11,7 +11,7 @@ use std::sync::{LazyLock, Mutex};
 
 use mod_api::{
     AttachedItems, AttachmentCodec, AttachmentError, AttachmentType, BlockEntityDrawContext, ClientHost, Compound,
-    ENTITY_ITEMS, EntityRef, Holder, Host, HostSide, ITEM_ITEMS, ITEM_STACKS, InteractionResult, ItemPart,
+    ENTITY_ITEMS, EntityRef, Hand, Holder, Host, HostSide, ITEM_ITEMS, ITEM_STACKS, InteractionResult, ItemPart,
     ItemPlace, ItemResource, ItemStack, MenuReplace, MenuSlotPlace, PlaceProvider, PlayerRef, Registrar, RemovalReason,
     ResourceHandler, Screen, ServerHost, StackList, Tag, Text, Transaction,
 };
@@ -247,13 +247,7 @@ impl ItemPart for BackpackPart {
         if crate::fresh_click(event.player)
             && let Some(player) = host.player(event.player)
         {
-            let title = title(event.stack);
-            if let Some(window) = open(host, player, title) {
-                let places = (0..SLOTS).map(|slot| MenuSlotPlace::HeldItem { hand: event.hand, slot }).collect();
-                if player.back_mod_menu_slots(host, window, places).is_err() {
-                    host.close_menu(event.player);
-                }
-            }
+            ask_held(player.uuid(), event.hand);
         }
         Some(InteractionResult::SuccessServer)
     }
@@ -276,15 +270,60 @@ pub fn ask(player: u128) {
     }
 }
 
-/// In `player`'s own tick: opens the backpack on their back, if they asked.
-pub fn player_tick(host: &mut dyn ServerHost, player: PlayerRef) {
-    let uuid = player.uuid();
+/// Who clicked with a backpack in which hand.
+static ASKED_HELD: Mutex<Vec<(u128, Hand)>> = Mutex::new(Vec::new());
+
+fn ask_held(player: u128, hand: Hand) {
+    if let Ok(mut asked) = ASKED_HELD.lock()
+        && asked.iter().all(|(p, _)| *p != player)
     {
-        let Ok(mut asked) = ASKED.lock() else { return };
-        let Some(at) = asked.iter().position(|p| *p == uuid) else { return };
-        asked.remove(at);
+        asked.push((player, hand));
     }
-    let _ = open_worn(host, player);
+}
+
+/// Whether `player` is in the level that just ticked; None once they are gone.
+fn ticked(host: &dyn ServerHost, uuid: u128) -> Option<(PlayerRef, bool)> {
+    let player = host.player(uuid)?;
+    let here = player.level(host).is_some_and(|level| level.dimension_id() == host.dimension());
+    Some((player, here))
+}
+
+/// After a level's tick: opens the backpacks its players asked for, in hand or on their back. Not
+/// in the click or the player's own tick: the player's state is in place of the game's then, and
+/// the game backs no menu's slots.
+pub fn level_tick(host: &mut dyn ServerHost) {
+    let held = ASKED_HELD.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default();
+    for (uuid, hand) in held {
+        match ticked(host, uuid) {
+            Some((player, true)) => open_held(host, player, hand),
+            Some((_, false)) => ask_held(uuid, hand),
+            None => {}
+        }
+    }
+    let worn = ASKED.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default();
+    for uuid in worn {
+        match ticked(host, uuid) {
+            Some((player, true)) => {
+                let _ = open_worn(host, player);
+            }
+            Some((_, false)) => ask(uuid),
+            None => {}
+        }
+    }
+}
+
+fn open_held(host: &mut dyn ServerHost, player: PlayerRef, hand: Hand) {
+    let uuid = player.uuid();
+    let Some(stack) = (ItemPlace::PlayerHand { player: uuid, hand }).stack(host) else { return };
+    if stack.item().id(host) != BACKPACK {
+        return;
+    }
+    if let Some(window) = open(host, player, title(&stack)) {
+        let places = (0..SLOTS).map(|slot| MenuSlotPlace::HeldItem { hand, slot }).collect();
+        if player.back_mod_menu_slots(host, window, places).is_err() {
+            host.close_menu(uuid);
+        }
+    }
 }
 
 fn open_worn(host: &mut dyn ServerHost, player: PlayerRef) -> Option<()> {
@@ -354,9 +393,8 @@ static SENT: LazyLock<Mutex<HashMap<u128, Vec<u8>>>> = LazyLock::new(Default::de
 pub fn tick(host: &mut dyn ServerHost, tick: u64) {
     let open: Vec<(u128, Session)> = OPEN.lock().map(|o| o.iter().map(|(p, s)| (*p, *s)).collect()).unwrap_or_default();
     for (player, session) in open {
-        if host.menu(player, session.window).is_none() {
-            close(host, player, Some(session.window));
-        } else if !on_back(host, player).iter().any(|(slot, item)| *slot == session.slot && item == BACKPACK) {
+        // A closed menu is `menu_closed`'s: outside the player's level the game answers for no menu.
+        if !on_back(host, player).iter().any(|(slot, item)| *slot == session.slot && item == BACKPACK) {
             host.close_menu(player);
             close(host, player, Some(session.window));
         }

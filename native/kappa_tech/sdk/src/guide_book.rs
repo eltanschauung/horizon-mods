@@ -98,7 +98,7 @@ pub static BOOK: &[Category] = &[
             ] },
             Entry { name: "Fairy goods", icon: k!("fairy_milk"), pages: &[
                 Row(&[k!("jar_of_fairy"), k!("fairy_milk"), k!("gensokyo_bloom"), k!("bloom_nectar")], "A Jar of Fairies gives Fairy Milk in the Extractor. A Gensokyo Bloom gives Bloom Nectar."),
-                Note("Fairy Milk: 150 FE and 1,000 mB of steam in a boiler.\n\nBloom Nectar: 6,000 FE, no steam. It pays even when the boiler heats with power.\n\nYuuka and Wakasagi dolls find Blooms at their work."),
+                Note("Fairy Milk: 150 FE and 700 mB of steam in a boiler.\n\nBloom Nectar: 6,000 FE, no steam. It pays even when the boiler heats with power.\n\nYuuka and Wakasagi dolls find Blooms at their work."),
             ] },
         ],
     },
@@ -109,7 +109,7 @@ pub static BOOK: &[Category] = &[
         entries: &[
             Entry { name: "Fairy Jars", icon: k!("fairy_jar"), pages: &[
                 Craft(k!("fairy_jar"), "Catches a Touhou Mobs fairy: up to 8 of a kind a jar."),
-                Note("Rarer fairies give more milk.\n\nThe jar comes back from the Extractor with its fairies still in it, to milk again."),
+                Note("Rarer fairies give more milk.\n\nThe jar comes back from the Extractor to milk again, now and then with one fairy fewer."),
             ] },
             Entry { name: "Kappa Extractor", icon: k!("kappa_extractor"), pages: &[
                 Spot(k!("kappa_extractor"), "Milks fairies in jars and presses Gensokyo Blooms. Needs no power."),
@@ -191,23 +191,30 @@ pub static BOOK: &[Category] = &[
             Entry { name: "Chests", icon: k!("diamond_chest"), pages: &[
                 Row(&[k!("iron_chest"), k!("gold_chest"), k!("diamond_chest"), k!("obsidian_chest"), k!("netherite_chest")], "54, 81 and 108 slots. Obsidian and netherite stand up to explosions."),
                 Row(&[k!("wood_to_iron_chest_upgrade"), k!("iron_to_gold_chest_upgrade"), k!("gold_to_diamond_chest_upgrade"), k!("diamond_to_obsidian_chest_upgrade"), k!("netherite_chest_upgrade")], "Upgrades turn a chest into the next kind in place, its items kept."),
+                Note("Two upgrades make a double chest, with twice the slots: use them on a double chest, or on a single one with room beside it.\n\nSneak to keep it single. Two set side by side join."),
                 Craft(k!("wood_to_iron_chest_upgrade"), ""),
                 Craft(k!("netherite_chest_upgrade"), ""),
             ] },
             Entry { name: "Kappa Terminal", icon: k!("kappa_terminal"), pages: &[
                 Spot(k!("kappa_terminal"), "Shows every container its Network Cables reach as one store."),
                 Note("Those beside it count too. Search it (@mod too), sort, take and put away.\n\nIt crafts from the store, and JEI's + fills the grid from it."),
-                Note("It needs power to take or craft: pipe energy in.\n\nBeside the grid: a charge slot, a fast energy furnace and an anvil that runs on power."),
+                Note("It needs power to take or craft: pipe energy in.\n\nIts second tab: a charge slot, a fast energy furnace and an anvil that runs on power.\n\nMore tabs open the machines on its Universal Controller."),
                 Craft(k!("kappa_terminal"), ""),
                 Craft(k!("kappa_network_cable"), ""),
             ] },
             Entry { name: "Universal Controller", icon: k!("kappa_universal_controller"), pages: &[
-                Network("Racks feed the gold ports; white pipes feed machines."),
-                Note("Gold ports, top and back: energy pipes and Network Cables from Kappa Servers. Cell racks give power, drive racks give items.\n\nThe four teal faces take Universal Pipes."),
+                Network("Racks feed the ports; white pipes feed machines."),
+                Note("Dark gold port, back: Network Cables, both ways. Cell racks give power, drive racks give items.\n\nGold port, top: energy pipes, in only.\n\nThe four teal faces take Universal Pipes."),
                 Note("A Universal Pipe powers every block it touches. To stop one, sneak and use the Wrench on that face and turn Power off.\n\nIt never pulls items. A terminal on it shows the racks' items."),
                 Note("To send items, sneak and use the Wrench on a machine's face on the pipe: click an item for a stack, right-click for one.\n\nA Fill face with set items is sent those on its own."),
                 Craft(k!("kappa_universal_controller"), ""),
                 Craft(k!("kappa_universal_pipe"), ""),
+            ] },
+            Entry { name: "Universal Connector", icon: k!("kappa_universal_connector"), pages: &[
+                Spot(k!("kappa_universal_connector"), "The far end of a Faith Shrine's network: it uses the controllers it is joined to."),
+                Note("Universal Pipes on its red faces carry power and show items, as a controller's do."),
+                Note("Gold port, top: power out, to energy pipes or the block there.\n\nOrange port, back: for tanks, to come."),
+                Craft(k!("kappa_universal_connector"), ""),
             ] },
         ],
     },
@@ -231,7 +238,7 @@ pub static BOOK: &[Category] = &[
     Category {
         name: "Faith",
         icon: k!("faith_shrine"),
-        about: "Faith Energy (☆E), the Faith Altar that gathers it, and the Faith Shrine that moves FE without cables.",
+        about: "Faith Energy (☆E), the Faith Altar that gathers it, and the Faith Shrine that joins far sites.",
         entries: &[
             Entry { name: "Faith Energy", icon: k!("faith_shrine"), pages: &[
                 Note("Faith Energy (☆E) gathers at Faith Altars.\n\nOne ☆E is worth about 400 FE, but ☆E never becomes FE.\n\nIt is for carrying and managing the other energies."),
@@ -252,9 +259,12 @@ pub static BOOK: &[Category] = &[
                 Note("Sending: click a player's tile, set 1 to 50 ☆E every 5 ticks with -10, -1, +1 and +10, then Send.\n\nIt goes until you press Stop, leave, or run out. Scroll when there are more players than fit."),
             ] },
             Entry { name: "Faith Shrine", icon: k!("faith_shrine"), pages: &[
-                Spot(k!("faith_shrine"), "Moves FE without cables, as XNet does, up to 500 blocks."),
-                Note("Sneak + right-click it, then sneak + right-click energy blocks to link them."),
-                Note("Right-click it for its menu. Each link:\nleft: insert / extract\nright: rate\nshift-left: priority\nshift-right: unlink\n\nHigh priority goes first."),
+                Spot(k!("faith_shrine"), "Joins far sites: power and storage, by Faith Energy."),
+                Note("Set one down inside your Faith Altar's square: it is the source.\n\nSet others anywhere in the same dimension and join them to it on either one's screen."),
+                Note("Each shrine links to Universal Controllers and Universal Connectors within 50 blocks, on its screen.\n\nAll that are linked share their racks and power: open a terminal here, see the store there."),
+                Note("Each far shrine costs 1 ☆E every 2 minutes. Out of faith, it is cut off until there is more.\n\nIt keeps the far site loaded while you are online."),
+                Note("The ☆E Point: use a Max Doll Point on your altar. It takes 100 ☆E."),
+                Craft(k!("faith_shrine"), ""),
             ] },
         ],
     },
@@ -479,12 +489,13 @@ fn change(act: Act) {
 
 /// Whether the open screen is the guide.
 pub fn ours(host: &dyn ClientHost, screen: &mod_api::ScreenView<'_>) -> bool {
-    screen.id == "mod" && host.mod_screen() == Some(MOD_ID) && !crate::altar_screen::is_open()
+    screen.id == "mod" && host.mod_screen() == Some(MOD_ID) && !crate::altar_screen::is_open() && !crate::shrine_screen::is_open()
 }
 
 /// Opens the guide where the reader left it.
 pub fn open(host: &mut dyn ClientHost) {
     crate::altar_screen::forget();
+    crate::shrine_screen::forget();
     if host.mod_screen() != Some(MOD_ID) {
         host.mod_screen_open(MOD_ID);
     }

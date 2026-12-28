@@ -870,7 +870,7 @@ fn movement_input(host: &dyn ClientHost, e: &mut mod_api::MovementInputEvent) {
     let Ok(mut c) = CLIENT.lock() else { return };
     if c.state.perk.rabbit() && !c.state.on && !c.state.leap_off {
         let grounded = boost::grounded(host);
-        if e.jump && grounded {
+        if e.jump && grounded && (e.sneak || c.holding) {
             c.charge = (c.charge + 1).min(LEAP_MAX);
             c.holding = true;
             e.jump = false;

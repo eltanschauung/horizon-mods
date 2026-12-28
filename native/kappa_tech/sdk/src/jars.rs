@@ -69,6 +69,27 @@ pub fn jar_stack(host: &dyn Host, fairy: &Fairy, count: u32) -> Option<ItemStack
     Some(stack)
 }
 
+/// A set-down jar milked by the boiler under it: now and then one fairy fewer, and with none left
+/// the jar is an empty one.
+pub fn milked(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], fairy: &'static Fairy, count: u32) {
+    match fairies::after_milking(count, fairies::roll()) {
+        n if n == count => {}
+        0 => {
+            let Some(air) = host.block_state_id("minecraft:air") else { return };
+            if level.set_block(host, pos, air, mod_api::BlockUpdateFlags::default()).is_ok()
+                && let Some(jar) = crate::stack_of(host, FAIRY_JAR)
+            {
+                crate::drop_stack(host, level, pos, jar);
+            }
+        }
+        n => {
+            if let Some(entity) = host.block_entity(level, pos) {
+                let _ = entity.replace_data(host, data_of(fairy, n));
+            }
+        }
+    }
+}
+
 /// The stack a jar code stands for (see [`fairies::jar_code`]).
 pub fn stack_of_code(host: &dyn Host, code: &str) -> Option<ItemStack> {
     let (fairy, count) = fairies::parse_jar(code)?;

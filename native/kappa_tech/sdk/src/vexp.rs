@@ -133,6 +133,12 @@ fn decode_saved(data: &Compound) -> Result<i32, AttachmentError> {
     }
 }
 
+/// What of `tenths` a player can have come by themself: none of it when it is creative's fill, or
+/// what is left of one after some spending. Nobody earns a million levels.
+pub fn earned(tenths: u32) -> u32 {
+    if tenths >= CREATIVE_TENTHS / 2 { 0 } else { tenths }
+}
+
 /// Each second: creative players' VEXP never runs out (topped up, so every mod that spends it
 /// finds plenty); leaving creative gives back what they had before.
 pub fn creative_tick(host: &mut dyn ServerHost) {
@@ -143,15 +149,24 @@ pub fn creative_tick(host: &mut dyn ServerHost) {
         let saved = SAVED.get_existing(host, holder).ok().flatten().unwrap_or(-1);
         if creative {
             if saved < 0 {
-                let had = of(host, uuid);
+                let had = earned(of(host, uuid));
                 let _ = SAVED.set(host, holder, i32::try_from(had).unwrap_or(i32::MAX));
             }
             if of(host, uuid) < CREATIVE_TENTHS && TENTHS.set(host, holder, CREATIVE_TENTHS).is_ok() {
                 note(uuid, CREATIVE_TENTHS);
             }
-        } else if saved >= 0 && TENTHS.set(host, holder, saved as u32).is_ok() {
-            note(uuid, saved as u32);
-            let _ = SAVED.set(host, holder, -1);
+        } else if saved >= 0 {
+            let back = earned(saved as u32);
+            if TENTHS.set(host, holder, back).is_ok() {
+                note(uuid, back);
+                let _ = SAVED.set(host, holder, -1);
+            }
+        } else if let had = of(host, uuid)
+            && earned(had) != had
+            && TENTHS.set(host, holder, 0).is_ok()
+        {
+            // Creative's, left behind in survival with nothing kept to give back.
+            note(uuid, 0);
         }
     }
 }
@@ -170,6 +185,13 @@ pub fn pay(host: &mut dyn ServerHost, player: u128, levels: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creative_fill_is_nobodys_own() {
+        assert_eq!(earned(CREATIVE_TENTHS), 0);
+        assert_eq!(earned(CREATIVE_TENTHS - 5_000), 0);
+        assert_eq!(earned(123_450), 123_450);
+    }
 
     #[test]
     fn it_is_spent_before_experience() {

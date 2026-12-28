@@ -1,6 +1,6 @@
 id = "gensokyo_flight_native"
 name = "Gensokyo Flight"
-version = "0.4.38"
+version = "0.4.40"
 description = "Fly in Gensokyo: Ctrl takes you up, your heart's PE and food pay, your Lunatic character sets your speed and heart, Shift is focus."
 license = "MIT"
 authors = ["mxpbxb"]

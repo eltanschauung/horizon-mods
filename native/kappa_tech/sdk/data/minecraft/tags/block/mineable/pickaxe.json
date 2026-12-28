@@ -23,11 +23,22 @@
     "kappa_tech:kappa_network_cable",
     "kappa_tech:kappa_universal_pipe",
     "kappa_tech:kappa_universal_controller",
+    "kappa_tech:kappa_universal_connector",
     "kappa_tech:iron_chest",
     "kappa_tech:gold_chest",
     "kappa_tech:diamond_chest",
     "kappa_tech:obsidian_chest",
     "kappa_tech:netherite_chest",
+    "kappa_tech:double_iron_chest",
+    "kappa_tech:double_iron_chest_right",
+    "kappa_tech:double_gold_chest",
+    "kappa_tech:double_gold_chest_right",
+    "kappa_tech:double_diamond_chest",
+    "kappa_tech:double_diamond_chest_right",
+    "kappa_tech:double_obsidian_chest",
+    "kappa_tech:double_obsidian_chest_right",
+    "kappa_tech:double_netherite_chest",
+    "kappa_tech:double_netherite_chest_right",
     "kappa_tech:faith_shrine"
   ]
 }

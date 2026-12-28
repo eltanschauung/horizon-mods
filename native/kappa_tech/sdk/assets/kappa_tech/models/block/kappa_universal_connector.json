@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "kappa_tech:block/universal_connector",
+    "east": "kappa_tech:block/universal_connector",
+    "west": "kappa_tech:block/universal_connector",
+    "down": "kappa_tech:block/universal_connector",
+    "south": "kappa_tech:block/universal_connector_tanks",
+    "up": "kappa_tech:block/universal_connector_port",
+    "particle": "kappa_tech:block/universal_connector"
+  }
+}

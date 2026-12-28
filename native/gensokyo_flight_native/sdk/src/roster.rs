@@ -251,7 +251,7 @@ pub const ROSTER: [(&str, f32, Kind, f32, Special); 47] = [
     ("lunatic:yakumo_ran", 1.05, Steady, 28.0, Special::None),
     ("lunatic:yakumo_yukari", 0.95, Deep, 42.0, Special::None),
     ("lunatic:wriggle_nightbug", 1.05, Quick, 14.0, Special::None),
-    ("lunatic:inaba_tewi", 1.00, Quick, 16.0, Vexp),
+    ("lunatic:inaba_tewi", 1.00, Heavy, 44.0, Redline),
     (
         "lunatic:reisen_udongein_inaba",
         1.05,

@@ -5,7 +5,7 @@
     "east": "kappa_tech:block/universal_controller",
     "west": "kappa_tech:block/universal_controller",
     "down": "kappa_tech:block/universal_controller",
-    "south": "kappa_tech:block/universal_controller_port",
+    "south": "kappa_tech:block/universal_controller_network",
     "up": "kappa_tech:block/universal_controller_port",
     "particle": "kappa_tech:block/universal_controller"
   }

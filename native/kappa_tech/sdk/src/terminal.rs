@@ -11,8 +11,10 @@
 //!   count, by name or by mod.
 //!
 //! - It runs on power (`terminal_tools`): energy pipes fill it. Without power it neither hands
-//!   out items nor crafts. Beside the grid are a charge slot, an energy furnace and an anvil that
+//!   out items nor crafts. Its second page has a charge slot, an energy furnace and an anvil that
 //!   spend its power.
+//! - Tabs down its left side: the store, the tools, and each machine with a screen on the same
+//!   Universal Controller ([`MACHINES`]), whose own screen the tab opens.
 //!
 //! The server keeps each open terminal's item list and sends it when it changes; the client draws
 //! it over the terminal's screen and sends back what was clicked by its place in that list.
@@ -37,6 +39,20 @@ pub const ITEMS_PAYLOAD: &str = "kappa_tech:terminal_items";
 pub const ACT_PAYLOAD: &str = "kappa_tech:terminal_act";
 /// Server to client: an open terminal's power.
 pub const ENERGY_PAYLOAD: &str = "kappa_tech:terminal_energy";
+/// Server to client, before each of its screens opens: the page and the tabs.
+pub const TABS_PAYLOAD: &str = "kappa_tech:terminal_tabs";
+
+/// The machines a terminal has tabs for: the block, its menu and its slots.
+pub const MACHINES: [(&str, &str, fn() -> ModContainer); 2] = [
+    (crate::infuser::INFUSER, crate::infuser::MENU, crate::infuser::container),
+    (crate::converter::CONVERTER, crate::converter::MENU, crate::converter::container),
+];
+/// The most machine tabs.
+const MAX_MACHINES: usize = 7;
+/// An act of this index or more is a press on a tab: the store, the tools, then the machines.
+const TAB_ACT: u32 = 0xFFFF_FF00;
+const STORE: u8 = 0;
+const TOOLS: u8 = 1;
 
 /// The most containers one terminal reaches (the engine lends at most 64 to a recipe).
 pub const MAX_STORAGES: usize = 64;
@@ -55,15 +71,19 @@ const BAR: [f32; 4] = [174.0, 18.0, 12.0, 90.0];
 const CRAFT: [f32; 2] = [26.0, 116.0];
 const RESULT: [f32; 2] = [120.0, 134.0];
 const INVENTORY_Y: f32 = 182.0;
-/// The tools beside the grid: the charge slot left of it with the power bar under, the furnace
-/// (in, out) and the anvil (left, right, result) right of the result.
-const CHARGE_AT: [f32; 2] = [6.0, 116.0];
-const POWER: [f32; 4] = [8.0, 137.0, 12.0, 33.0];
-const SMELT_IN_AT: [f32; 2] = [144.0, 116.0];
-const SMELT_OUT_AT: [f32; 2] = [168.0, 116.0];
-const ANVIL_LEFT_AT: [f32; 2] = [144.0, 134.0];
-const ANVIL_RIGHT_AT: [f32; 2] = [168.0, 134.0];
-const ANVIL_OUT_AT: [f32; 2] = [168.0, 152.0];
+/// The power bar, on both pages.
+const POWER: [f32; 4] = [8.0, 117.0, 12.0, 52.0];
+/// The tools' page, where the crafting grid is on the first: the charge slot, the furnace (in, out)
+/// over the anvil (left, right, result).
+const CHARGE_AT: [f32; 2] = [32.0, 134.0];
+const SMELT_IN_AT: [f32; 2] = [78.0, 120.0];
+const SMELT_OUT_AT: [f32; 2] = [140.0, 120.0];
+const ANVIL_LEFT_AT: [f32; 2] = [78.0, 148.0];
+const ANVIL_RIGHT_AT: [f32; 2] = [106.0, 148.0];
+const ANVIL_OUT_AT: [f32; 2] = [140.0, 148.0];
+/// The tabs: the first one's place, and how far apart they are.
+const TAB: [f32; 4] = [-22.0, 6.0, 22.0, 20.0];
+const TAB_STEP: f32 = 22.0;
 
 /// The terminal's own slots: the crafting grid (0 to 8), its result (9), then the charge slot,
 /// the furnace's two and the anvil's three (`terminal_tools`). Nothing reaches them from outside.
@@ -71,11 +91,13 @@ pub fn container() -> ModContainer {
     ModContainer { slots: crate::terminal_tools::SLOTS, faces: Default::default(), inputs: vec![], outputs: vec![], menu: Some(MENU.to_owned()) }
 }
 
-pub fn screen() -> Screen {
-    let mut slots: Vec<Option<[f32; 2]>> =
-        (0..9).map(|i| Some([CRAFT[0] + 18.0 * (i % 3) as f32, CRAFT[1] + 18.0 * (i / 3) as f32])).collect();
-    slots.push(Some(RESULT));
-    slots.extend([CHARGE_AT, SMELT_IN_AT, SMELT_OUT_AT, ANVIL_LEFT_AT, ANVIL_RIGHT_AT, ANVIL_OUT_AT].map(Some));
+pub fn screen(page: u8) -> Screen {
+    let tools = page == TOOLS;
+    let mut slots: Vec<Option<[f32; 2]>> = (0..9)
+        .map(|i| (!tools).then_some([CRAFT[0] + 18.0 * (i % 3) as f32, CRAFT[1] + 18.0 * (i / 3) as f32]))
+        .collect();
+    slots.push((!tools).then_some(RESULT));
+    slots.extend([CHARGE_AT, SMELT_IN_AT, SMELT_OUT_AT, ANVIL_LEFT_AT, ANVIL_RIGHT_AT, ANVIL_OUT_AT].map(|s| tools.then_some(s)));
     Screen {
         width: 194.0,
         height: INVENTORY_Y + 82.0,
@@ -114,6 +136,122 @@ pub struct Act {
 }
 
 static ACTS: LazyLock<Mutex<Vec<(u128, Act)>>> = LazyLock::new(Default::default);
+
+/// A player with a terminal's screens open: the terminal, its machine tabs, and the machine whose
+/// screen is open, if one is.
+#[derive(Clone, Default)]
+struct Tabbed {
+    dimension: String,
+    pos: [i32; 3],
+    machines: Vec<([i32; 3], usize)>,
+    at: Option<[i32; 3]>,
+}
+
+static TABBED: LazyLock<Mutex<HashMap<u128, Tabbed>>> = LazyLock::new(Default::default);
+/// The page of the terminal being opened, and the thread opening it: `screen` is asked on both
+/// sides, and only this thread is the server's.
+static OPENING: Mutex<Option<(std::thread::ThreadId, u8)>> = Mutex::new(None);
+
+/// The page and the machine tabs, as sent: which tab is lit, then each machine's place in [`MACHINES`].
+pub fn encode_tabs(lit: u8, machines: &[u8]) -> Vec<u8> {
+    let mut b = vec![lit];
+    b.extend_from_slice(machines);
+    b
+}
+
+fn send_tabs(host: &mut dyn ServerHost, player: u128, bytes: Vec<u8>) {
+    if let Some(p) = host.player(player) {
+        let _ = p.send_payload(host, &mod_api::PayloadId(TABS_PAYLOAD.into()), mod_api::PayloadBytes(bytes));
+    }
+}
+
+/// Opens `page` of the terminal at `pos` for `player`.
+fn open_page(host: &mut dyn ServerHost, player: u128, level: LevelRef, pos: [i32; 3], page: u8) -> Option<()> {
+    let entity = host.block_entity(level, pos)?;
+    crate::ensure_slots(host, entity, container().slots);
+    let machines: Vec<([i32; 3], usize)> = crate::faces::machines_reaching(host, level, pos)
+        .into_iter()
+        .filter_map(|(q, block)| Some((q, MACHINES.iter().position(|m| m.0 == block)?)))
+        .take(MAX_MACHINES)
+        .collect();
+    let kinds: Vec<u8> = machines.iter().map(|m| m.1 as u8).collect();
+    send_tabs(host, player, encode_tabs(page, &kinds));
+    if let Ok(mut o) = OPENING.lock() {
+        *o = Some((std::thread::current().id(), page));
+    }
+    let done = host.player(player).is_some_and(|p| p.open_menu(host, entity).is_ok());
+    if let Ok(mut o) = OPENING.lock() {
+        *o = None;
+    }
+    if done {
+        let dimension = level.dimension_id().to_owned();
+        opened(player, &dimension, pos);
+        if let Ok(mut t) = TABBED.lock() {
+            t.insert(player, Tabbed { dimension, pos, machines, at: None });
+        }
+    }
+    Some(())
+}
+
+/// A press on a tab: another page of the terminal, or a machine's own screen.
+fn open_tab(host: &mut dyn ServerHost, player: u128, tab: u32) -> Option<()> {
+    let mut t = TABBED.lock().ok()?.get(&player)?.clone();
+    let kind = host.player(player)?.container_menu(host)?.kind(host).flatten()?;
+    let on_machine = t.at.is_some() && MACHINES.iter().any(|m| m.1 == kind);
+    if kind != MENU && !on_machine {
+        return None;
+    }
+    let level = host.player(player)?.level(host)?;
+    if level.dimension_id() != t.dimension || crate::block_at(host, level, t.pos).as_deref() != Some(TERMINAL) {
+        return None;
+    }
+    if tab <= u32::from(TOOLS) {
+        return open_page(host, player, level, t.pos, tab as u8);
+    }
+    let (q, kind) = *t.machines.get(tab as usize - 2)?;
+    let (block, _, slots) = MACHINES[kind];
+    if !crate::is_loaded_at(host, level, q) || crate::block_at(host, level, q).as_deref() != Some(block) {
+        crate::action_bar(host, player, "That machine isn't there any more");
+        return None;
+    }
+    let entity = host.block_entity(level, q)?;
+    crate::ensure_slots(host, entity, slots().slots);
+    let kinds: Vec<u8> = t.machines.iter().map(|m| m.1 as u8).collect();
+    t.at = Some(q);
+    if let Ok(mut all) = TABBED.lock() {
+        all.insert(player, t);
+    }
+    send_tabs(host, player, encode_tabs(tab as u8, &kinds));
+    let _ = host.player(player)?.open_menu(host, entity);
+    Some(())
+}
+
+/// A machine opened by hand, not by a tab: no tabs on its screen.
+pub fn opened_by_hand(host: &mut dyn ServerHost, player: u128) {
+    if TABBED.lock().is_ok_and(|mut t| t.remove(&player).is_some()) {
+        send_tabs(host, player, Vec::new());
+    }
+}
+
+/// Whether `eye` is near enough `pos` to use the terminal there.
+fn near(eye: [f64; 3], pos: [i32; 3]) -> bool {
+    (0..3).map(|i| (eye[i] - f64::from(pos[i]) - 0.5).powi(2)).sum::<f64>() <= 81.0
+}
+
+/// Keeps a machine's screen open while its player stands at the terminal whose tab opened it.
+pub struct MachineMenu;
+
+#[mod_api::horizon_part]
+impl mod_api::MenuPart for MachineMenu {
+    fn menu_still_valid(&self, _: &dyn mod_api::LoopContext, event: &mut mod_api::MenuStillValidEvent<'_>) {
+        if !event.valid
+            && let Ok(t) = TABBED.lock()
+            && t.get(&event.player).is_some_and(|t| t.at == Some(event.pos) && near(event.eye, t.pos))
+        {
+            event.valid = true;
+        }
+    }
+}
 /// Shift-clicks from a player's inventory (its slot by `ItemPlace::PlayerSlot`'s numbers) to put away.
 static PUT_AWAY: LazyLock<Mutex<Vec<(u128, i32)>>> = LazyLock::new(Default::default);
 
@@ -200,6 +338,9 @@ fn chest_key(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], block: &str)
     // A Kappa Server's blocks, and joined racks, are one store.
     if let Some(key) = crate::server::key_of(host, level, pos, block) {
         return key;
+    }
+    if let Some(main) = crate::chests::main_of(host, level, pos, block) {
+        return main;
     }
     if !matches!(block, "minecraft:chest" | "minecraft:trapped_chest") {
         return pos;
@@ -371,7 +512,9 @@ pub fn tick(host: &mut dyn ServerHost, tick: u64) {
     let put_away: Vec<(u128, i32)> = PUT_AWAY.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default();
     let mut touched: HashSet<u128> = HashSet::new();
     for (player, act) in acts {
-        if click(host, player, act).is_some() {
+        if act.index >= TAB_ACT && act.index != u32::MAX {
+            open_tab(host, player, act.index - TAB_ACT);
+        } else if click(host, player, act).is_some() {
             touched.insert(player);
         }
     }
@@ -536,11 +679,7 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
         return None;
     }
     if crate::fresh_click(click.player) {
-        let entity = host.block_entity(level, click.pos)?;
-        crate::ensure_slots(host, entity, container().slots);
-        if player.open_menu(host, entity).is_ok() {
-            opened(click.player, level.dimension_id(), click.pos);
-        }
+        open_page(host, click.player, level, click.pos, STORE)?;
     }
     Some(())
 }
@@ -576,7 +715,11 @@ impl BlockEntityPart for TerminalPart {
     }
 
     fn screen(&self, _: &dyn mod_api::Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
-        (event.block == TERMINAL).then(screen)
+        if event.block != TERMINAL {
+            return None;
+        }
+        let opening = OPENING.lock().ok().and_then(|o| o.filter(|(t, _)| *t == std::thread::current().id()).map(|(_, page)| page));
+        Some(screen(opening.unwrap_or_else(|| TABS.lock().map_or(STORE, |t| t.lit))))
     }
 
     /// A shift-click on the inventory puts that stack away, on this tick's end (the slot can't
@@ -613,6 +756,84 @@ struct View {
 }
 
 static VIEW: LazyLock<Mutex<View>> = LazyLock::new(Default::default);
+
+/// The tabs of the terminal whose screen is open, from the server.
+struct Tabs {
+    shown: bool,
+    lit: u8,
+    machines: Vec<u8>,
+}
+
+static TABS: Mutex<Tabs> = Mutex::new(Tabs { shown: false, lit: STORE, machines: Vec::new() });
+
+pub fn receive_tabs(bytes: &[u8]) {
+    if let Ok(mut t) = TABS.lock() {
+        t.shown = !bytes.is_empty();
+        t.lit = bytes.first().copied().unwrap_or(STORE);
+        t.machines = bytes.iter().skip(1).copied().filter(|m| usize::from(*m) < MACHINES.len()).take(MAX_MACHINES).collect();
+    }
+}
+
+fn tools_page() -> bool {
+    TABS.lock().is_ok_and(|t| t.lit == TOOLS)
+}
+
+/// Whether `screen` has the tabs: the terminal's own, and a machine's opened from one.
+pub fn tabbed(screen: &mod_api::ScreenView<'_>) -> bool {
+    TABS.lock().is_ok_and(|t| t.shown) && screen.menu.is_some_and(|m| m == MENU || MACHINES.iter().any(|k| k.1 == m))
+}
+
+fn tab_rect(rect: [f32; 4], i: usize) -> [f32; 4] {
+    [rect[0] + TAB[0], rect[1] + TAB[1] + TAB_STEP * i as f32, TAB[2], TAB[3]]
+}
+
+/// The tabs' icons and names, from the top.
+fn tab_list(t: &Tabs) -> Vec<(&'static str, String)> {
+    let mut out = vec![("minecraft:crafting_table", "Store and crafting".to_owned()), ("minecraft:anvil", "Charger, furnace and anvil".to_owned())];
+    out.extend(t.machines.iter().map(|m| {
+        let block = MACHINES[usize::from(*m)].0;
+        (block, crate::pipes::title(block))
+    }));
+    out
+}
+
+/// The tabs, down the screen's left side.
+pub fn draw_tabs(host: &dyn ClientHost, d: &mut dyn mod_api::DrawContext, rect: [f32; 4], mouse: [f32; 2]) {
+    let Ok(t) = TABS.lock() else { return };
+    let mut tip = None;
+    for (i, (icon, name)) in tab_list(&t).into_iter().enumerate() {
+        let r = tab_rect(rect, i);
+        let lit = usize::from(t.lit) == i;
+        d.fill(r, 0xFF00_0000);
+        // The open one runs into the screen.
+        let w = if lit { r[2] + 2.0 } else { r[2] - 1.0 };
+        d.fill([r[0] + 1.0, r[1] + 1.0, w, r[3] - 2.0], if lit { 0xFFC6_C6C6 } else { 0xFF8B_8B8B });
+        d.fill([r[0] + 1.0, r[1] + 1.0, w, 1.0], if lit { 0xFFFF_FFFF } else { 0xFFB0_B0B0 });
+        if let Some(s) = stack(host, icon) {
+            d.gui_draw_item_with(&s, [r[0] + 3.0, r[1] + 2.0], None);
+        }
+        if inside(r, mouse) {
+            tip = Some(name);
+        }
+    }
+    if let Some(name) = tip {
+        let _ = d.gui_tooltip(&[Text::literal(name)], mouse);
+    }
+}
+
+/// A press on a tab.
+pub fn tab_pressed(rect: [f32; 4], mouse: [f32; 2]) -> bool {
+    let Ok(t) = TABS.lock() else { return false };
+    let Some(i) = (0..tab_list(&t).len()).find(|i| inside(tab_rect(rect, *i), mouse)) else { return false };
+    if usize::from(t.lit) != i
+        && let Ok(mut v) = VIEW.lock()
+        && v.pending.len() < 16
+    {
+        v.focused = false;
+        v.pending.push(Act { generation: 0, index: TAB_ACT + i as u32, button: 0, shift: false });
+    }
+    true
+}
 /// The open terminal's power, from the server.
 static POWER_SHOWN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -775,15 +996,19 @@ pub fn draw(host: &dyn ClientHost, d: &mut dyn mod_api::DrawContext, rect: [f32;
     let thumb_h = 15.0;
     let ty = if most == 0 { 0.0 } else { (bar[3] - thumb_h) * v.scroll as f32 / most as f32 };
     d.fill([bar[0] + 1.0, bar[1] + ty, bar[2] - 2.0, thumb_h], if most == 0 { 0xFF6F_6F6F } else { 0xFFC6_C6C6 });
-    // The crafting arrow.
-    let (ax, ay) = (o[0] + 90.0, o[1] + RESULT[1] + 4.0);
-    d.fill([ax, ay + 3.0, 16.0, 3.0], 0xFF8B_8B8B);
-    for i in 0..5 {
-        let fi = i as f32;
-        d.fill([ax + 16.0 + fi, ay + fi - 1.0, 1.0, 11.0 - 2.0 * fi], 0xFF8B_8B8B);
-    }
     drop(v);
-    // Its power: a bar under the charge slot, and the store dimmed while there is none.
+    let tools_shown = tools_page();
+    let arrow = |d: &mut dyn mod_api::DrawContext, ax: f32, ay: f32| {
+        d.fill([ax, ay + 3.0, 16.0, 3.0], 0xFF8B_8B8B);
+        for i in 0..5 {
+            let fi = i as f32;
+            d.fill([ax + 16.0 + fi, ay + fi - 1.0, 1.0, 11.0 - 2.0 * fi], 0xFF8B_8B8B);
+        }
+    };
+    if !tools_shown {
+        arrow(d, o[0] + 90.0, o[1] + RESULT[1] + 4.0);
+    }
+    // Its power: a bar left of the grid, and the store dimmed while there is none.
     let energy = POWER_SHOWN.load(std::sync::atomic::Ordering::Relaxed);
     let p = at(o, POWER);
     d.fill([p[0] - 1.0, p[1] - 1.0, p[2] + 2.0, p[3] + 2.0], 0xFF37_3737);
@@ -806,15 +1031,18 @@ pub fn draw(host: &dyn ClientHost, d: &mut dyn mod_api::DrawContext, rect: [f32;
         let w = d.text_width(line);
         d.text(line, [g[0] + (g[2] - w) / 2.0, g[1] + g[3] / 2.0 - 4.0], 0xFFFF_5555, true);
     }
-    // The furnace's arrow, the anvil's plus and its arrow down to the result.
-    let (fx, fy) = (o[0] + SMELT_IN_AT[0] + 17.0, o[1] + SMELT_IN_AT[1] + 6.0);
-    d.fill([fx, fy, 6.0, 3.0], 0xFF8B_8B8B);
-    let (px, py) = (o[0] + ANVIL_LEFT_AT[0] + 18.0, o[1] + ANVIL_LEFT_AT[1] + 7.0);
-    d.fill([px, py, 4.0, 2.0], 0xFF8B_8B8B);
-    d.fill([px + 1.0, py - 1.0, 2.0, 4.0], 0xFF8B_8B8B);
-    let (ax2, ay2) = (o[0] + ANVIL_OUT_AT[0] - 18.0, o[1] + ANVIL_OUT_AT[1]);
-    if let Some(s) = stack(host, "minecraft:anvil") {
-        d.gui_draw_item_with(&s, [ax2, ay2], None);
+    if tools_shown {
+        // The furnace's row and the anvil's, each with its icon.
+        arrow(d, o[0] + SMELT_IN_AT[0] + 28.0, o[1] + SMELT_IN_AT[1] + 4.0);
+        let (px, py) = (o[0] + ANVIL_LEFT_AT[0] + 18.0, o[1] + ANVIL_LEFT_AT[1] + 7.0);
+        d.fill([px, py, 8.0, 2.0], 0xFF8B_8B8B);
+        d.fill([px + 3.0, py - 3.0, 2.0, 8.0], 0xFF8B_8B8B);
+        d.fill([o[0] + ANVIL_RIGHT_AT[0] + 20.0, py, 10.0, 2.0], 0xFF8B_8B8B);
+        for (icon, spot) in [("minecraft:furnace", SMELT_IN_AT), ("minecraft:anvil", ANVIL_LEFT_AT)] {
+            if let Some(s) = stack(host, icon) {
+                d.gui_draw_item_with(&s, [o[0] + spot[0] - 22.0, o[1] + spot[1]], None);
+            }
+        }
     }
     let tools: [([f32; 2], &str, String); 6] = [
         (CHARGE_AT, "Charge slot", "Fills a powered item from the terminal".to_owned()),
@@ -824,7 +1052,7 @@ pub fn draw(host: &dyn ClientHost, d: &mut dyn mod_api::DrawContext, rect: [f32;
         (ANVIL_RIGHT_AT, "Anvil: book, the same item or its material", format!("{} FE a job, {} more a level", fe(crate::terminal_tools::ANVIL_FE), fe(crate::terminal_tools::ANVIL_FE_PER_LEVEL))),
         (ANVIL_OUT_AT, "Anvil: result", String::new()),
     ];
-    if tip.is_none() {
+    if tools_shown && tip.is_none() {
         for (spot, name, more) in tools {
             if inside(at(o, [spot[0] - 1.0, spot[1] - 1.0, 18.0, 18.0]), mouse) {
                 let mut lines = vec![Text::literal(name)];
@@ -949,6 +1177,20 @@ mod tests {
     }
 
     #[test]
+    fn tabs_reach_the_client_and_their_clicks_are_not_entries() {
+        receive_tabs(&encode_tabs(TOOLS, &[1, 0, 99]));
+        {
+            let t = TABS.lock().unwrap();
+            assert!(t.shown && t.lit == TOOLS && t.machines == [1, 0]);
+            assert_eq!(tab_list(&t).len(), 4);
+        }
+        receive_tabs(&[]);
+        assert!(!TABS.lock().unwrap().shown);
+        assert!(MAX_ENTRIES < TAB_ACT as usize && TAB_ACT as usize + 2 + MAX_MACHINES < u32::MAX as usize);
+        assert!(near([0.5, 1.6, 4.0], [0, 0, 0]) && !near([0.5, 1.6, 40.0], [0, 0, 0]));
+    }
+
+    #[test]
     fn counts_shorten_as_refined_storage_shows_them() {
         assert_eq!(short_count(64), "64");
         assert_eq!(short_count(12_345), "12K");
@@ -956,19 +1198,21 @@ mod tests {
     }
 
     #[test]
-    fn the_screen_has_the_grid_and_its_result_over_the_inventory() {
-        let s = screen();
-        assert_eq!(s.slots.len(), crate::terminal_tools::SLOTS);
-        // The tools sit clear of the grid, the result and the inventory.
-        for spot in [CHARGE_AT, SMELT_IN_AT, SMELT_OUT_AT, ANVIL_LEFT_AT, ANVIL_RIGHT_AT, ANVIL_OUT_AT] {
-            assert!(spot[1] + 17.0 <= INVENTORY_Y - 10.0 && spot[1] >= CRAFT[1]);
-            assert!(spot[0] + 17.0 < CRAFT[0] || spot[0] > RESULT[0] + 17.0, "{spot:?}");
-            assert!(spot[0] + 17.0 <= s.width);
+    fn each_page_shows_its_own_slots_clear_of_the_power_bar_and_the_inventory() {
+        let (store, tools) = (screen(STORE), screen(TOOLS));
+        for s in [&store, &tools] {
+            assert_eq!(s.slots.len(), crate::terminal_tools::SLOTS);
+            let shown: Vec<[f32; 2]> = s.slots.iter().flatten().copied().collect();
+            for (i, a) in shown.iter().enumerate() {
+                assert!(a[0] > POWER[0] + POWER[2] && a[0] + 17.0 <= s.width, "{a:?}");
+                assert!(a[1] >= CRAFT[1] && a[1] + 17.0 <= INVENTORY_Y - 10.0, "{a:?}");
+                assert!(shown[i + 1..].iter().all(|b| (a[0] - b[0]).abs() >= 18.0 || (a[1] - b[1]).abs() >= 18.0));
+            }
         }
-        assert!(POWER[1] + POWER[3] <= INVENTORY_Y - 10.0 && POWER[0] + POWER[2] < CRAFT[0] - 1.0);
-        assert_eq!(s.slots[9], Some(RESULT));
-        // The crafting grid ends above the inventory's label.
-        assert!(CRAFT[1] + 18.0 * 3.0 <= INVENTORY_Y - 10.0);
+        // Every slot is on one page only.
+        assert!(store.slots.iter().zip(&tools.slots).all(|(a, b)| a.is_some() != b.is_some()));
+        assert_eq!(store.slots[9], Some(RESULT));
+        assert!(POWER[1] + POWER[3] <= INVENTORY_Y - 10.0);
         // The view ends above the crafting grid.
         assert!(GRID[1] + 18.0 * ROWS as f32 <= CRAFT[1] - 1.0);
         assert_eq!(max_scroll(45), 0);

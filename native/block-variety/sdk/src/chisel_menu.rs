@@ -63,33 +63,80 @@ fn tell(host: &mut dyn ServerHost, player: PlayerRef, held: Option<&(String, u32
     );
 }
 
-/// The chisel's menu for `player`, who holds it in their main hand.
-pub fn open(host: &mut dyn ServerHost, player: PlayerRef) -> bool {
+/// When each player's chisel menu last opened, to tell a menu their game shut at once.
+static OPENED_AT: LazyLock<Mutex<HashMap<u128, std::time::Instant>>> = LazyLock::new(Default::default);
+
+/// Who clicked with the chisel, for their level's tick.
+static ASKED: Mutex<Vec<u128>> = Mutex::new(Vec::new());
+
+pub fn ask(player: u128) {
+    if let Ok(mut asked) = ASKED.lock()
+        && !asked.contains(&player)
+    {
+        asked.push(player);
+    }
+}
+
+pub fn take_asked() -> Vec<u128> {
+    ASKED.lock().map(|mut asked| std::mem::take(&mut *asked)).unwrap_or_default()
+}
+
+/// The chisel's menu for `player`, who holds it in their main hand; Err says which step refused.
+pub fn open(host: &mut dyn ServerHost, player: PlayerRef) -> Result<(), String> {
     let uuid = player.uuid();
-    let Some(menu) = host.menu_keys().into_iter().find(|key| key.id(host) == MENU) else { return false };
-    let Ok(Some(window)) = player.open_mod_menu(host, menu, Text::literal("Chisel"), Vec::new(), None, MenuReplace::CloseFirst) else {
-        return false;
+    // Put away since the click.
+    let held = ItemPlace::PlayerHand { player: uuid, hand: Hand::Main }.stack(host);
+    if held.is_none_or(|stack| stack.item().id(host) != crate::CHISEL) {
+        return Ok(());
+    }
+    let Some(menu) = host.menu_keys().into_iter().find(|key| key.id(host) == MENU) else {
+        return Err("the server has no chisel menu type".into());
     };
-    if player.back_mod_menu_slots(host, window, vec![MenuSlotPlace::HeldItem { hand: Hand::Main, slot: 0 }]).is_err() {
+    let window = match player.open_mod_menu(host, menu, Text::literal("Chisel"), Vec::new(), None, MenuReplace::CloseFirst) {
+        Ok(Some(window)) => window,
+        Ok(None) => return Err("another mod stopped the menu".into()),
+        Err(e) => return Err(format!("the server refused to open it ({e:?})")),
+    };
+    if let Err(e) = player.back_mod_menu_slots(host, window, vec![MenuSlotPlace::HeldItem { hand: Hand::Main, slot: 0 }]) {
         host.close_menu(uuid);
-        return false;
+        return Err(format!("the chisel's slot could not join the menu ({e:?})"));
     }
     let held = content(host, uuid);
     tell(host, player, held.as_ref());
     if let Ok(mut open) = OPEN.lock() {
         open.insert(uuid, (window, held));
     }
-    true
+    if let Ok(mut at) = OPENED_AT.lock() {
+        at.insert(uuid, std::time::Instant::now());
+    }
+    Ok(())
 }
 
-/// In each player's tick: the client hears what is in the slot whenever that changes.
+/// Whether the player's chisel menu closed within a moment of opening: their game had no screen
+/// for it, or shut it.
+pub fn shut_at_once(player: u128) -> bool {
+    OPENED_AT
+        .lock()
+        .ok()
+        .and_then(|mut at| at.remove(&player))
+        .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(400))
+}
+
+/// In each level's tick: `watch` for each open menu.
+pub fn watch_all(host: &mut dyn ServerHost) {
+    let open: Vec<u128> = OPEN.lock().map(|o| o.keys().copied().collect()).unwrap_or_default();
+    for uuid in open {
+        if let Some(player) = host.player(uuid) {
+            watch(host, player);
+        }
+    }
+}
+
+/// The client hears what is in the slot whenever that changes. The menu's end is `closed`'s to
+/// hear: during the player's own turn the game answers for no menu, open or not.
 pub fn watch(host: &mut dyn ServerHost, player: PlayerRef) {
     let uuid = player.uuid();
-    let Some((window, told)) = OPEN.lock().ok().and_then(|o| o.get(&uuid).cloned()) else { return };
-    if host.menu(uuid, window).is_none() {
-        OPEN.lock().ok().map(|mut o| o.remove(&uuid));
-        return;
-    }
+    let Some((_, told)) = OPEN.lock().ok().and_then(|o| o.get(&uuid).cloned()) else { return };
     let held = content(host, uuid);
     if held != told {
         tell(host, player, held.as_ref());
@@ -494,6 +541,14 @@ mod tests {
         // Nothing in the slot: no grid, and the search goes.
         set_held(String::new(), 0);
         assert!(VIEW.lock().unwrap().as_ref().unwrap().entries.is_empty());
+    }
+
+    #[test]
+    fn a_click_asks_once_and_waits_for_the_tick() {
+        ask(7);
+        ask(7);
+        assert_eq!(take_asked().iter().filter(|p| **p == 7).count(), 1);
+        assert!(!take_asked().contains(&7));
     }
 
     #[test]

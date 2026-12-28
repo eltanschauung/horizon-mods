@@ -436,6 +436,14 @@ impl Hooks for Mod {
         {
             event.drops.push(ItemStack::of(key));
         }
+        // Leather from camels and zombie camels, as from cows: none, one or two.
+        if let Some((_, "minecraft:camel" | "minecraft:camel_husk")) = event.context.entity
+            && let Some(key) = host.item_key(&mod_api::Identifier::parse("minecraft:leather").unwrap())
+        {
+            for _ in 0..(percent() as u32 * 3 / 100) {
+                event.drops.push(ItemStack::of(key));
+            }
+        }
     }
 
     fn render_living_pre(&self, host: &dyn ClientHost, event: &mut RenderLivingPreEvent<'_>) -> Flow {
@@ -624,6 +632,17 @@ mod worldgen_tests {
         assert_eq!(w::parse(&w::text(off)), off);
         assert_eq!(w::parse("sculk = maybe\n"), s);
         assert_eq!(w::parse("deep_dark = 2.0\nsculk = off # bare caves\n"), off);
+    }
+
+    #[test]
+    fn lapis_lies_as_deep_as_diamonds() {
+        let main = r#"{"feature":{"type":"minecraft:ore","config":{"targets":[{"state":{"Name":"minecraft:lapis_ore"}}]}},"placement":[{"type":"minecraft:count","count":2},{"type":"minecraft:height_range","height":{"type":"minecraft:trapezoid","min_inclusive":{"absolute":-32},"max_inclusive":{"absolute":32}}}]}"#;
+        let out = no_sculk::edit(main).unwrap();
+        assert!(out.contains("\"above_bottom\":-80") && out.contains("\"above_bottom\":80") && !out.contains("absolute"));
+        assert!(out.contains("\"count\":2"));
+        // The buried veins, and other ores, stay as they are.
+        assert!(no_sculk::deep_lapis(&main.replace("trapezoid", "uniform")).is_none());
+        assert!(no_sculk::deep_lapis(&main.replace("lapis_ore", "gold_ore")).is_none());
     }
 
     #[test]

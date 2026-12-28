@@ -1,0 +1,160 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "chest": "kappa_tech:block/chest/gold_chest",
+    "wide": "kappa_tech:block/chest/double_gold_chest_right",
+    "particle": "kappa_tech:block/chest/gold_break"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        10,
+        15
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            4.0,
+            0.0,
+            7.75,
+            3.5
+          ],
+          "texture": "#wide"
+        },
+        "north": {
+          "uv": [
+            8.0,
+            4.0,
+            11.75,
+            6.5
+          ],
+          "texture": "#wide"
+        },
+        "south": {
+          "uv": [
+            8.0,
+            0.0,
+            11.75,
+            2.5
+          ],
+          "texture": "#wide"
+        },
+        "east": {
+          "uv": [
+            10.5,
+            10.75,
+            7.0,
+            8.25
+          ],
+          "texture": "#chest"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        10,
+        1
+      ],
+      "to": [
+        15,
+        14,
+        15
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0.0,
+            0.0,
+            3.75,
+            3.5
+          ],
+          "texture": "#wide"
+        },
+        "north": {
+          "uv": [
+            12.0,
+            4.0,
+            15.75,
+            5.0
+          ],
+          "texture": "#wide"
+        },
+        "south": {
+          "uv": [
+            12.0,
+            0.0,
+            15.75,
+            1.0
+          ],
+          "texture": "#wide"
+        },
+        "east": {
+          "uv": [
+            10.5,
+            4.75,
+            7.0,
+            3.75
+          ],
+          "texture": "#chest"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        7,
+        0
+      ],
+      "to": [
+        1,
+        11,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1.5,
+            1.25,
+            1.25,
+            0.25
+          ],
+          "texture": "#chest"
+        },
+        "up": {
+          "uv": [
+            0.5,
+            0.0,
+            0.75,
+            0.25
+          ],
+          "texture": "#chest"
+        },
+        "down": {
+          "uv": [
+            1.0,
+            0.0,
+            1.25,
+            0.25
+          ],
+          "texture": "#chest"
+        },
+        "east": {
+          "uv": [
+            1.0,
+            1.25,
+            0.75,
+            0.25
+          ],
+          "texture": "#chest"
+        }
+      }
+    }
+  ]
+}
