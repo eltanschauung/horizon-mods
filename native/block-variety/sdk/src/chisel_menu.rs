@@ -1,6 +1,6 @@
 //! The chisel's menu, after Chisel's own: right-click with the chisel and its menu opens, with one
-//! slot that lives in the chisel itself (its `minecraft:container`), the blocks of the group of what
-//! is in the slot as big tiles under it, with a search, and your inventory below them. Put blocks in
+//! slot that lives in the chisel itself (its `minecraft:container`), your inventory under it, and
+//! the blocks of the group of what is in the slot as a grid beside it, with a search. Put blocks in
 //! the slot, then click a block of the grid: the whole stack in the slot becomes it; right-click,
 //! and one block of it does; Ctrl-click, and the stack and every stack of that block in your
 //! inventory become it, all at once.
@@ -209,6 +209,7 @@ struct View {
     count: u32,
     entries: Vec<&'static str>,
     filter: String,
+    typing: bool,
     first_row: usize,
     dragging: bool,
 }
@@ -234,31 +235,16 @@ pub fn ours(menu: Option<&str>) -> bool {
     menu == Some(MENU)
 }
 
-const TILE: f32 = 24.0;
-const GAP: f32 = 2.0;
-const PAD: f32 = 10.0;
-const COLS: usize = 12;
-const ROWS: usize = 4;
-const BAR_W: f32 = 6.0;
-const WIDTH: f32 = 2.0 * PAD + COLS as f32 * (TILE + GAP) + BAR_W;
-const HEIGHT: f32 = 236.0;
-const SLOT: [f32; 2] = [PAD + 1.0, 7.0];
-const GRID_Y: f32 = 46.0;
-const INVENTORY_Y: f32 = 155.0;
-/// Where what is said of the blocks goes: right of the inventory.
-const NOTES_X: f32 = PAD + 9.0 * 18.0 + 10.0;
-
-/// The menu's screen: the chisel's own dark panel, with its slot at the top left, the blocks as
-/// big tiles under it, and the inventory below them.
+/// The menu's screen: one slot at the top left, the grid beside it, the inventory under them.
 pub fn screen(menu: &str) -> Option<mod_api::Screen> {
     (menu == MENU).then(|| mod_api::Screen {
-        width: WIDTH,
-        height: HEIGHT,
-        slots: vec![Some(SLOT)],
-        inventory_y: INVENTORY_Y,
-        inventory_x: PAD + 1.0,
-        own_labels: true,
-        own_background: true,
+        width: 176.0,
+        height: 222.0,
+        slots: vec![Some([8.0, 26.0])],
+        inventory_y: 140.0,
+        inventory_x: 8.0,
+        own_labels: false,
+        own_background: false,
         recipe_book: None,
         recipe_book_toggle: None,
     })
@@ -269,6 +255,10 @@ type Rect = [f32; 4];
 fn inside_rect(r: Rect, p: [f32; 2]) -> bool {
     p[0] >= r[0] && p[0] < r[0] + r[2] && p[1] >= r[1] && p[1] < r[1] + r[3]
 }
+
+const TILE: f32 = 18.0;
+const COLS: usize = 7;
+const ROWS: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {
@@ -281,12 +271,11 @@ pub struct Layout {
 impl Layout {
     /// In the screen's panel `rect`, for `count` blocks shown.
     pub fn new(rect: Rect, count: usize) -> Self {
-        let [x, y, w, _] = rect;
-        let view = [x + PAD, y + GRID_Y, COLS as f32 * (TILE + GAP) - GAP, ROWS as f32 * (TILE + GAP) - GAP];
+        let [x, y, _, _] = rect;
         Self {
-            field: [x + PAD, y + 29.0, w - 2.0 * PAD, 12.0],
-            view,
-            track: [view[0] + view[2] + GAP, view[1], BAR_W, view[3]],
+            field: [x + 30.0, y + 4.0, 138.0, 11.0],
+            view: [x + 30.0, y + 18.0, TILE * COLS as f32, TILE * ROWS as f32],
+            track: [x + 30.0 + TILE * COLS as f32 + 2.0, y + 18.0, 6.0, TILE * ROWS as f32],
             rows: count.div_ceil(COLS),
         }
     }
@@ -299,13 +288,13 @@ impl Layout {
     fn tile(&self, index: usize, first_row: usize) -> Option<Rect> {
         let (row, col) = (index / COLS, index % COLS);
         (row >= first_row && row < first_row + ROWS).then(|| {
-            [self.view[0] + col as f32 * (TILE + GAP), self.view[1] + (row - first_row) as f32 * (TILE + GAP), TILE, TILE]
+            [self.view[0] + col as f32 * TILE, self.view[1] + (row - first_row) as f32 * TILE, TILE, TILE]
         })
     }
 
     fn thumb(&self, first_row: usize) -> Option<Rect> {
         (self.rows > ROWS).then(|| {
-            let h = (self.track[3] * ROWS as f32 / self.rows as f32).max(10.0);
+            let h = (self.track[3] * ROWS as f32 / self.rows as f32).max(8.0);
             let y = self.track[1] + (self.track[3] - h) * first_row as f32 / self.max_first_row().max(1) as f32;
             [self.track[0], y, self.track[2], h]
         })
@@ -316,121 +305,86 @@ impl Layout {
         ((t * self.max_first_row() as f32).round() as usize).min(self.max_first_row())
     }
 
-    /// The part of the screen the search and the grid take: clicks there are theirs.
+    /// The part of the screen the grid takes: clicks there are the grid's.
     fn area(&self) -> Rect {
-        [self.field[0], self.field[1], self.field[2], self.view[1] + self.view[3] - self.field[1]]
+        [self.field[0], self.field[1], self.track[0] + self.track[2] - self.field[0], self.view[1] + self.view[3] - self.field[1]]
     }
 }
 
-const PANEL: u32 = 0xF0_14_16_1A;
-const EDGE: u32 = 0xFF_7A_86_99;
-const TILE_FILL: u32 = 0xFF_26_2A_31;
-const TILE_HOVER: u32 = 0xFF_3B_42_4D;
-const TILE_EDGE: u32 = 0xFF_3A_40_4A;
-const DARK: u32 = 0xFF_0A_0B_0D;
+const SLOT_DARK: u32 = 0xFF_37_37_37;
+const SLOT_FILL: u32 = 0xFF_8B_8B_8B;
+const SLOT_LIGHT: u32 = 0xFF_FF_FF_FF;
+const HOVER: u32 = 0x80_FF_FF_FF;
 const GOLD: u32 = 0xFF_E0_B0_4A;
-const WHITE: u32 = 0xFF_FF_FF_FF;
-const GREY: u32 = 0xFF_A0_A8_B4;
-const DIM: u32 = 0xFF_60_66_70;
+const TEXT: u32 = 0xFF_40_40_40;
 
-fn frame(draw: &mut dyn DrawContext, r: Rect, fill: u32, edge: u32) {
-    draw.fill([r[0] - 1.0, r[1] - 1.0, r[2] + 2.0, r[3] + 2.0], edge);
-    draw.fill(r, fill);
-}
-
-fn fit(draw: &dyn DrawContext, text: &str, width: f32) -> String {
-    if draw.text_width(text) <= width {
-        return text.to_owned();
-    }
-    let mut cut = text.to_owned();
-    while !cut.is_empty() && draw.text_width(&format!("{cut}...")) > width {
-        cut.pop();
-    }
-    format!("{cut}...")
+/// A vanilla-looking slot frame at `r`.
+fn slot(draw: &mut dyn DrawContext, r: Rect) {
+    draw.fill(r, SLOT_DARK);
+    draw.fill([r[0] + 1.0, r[1] + 1.0, r[2] - 1.0, r[3] - 1.0], SLOT_LIGHT);
+    draw.fill([r[0] + 1.0, r[1] + 1.0, r[2] - 2.0, r[3] - 2.0], SLOT_FILL);
 }
 
 pub fn draw(host: &dyn Host, draw: &mut dyn DrawContext, rect: Rect, mouse: [f32; 2], blink: bool) {
-    let [x, y, w, _] = rect;
-    frame(draw, rect, PANEL, EDGE);
-    frame(draw, [x + SLOT[0], y + SLOT[1], 16.0, 16.0], TILE_FILL, GOLD);
-    for i in 0..36 {
-        let (row, col) = (i / 9, i % 9);
-        let top = INVENTORY_Y + if row == 3 { 58.0 } else { 18.0 * row as f32 };
-        frame(draw, [x + PAD + 1.0 + 18.0 * col as f32, y + top, 16.0, 16.0], TILE_FILL, TILE_EDGE);
-    }
     let Ok(view) = VIEW.lock() else { return };
-    let empty = View::default();
-    let v = view.as_ref().unwrap_or(&empty);
-    let title_x = x + SLOT[0] + 24.0;
+    let Some(v) = &*view else { return };
     let list = shown(&v.entries, &v.filter);
     let l = Layout::new(rect, list.len());
-    let notes = [x + NOTES_X, y + INVENTORY_Y];
-    let room = w - NOTES_X - PAD;
+
+    // The search field.
+    draw.fill(l.field, if v.typing { 0xFF_FF_FF_FF } else { 0xFF_A0_A0_A0 });
+    draw.fill([l.field[0] + 1.0, l.field[1] + 1.0, l.field[2] - 2.0, l.field[3] - 2.0], 0xFF_00_00_00);
+    let at = [l.field[0] + 3.0, l.field[1] + 2.0];
+    if v.filter.is_empty() && !v.typing {
+        draw.text("Search", at, 0xFF_70_70_70, false);
+    } else {
+        let cursor = if v.typing && blink { "_" } else { "" };
+        draw.text(&format!("{}{cursor}", v.filter), at, 0xFF_FF_FF_FF, false);
+    }
 
     if v.entries.is_empty() {
-        let (title, why) = if v.count == 0 {
-            ("Put a block in the slot".to_owned(), "What it can become shows here")
-        } else {
-            (name(&v.held).to_owned(), "The chisel can't change this one")
-        };
-        draw.text(&fit(draw, &title, x + w - PAD - title_x), [title_x, y + 11.0], WHITE, true);
-        draw.text(why, [l.view[0], l.view[1] + 4.0], GREY, false);
+        draw.text("Put blocks to chisel", [l.view[0] + 2.0, l.view[1] + 4.0], TEXT, false);
+        draw.text("in the slot", [l.view[0] + 2.0, l.view[1] + 14.0], TEXT, false);
         return;
     }
-
-    // What is in the slot, and how many there are to pick from.
-    let total = if v.filter.is_empty() {
-        format!("{} blocks", v.entries.len())
-    } else {
-        format!("{} of {}", list.len(), v.entries.len())
-    };
-    let tw = draw.text_width(&total);
-    draw.text(&total, [x + w - PAD - tw, y + 11.0], GREY, false);
-    let title = fit(draw, &format!("{}  x{}", name(&v.held), v.count), x + w - PAD - tw - 8.0 - title_x);
-    draw.text(&title, [title_x, y + 11.0], WHITE, true);
-
-    frame(draw, l.field, DARK, if v.filter.is_empty() { TILE_EDGE } else { EDGE });
-    let at = [l.field[0] + 4.0, l.field[1] + 2.0];
-    if v.filter.is_empty() {
-        draw.text("Type to search", at, DIM, false);
-    } else {
-        let cursor = if blink { "_" } else { "" };
-        draw.text(&format!("{}{cursor}", fit(draw, &v.filter, l.field[2] - 14.0)), at, WHITE, false);
-    }
-
     let mut hovered = None;
     for (i, b) in list.iter().enumerate() {
         let Some(r) = l.tile(i, v.first_row) else { continue };
-        let over = inside_rect(r, mouse);
-        if over {
-            hovered = Some(*b);
-        }
-        let edge = if *b == v.held.as_str() {
-            GOLD
-        } else if over {
-            EDGE
-        } else {
-            TILE_EDGE
-        };
-        frame(draw, r, if over { TILE_HOVER } else { TILE_FILL }, edge);
+        slot(draw, r);
         if let Some(key) = crate::item_key(host, b) {
-            draw.item(key, [r[0] + 4.0, r[1] + 4.0], 16.0);
+            draw.item(key, [r[0] + 1.0, r[1] + 1.0], 16.0);
+        }
+        if *b == v.held.as_str() {
+            for edge in [[r[0], r[1], r[2], 1.0], [r[0], r[1] + r[3] - 1.0, r[2], 1.0], [r[0], r[1], 1.0, r[3]], [r[0] + r[2] - 1.0, r[1], 1.0, r[3]]] {
+                draw.fill(edge, GOLD);
+            }
+        }
+        if inside_rect(r, mouse) {
+            draw.fill([r[0] + 1.0, r[1] + 1.0, 16.0, 16.0], HOVER);
+            hovered = Some(*b);
         }
     }
     if list.is_empty() {
-        draw.text("No block of this group has that in its name", [l.view[0], l.view[1] + 4.0], GREY, false);
+        draw.text("Nothing found", [l.view[0] + 2.0, l.view[1] + 4.0], TEXT, false);
     }
     if let Some(thumb) = l.thumb(v.first_row) {
-        draw.fill(l.track, DARK);
-        draw.fill(thumb, if inside_rect(thumb, mouse) { 0xFF_B0_BA_C8 } else { EDGE });
+        draw.fill(l.track, 0xFF_00_00_00);
+        draw.fill(thumb, 0xFF_C6_C6_C6);
     }
-
     if let Some(b) = hovered {
-        let (text, colour) = if b == v.held.as_str() { (format!("{} (in the slot)", name(b)), GOLD) } else { (name(b).to_owned(), WHITE) };
-        draw.text(&fit(draw, &text, room), notes, colour, false);
-    }
-    for (i, hint) in ["Click: the whole stack", "Right-click: one", "Ctrl-click: all you carry"].into_iter().enumerate() {
-        draw.text(&fit(draw, hint, room), [notes[0], notes[1] + 18.0 + 11.0 * i as f32], GREY, false);
+        let lines = [
+            name(b).to_owned(),
+            "Click: the stack in the slot".to_owned(),
+            "Right-click: one of it".to_owned(),
+            "Ctrl-click: all of it in your inventory too".to_owned(),
+        ];
+        let w = lines.iter().map(|t| draw.text_width(t)).fold(0.0, f32::max) + 8.0;
+        let [mx, my] = [mouse[0] + 10.0, mouse[1] - 12.0];
+        draw.fill([mx - 1.0, my - 1.0, w + 2.0, 4.0 + 10.0 * lines.len() as f32 + 2.0], 0xF0_50_00_FF);
+        draw.fill([mx, my, w, 4.0 + 10.0 * lines.len() as f32], 0xF0_10_00_10);
+        for (k, t) in lines.iter().enumerate() {
+            draw.text(t, [mx + 4.0, my + 3.0 + 10.0 * k as f32], if k == 0 { 0xFF_FF_FF_FF } else { 0xFF_A8_A8_A8 }, false);
+        }
     }
 }
 
@@ -442,9 +396,11 @@ pub fn pressed(rect: Rect, mouse: [f32; 2], button: i32, ctrl: bool) -> bool {
     let list = shown(&v.entries, &v.filter);
     let l = Layout::new(rect, list.len());
     if !inside_rect(l.area(), mouse) {
+        v.typing = false;
         return false;
     }
-    if inside_rect(l.field, mouse) {
+    v.typing = inside_rect(l.field, mouse);
+    if v.typing {
         if button == 1 {
             v.filter.clear();
             v.first_row = 0;
@@ -505,15 +461,15 @@ pub fn scrolled(rect: Rect, mouse: [f32; 2], by: f64) -> bool {
     true
 }
 
-/// Whether what is typed goes to the search: always, while the slot has a block to chisel.
+/// Whether the search field takes the keyboard now.
 pub fn typing() -> bool {
-    VIEW.lock().is_ok_and(|v| v.as_ref().is_some_and(|v| !v.entries.is_empty()))
+    VIEW.lock().is_ok_and(|v| v.as_ref().is_some_and(|v| v.typing))
 }
 
 pub fn typed(c: char) {
     if let Ok(mut view) = VIEW.lock()
         && let Some(v) = &mut *view
-        && !v.entries.is_empty()
+        && v.typing
         && !c.is_control()
         && v.filter.chars().count() < FILTER_MAX
     {
@@ -522,26 +478,19 @@ pub fn typed(c: char) {
     }
 }
 
-/// A key while typing (Escape is not passed here: it closes the menu as on any).
 pub fn key(key: &str) {
-    let Ok(mut view) = VIEW.lock() else { return };
-    let Some(v) = &mut *view else { return };
-    let list = shown(&v.entries, &v.filter);
-    let max = list.len().div_ceil(COLS).saturating_sub(ROWS);
-    match key {
-        "key.keyboard.backspace" => {
-            v.filter.pop();
-            v.first_row = 0;
-        }
-        "key.keyboard.up" | "key.keyboard.page.up" => v.first_row = v.first_row.saturating_sub(1),
-        "key.keyboard.down" | "key.keyboard.page.down" => v.first_row = (v.first_row + 1).min(max),
-        // Enter: the first block the search shows, when it isn't what is in the slot.
-        "key.keyboard.enter" | "key.keyboard.keypad.enter" => {
-            if let Some(b) = list.iter().find(|b| **b != v.held.as_str()) {
-                send(CHOOSE, encode_choose(b, How::Whole));
+    if let Ok(mut view) = VIEW.lock()
+        && let Some(v) = &mut *view
+        && v.typing
+    {
+        match key {
+            "key.keyboard.backspace" => {
+                v.filter.pop();
+                v.first_row = 0;
             }
+            "key.keyboard.enter" | "key.keyboard.keypad.enter" | "key.keyboard.tab" => v.typing = false,
+            _ => {}
         }
-        _ => {}
     }
 }
 
@@ -553,17 +502,16 @@ mod tests {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
     #[test]
-    fn the_grid_sits_under_the_slot_and_above_the_inventory() {
-        let rect = [40.0, 2.0, WIDTH, HEIGHT];
+    fn the_grid_sits_beside_the_slot_and_above_the_inventory() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let rect = [100.0, 20.0, 176.0, 222.0];
         let l = Layout::new(rect, 100);
         let s = screen(MENU).unwrap();
-        // It fits the smallest window the game gives a screen.
-        assert!(s.width <= 427.0 && s.height <= 240.0);
-        assert!(l.field[1] - 1.0 >= rect[1] + SLOT[1] + 17.0, "the search clears the slot");
-        assert!(l.view[1] - 1.0 >= l.field[1] + l.field[3] + 1.0, "the grid clears the search");
+        let slot_right = rect[0] + s.slots[0].unwrap()[0] + 18.0;
+        assert!(l.view[0] >= slot_right, "the grid clears the slot");
         assert!(l.track[0] + l.track[2] <= rect[0] + rect[2] - 2.0, "the grid fits the panel");
-        assert!(l.view[1] + l.view[3] + 1.0 <= rect[1] + s.inventory_y - 1.0, "and clears the inventory");
-        assert!(s.inventory_y + 58.0 + 17.0 <= s.height, "which fits the panel too");
+        assert!(l.view[1] + l.view[3] <= rect[1] + s.inventory_y - 11.0, "and clears the inventory's label");
+        assert_eq!(l.tile(0, 0), Some([130.0, 38.0, 18.0, 18.0]));
         assert!(l.tile(COLS * ROWS, 0).is_none());
         assert!(l.tile(COLS * ROWS, 1).is_some());
         assert_eq!(l.max_first_row(), 100usize.div_ceil(COLS) - ROWS);
@@ -573,7 +521,7 @@ mod tests {
     fn clicks_on_the_grid_choose_and_ctrl_takes_them_all() {
         let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         set_held("minecraft:stone".into(), 32);
-        let rect = [0.0, 0.0, WIDTH, HEIGHT];
+        let rect = [0.0, 0.0, 176.0, 222.0];
         let entries = VIEW.lock().unwrap().as_ref().unwrap().entries.clone();
         let l = Layout::new(rect, entries.len());
         let k = entries.iter().position(|b| *b != "minecraft:stone").unwrap();
@@ -584,8 +532,7 @@ mod tests {
         assert!(pressed(rect, at, 1, false));
         assert!(pressed(rect, at, 0, true));
         // A click on the slot or the inventory is the menu's.
-        assert!(!pressed(rect, [SLOT[0] + 2.0, SLOT[1] + 2.0], 0, false));
-        assert!(!pressed(rect, [20.0, INVENTORY_Y + 2.0], 0, false));
+        assert!(!pressed(rect, [12.0, 30.0], 0, false));
         let out: Vec<_> = std::mem::take(&mut *crate::chisel_ui::OUTBOX.lock().unwrap())
             .into_iter()
             .map(|(_, d)| crate::chisel_ui::decode_choose(&d).unwrap())
@@ -605,29 +552,18 @@ mod tests {
     }
 
     #[test]
-    fn typing_searches_and_enter_takes_the_first() {
+    fn typing_goes_to_the_search_only_once_it_is_clicked() {
         let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        set_held(String::new(), 0);
-        typed('x');
-        assert!(!typing(), "nothing to search with the slot empty");
         set_held("minecraft:stone".into(), 1);
+        let rect = [0.0, 0.0, 176.0, 222.0];
+        typed('x');
+        assert_eq!(VIEW.lock().unwrap().as_ref().unwrap().filter, "");
+        let l = Layout::new(rect, 1);
+        assert!(pressed(rect, [l.field[0] + 2.0, l.field[1] + 2.0], 0, false));
         assert!(typing());
-        "sm".chars().for_each(typed);
-        let list = {
-            let view = VIEW.lock().unwrap();
-            let v = view.as_ref().unwrap();
-            assert_eq!(v.filter, "sm");
-            shown(&v.entries, &v.filter)
-        };
-        crate::chisel_ui::OUTBOX.lock().unwrap().clear();
+        typed('s');
         key("key.keyboard.enter");
-        let out = std::mem::take(&mut *crate::chisel_ui::OUTBOX.lock().unwrap());
-        let first = list.iter().find(|b| **b != "minecraft:stone").unwrap();
-        assert_eq!(crate::chisel_ui::decode_choose(&out[0].1).unwrap(), ((*first).to_owned(), How::Whole));
-        // The search stays while it is the same group.
-        set_held((*first).to_owned(), 1);
-        assert_eq!(VIEW.lock().unwrap().as_ref().unwrap().filter, "sm");
-        key("key.keyboard.backspace");
+        assert!(!typing());
         assert_eq!(VIEW.lock().unwrap().as_ref().unwrap().filter, "s");
     }
 }

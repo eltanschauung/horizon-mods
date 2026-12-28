@@ -25,14 +25,6 @@ categories = ["decoration"]
 tags = ["blocks", "building", "chisel", "decoration"]
 
 [[versions]]
-version = "0.9.8"
-published = "2026-12-29"
-game = "26.3"
-file = "block_variety_native-0.9.8.hmod"
-sha256 = "3dffb0e590ee5e0c6273f3eee6a5e27624f13d5c580c224c2a2e03b14a50316c"
-changelog = "The chisel's dark screen with big tiles and a search is back, now with a slot for the block to change."
-
-[[versions]]
 version = "0.9.7"
 published = "2026-12-29"
 game = "26.3"
