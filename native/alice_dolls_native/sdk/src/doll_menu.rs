@@ -62,6 +62,39 @@ pub(crate) fn open_panel(host: &mut dyn ServerHost, uuid: u128, id: u32, title: 
     Some(window)
 }
 
+/// A doll's bauble grid with its row of chips under it, over the player's inventory and hotbar.
+pub(crate) fn open_slots(host: &mut dyn ServerHost, uuid: u128, id: u32, title: Text) -> Option<i32> {
+    let player = host.player(uuid)?;
+    let doll = host.entity(id)?;
+    let name = format!("alice_dolls_native:inventory_{}", (goals::BAUBLE_CELLS + remote::SLOTS).div_ceil(9));
+    let kind = host.menu_keys().into_iter().find(|kind| kind.id(host) == name)?;
+    let window = player.open_mod_menu(host, kind, title, Vec::new(), None, MenuReplace::CloseFirst).ok()??;
+    let bound = stand_in(host, uuid, doll, window).is_some_and(|entity| {
+        let baubles = (0..goals::BAUBLE_CELLS).map(|cell| goals::bauble_cell(cell, 0).flatten().map_or(FILLER, |slot| BAUBLES + slot));
+        let parts = (0..remote::SLOTS).map(|column| EXTENSIONS + column);
+        let places = baubles.chain(parts).map(|slot| MenuSlotPlace::EntityItems { entity, slot }).collect();
+        back(host, uuid, window, places)
+    });
+    if !bound {
+        host.close_menu(uuid);
+        release(host, uuid, None);
+        return None;
+    }
+    Some(window)
+}
+
+/// The menu's slots backed; why not, when the game refuses, goes in the log.
+fn back(host: &mut dyn ServerHost, uuid: u128, window: i32, places: Vec<MenuSlotPlace>) -> bool {
+    let Some(player) = host.player(uuid) else { return false };
+    match player.back_mod_menu_slots(host, window, places) {
+        Ok(()) => true,
+        Err(why) => {
+            crate::debug(host, &format!("menu {window}: its slots were refused: {why:?}"));
+            false
+        }
+    }
+}
+
 /// A doll's void filter screen: its 27 cells all buttons, shown and never taken.
 pub(crate) fn open_filter(host: &mut dyn ServerHost, uuid: u128, id: u32, title: Text) -> Option<i32> {
     let player = host.player(uuid)?;
@@ -159,11 +192,11 @@ pub(crate) fn register(registrar: &mut dyn Registrar) {
     // the game's.
     registrar.entity_capability_before_game(&mod_api::ENTITY_ITEMS, "minecraft:armor_stand", |host, stand, ()| {
         let doll = STAND_FOR.lock().ok()?.get(&stand.id()).copied()?;
-        DOLL.has(host, Holder::Entity(doll)).ok().filter(|exists| *exists)?;
         if STAND_ENDER.lock().ok()?.contains_key(&stand.id()) {
             DOLL.has(host, Holder::Entity(stand.id())).ok().filter(|exists| *exists)?;
             return Some(Box::new(DollInventory(stand, true)));
         }
+        DOLL.has(host, Holder::Entity(doll)).ok().filter(|exists| *exists)?;
         Some(Box::new(DollInventory(host.entity(doll)?, false)))
     });
 }
@@ -318,7 +351,6 @@ fn bind(
     ender_tab: bool,
     with_baubles: bool,
 ) -> bool {
-    let Some(player) = host.player(uuid) else { return false };
     let slots = (0..layout.slots).map(|slot| {
         let slot = layout.offset + slot;
         if slot < layout.total { slot } else { FILLER + 1 }
@@ -335,7 +367,7 @@ fn bind(
     let places = slots.chain(baubles).chain(switch).chain(parts)
         .map(|slot| MenuSlotPlace::EntityItems { entity, slot })
         .collect();
-    player.back_mod_menu_slots(host, window, places).is_ok()
+    back(host, uuid, window, places)
 }
 
 /// The class a doll part or bauble is of: two of a class never go on one doll. Each is its own
@@ -395,8 +427,10 @@ impl DollInventory {
         }
         if index >= EXTENSIONS {
             // One of each part (and of each class of part), and only on the dolls it goes on.
-            let twice = data.extensions.iter().enumerate().any(|(i, s)| i != index - EXTENSIONS && s.as_ref().is_some_and(|s| same_class(&s.item, &item)));
-            let fits = doll_of(host, self.0.id()).is_some_and(|doll| remote::fits(doll.name, &item));
+            let others = data.extensions.iter().enumerate().filter(|(i, s)| *i != index - EXTENSIONS && s.as_ref().is_some_and(|s| same_class(&s.item, &item))).count();
+            let chip = item == crate::STACK_CHIP;
+            let twice = others >= if !chip { 1 } else if data.phantom { remote::SLOTS } else { crate::STACK_CHIPS };
+            let fits = (chip && data.phantom) || doll_of(host, self.0.id()).is_some_and(|doll| remote::fits(doll.name, &item));
             return u32::from(index < EXTENSIONS + remote::SLOTS && fits && !twice);
         }
         if index >= BAUBLES {
@@ -413,6 +447,9 @@ impl DollInventory {
             return u32::from(index < FILLER && goals::is_bauble(&item) && !twice);
         }
         let total = data.items.len();
+        if doll_of(host, self.0.id()).is_some_and(|doll| crate::output_slot(doll.name, total, index)) {
+            return 0;
+        }
         if index >= total || (data.phantom && index == 0) {
             return 0;
         }
@@ -425,8 +462,7 @@ impl DollInventory {
                 return u32::from(item == "minecraft:shield");
             }
         }
-        let limit = doll_of(host, self.0.id()).and_then(|doll| stack_limit(doll.name, data));
-        limit.or_else(|| host.max_stack_size(resource.item())).unwrap_or(64)
+        crate::slot_max(host, doll_of(host, self.0.id()).map_or("", |doll| doll.name), data, &item)
     }
 
     fn shown_item(&self, data: &DollData, index: usize) -> Option<DollStack> {
@@ -571,7 +607,8 @@ pub(crate) fn big_click(
     let Some(menu) = player.container_menu(host) else { return false };
     let holder = Holder::Entity(doll);
     let Ok(mut data) = DOLL.get(host, holder) else { return false };
-    let Some(limit) = doll_of(host, doll).and_then(|d| stack_limit(d.name, &data)) else { return false };
+    let Some(name) = doll_of(host, doll).map(|d| d.name) else { return false };
+    let Some(limit) = stack_limit(name, &data) else { return false };
     let limit_of = |host: &dyn Host, item: &str| match max_stack_size(host, item).unwrap_or(64) {
         1 => 1,
         _ => limit,
@@ -587,7 +624,7 @@ pub(crate) fn big_click(
         let mut left = have;
         let mut plan: Vec<(usize, u32)> = Vec::new();
         for merge in [true, false] {
-            for d in (0..total).filter(|&d| plain_slot(total, d) && !(data.phantom && d == 0)) {
+            for d in (0..total).filter(|&d| plain_slot(total, d) && !(data.phantom && d == 0) && !crate::output_slot(name, total, d)) {
                 let count = match &data.items[d] {
                     Some(here) if merge && same_kind(here, &moving) => here.count,
                     None if !merge => 0,
@@ -630,6 +667,8 @@ pub(crate) fn big_click(
             }
             data.items[d] = (stack.count > take).then(|| DollStack { count: stack.count - take, ..stack });
         }
+        // Grand Guignol's second row: hers to fill.
+        (Some(_), _) if crate::output_slot(name, total, d) => return false,
         (Some(res), here) => {
             let carried = cursor.amount(host);
             let Some(held) = DollStack::from_game(host, res.as_stack()) else { return false };

@@ -36,8 +36,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/alice-dolls-restringed/releases/download/v0.77.32/alice_dolls-0.22.6.hmod",
-    "sha256": "3b4d10f117a014edf1dbd6dd6f05fc0c50520ce95118689c8cd109561fd91fa2"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/alice_dolls-0.22.7/alice_dolls-0.22.7.hmod",
+    "sha256": "dc5ba8a8587bc8eecea7451c019a0cb1faa902a888092d650107ace83ab79e17"
   },
   {
     "kind": "native",
@@ -51,8 +51,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.9.7/block_variety_native-0.9.7.hmod",
-    "sha256": "7ad7461df754ff209b1df1ed635981e8d9a1a6162a622627828444d56860c45e"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.9.8/block_variety_native-0.9.8.hmod",
+    "sha256": "3dffb0e590ee5e0c6273f3eee6a5e27624f13d5c580c224c2a2e03b14a50316c"
   },
   {
     "kind": "native",

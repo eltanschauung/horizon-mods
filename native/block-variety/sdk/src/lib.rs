@@ -386,7 +386,8 @@ impl Hooks for Mod {
         }
     }
 
-    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
+    /// The chisel's panel, under its slots' items.
+    fn screen_render_background(&self, host: &dyn ClientHost, event: &mut ScreenRenderBackgroundEvent<'_>) {
         if chisel_menu::ours(event.screen.menu) {
             chisel_menu::draw(host, event.draw, event.screen.rect, event.screen.mouse, blink());
         }
@@ -400,7 +401,7 @@ impl Hooks for Mod {
         Flow::Cancel
     }
 
-    /// While the search is being typed in, keys are its (E doesn't close the menu); Escape still
+    /// While the slot has a block to chisel, keys are the search's (E doesn't close the menu); Escape still
     /// closes it.
     fn screen_key_pressed_pre(&self, _: &dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
         if !chisel_menu::ours(event.screen.menu) || !chisel_menu::typing() || event.key == "key.keyboard.escape" {
