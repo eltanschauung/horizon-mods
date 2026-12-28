@@ -16,6 +16,14 @@ categories = ["adventure", "library"]
 tags = ["touhou", "dolls", "assets"]
 
 [[versions]]
+version = "0.22.7"
+published = "2026-12-29"
+game = "26.3"
+file = "alice_dolls-0.22.7.hmod"
+sha256 = "dc5ba8a8587bc8eecea7451c019a0cb1faa902a888092d650107ace83ab79e17"
+changelog = "The Storage Chip and the Fire Chip, for native 0.77.36."
+
+[[versions]]
 version = "0.22.6"
 published = "2026-12-27"
 game = "26.3"

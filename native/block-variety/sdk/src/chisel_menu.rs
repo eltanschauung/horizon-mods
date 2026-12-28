@@ -157,40 +157,58 @@ pub fn is_open(player: u128) -> bool {
     OPEN.lock().is_ok_and(|o| o.contains_key(&player))
 }
 
-/// The client chose `target` for what is in the slot. Whether anything changed.
-pub fn choose(host: &mut dyn ServerHost, player: PlayerRef, target: &str, how: How) -> bool {
+/// What of a stack Ctrl-click leaves alone: one with a name, or with things in it.
+const KEEPS: [&str; 5] =
+    ["minecraft:custom_name", "minecraft:container", "minecraft:bundle_contents", "minecraft:block_entity_data", "minecraft:lock"];
+
+fn has_own(stack: &ItemStack, id: &str) -> bool {
+    stack.components().is_some_and(|c| c.as_nbt().keys().any(|k| k.to_string().is_ok_and(|k| k == id)))
+}
+
+/// Whether the chisel changes what is in the slot, `id` with (`marked`) or without data of its
+/// own, into `target`. A block into itself is only worth it to be rid of that data: stacks with
+/// some don't merge with new ones.
+fn worth_it(id: &str, target: &str, marked: bool) -> bool {
+    id != target || marked
+}
+
+/// The client chose `target` for what is in the slot. Whether anything changed; Err says why a
+/// change that should have been made wasn't.
+pub fn choose(host: &mut dyn ServerHost, player: PlayerRef, target: &str, how: How) -> Result<bool, String> {
     let uuid = player.uuid();
-    let Some((id, count)) = content(host, uuid) else { return false };
-    let Some(group) = crate::group_of(&id) else { return false };
-    if id == target || !group.contains(&target) || crate::groups::ITEMLESS.contains(&target) {
-        return false;
+    let Some((id, count)) = content(host, uuid) else { return Ok(false) };
+    let Some(group) = crate::group_of(&id) else { return Ok(false) };
+    if !group.contains(&target) || crate::groups::ITEMLESS.contains(&target) {
+        return Ok(false);
     }
-    let Some(key) = crate::item_key(host, target) else { return false };
-    let Some(h) = inside(host, uuid) else { return false };
-    let Some(old) = h.resource(host, 0) else { return false };
+    let Some(key) = crate::item_key(host, target) else { return Err(format!("the server has no {}", name(target))) };
+    let Some(h) = inside(host, uuid) else { return Ok(false) };
+    let Some(old) = h.resource(host, 0) else { return Ok(false) };
+    if !worth_it(&id, target, old.as_stack().components().is_some()) {
+        return Ok(false);
+    }
     let new = ItemResource::of(&ItemStack::of(key));
     let take = if how == How::One { 1 } else { count };
-    let changed = host
-        .transaction(|host, tx| -> Result<(), ()> {
-            if h.extract(host, tx, 0, &old, take) != take {
-                return Err(());
+    host.transaction(|host, tx| -> Result<(), String> {
+        let out = h.extract(host, tx, 0, &old, take);
+        if out != take {
+            return Err(format!("only {out} of {take} came out of its slot"));
+        }
+        if how == How::One && count > 1 {
+            player.give_stack(host, ItemStack::of(key)).map_err(|_| "there was no way to give you the block".to_owned())?;
+        } else {
+            let put = h.insert(host, tx, 0, &new, take);
+            if put != take {
+                return Err(format!("only {put} of {take} went into its slot"));
             }
-            if how == How::One && count > 1 {
-                player.give_stack(host, ItemStack::of(key)).map_err(|_| ())?;
-            } else if h.insert(host, tx, 0, &new, take) != take {
-                return Err(());
-            }
-            Ok(())
-        })
-        .is_ok();
-    if !changed {
-        return false;
-    }
+        }
+        Ok(())
+    })?;
     if how == How::All {
         for slot in INVENTORY {
             let place = ItemPlace::PlayerSlot { player: uuid, slot };
             let Some(stack) = place.stack(host) else { continue };
-            if stack.item().id(host) != id || stack.components().is_some() {
+            if stack.item().id(host) != id || KEEPS.iter().any(|k| has_own(&stack, k)) || !worth_it(&id, target, stack.components().is_some()) {
                 continue;
             }
             if let Some(next) = ItemStack::new(key, stack.count()) {
@@ -198,7 +216,7 @@ pub fn choose(host: &mut dyn ServerHost, player: PlayerRef, target: &str, how: H
             }
         }
     }
-    true
+    Ok(true)
 }
 
 // ---- Client ----
@@ -374,7 +392,7 @@ pub fn draw(host: &dyn Host, draw: &mut dyn DrawContext, rect: Rect, mouse: [f32
     if let Some(b) = hovered {
         let lines = [
             name(b).to_owned(),
-            "Click: the stack in the slot".to_owned(),
+            if *b == *v.held { "Click: made new, so old stacks merge" } else { "Click: the stack in the slot" }.to_owned(),
             "Right-click: one of it".to_owned(),
             "Ctrl-click: all of it in your inventory too".to_owned(),
         ];
@@ -414,7 +432,6 @@ pub fn pressed(rect: Rect, mouse: [f32; 2], button: i32, ctrl: bool) -> bool {
     }
     let chosen = list.iter().enumerate().find_map(|(i, b)| l.tile(i, v.first_row).filter(|r| inside_rect(*r, mouse)).map(|_| *b));
     if let Some(b) = chosen
-        && b != v.held.as_str()
         && (button == 0 || button == 1)
     {
         let how = match (button, ctrl) {
@@ -541,6 +558,16 @@ mod tests {
         // Nothing in the slot: no grid, and the search goes.
         set_held(String::new(), 0);
         assert!(VIEW.lock().unwrap().as_ref().unwrap().entries.is_empty());
+    }
+
+    #[test]
+    fn a_block_into_itself_only_sheds_its_data() {
+        let plate = "block_variety:chisel_factory_rust2";
+        assert!(!worth_it(plate, plate, false));
+        assert!(worth_it(plate, plate, true));
+        assert!(worth_it(plate, "block_variety:chisel_factory_rust", false));
+        // The rusty plate has a group to pick from.
+        assert_eq!(crate::entries(crate::group_of(plate).unwrap()).len(), 21);
     }
 
     #[test]
