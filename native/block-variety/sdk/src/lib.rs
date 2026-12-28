@@ -191,10 +191,17 @@ impl IPayloadHandler for Choose {
             && let Ok(player) = ctx.player()
             && let Ok(host) = ctx.server_host()
             && chisel_menu::is_open(player.uuid())
-            && chisel_menu::choose(host, player, &target, how)
         {
-            play(host, player, CHIP);
-            chisel_menu::watch(host, player);
+            match chisel_menu::choose(host, player, &target, how) {
+                Ok(true) => {
+                    play(host, player, CHIP);
+                    chisel_menu::watch(host, player);
+                }
+                Ok(false) => {}
+                Err(why) => {
+                    let _ = player.tell(host, Text::literal(&format!("§cChisel: it couldn't change that: {why}")));
+                }
+            }
         }
         Ok(())
     }
