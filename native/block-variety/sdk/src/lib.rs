@@ -6,6 +6,7 @@
 //!   Click one, and the stack in the slot becomes it; right-click, and one block does; Ctrl-click,
 //!   and every stack of that block in your inventory does too. The chisel opens the menu through its
 //!   own item part's use (`ChiselPart`), as the backpack's opens, and on a block before the block's.
+//! - Shift and left-click a placed block with the chisel: it becomes the next of its group.
 //! - The scaffolds are a group of their own (`scaffolds`): a metal's blocks chisel into its
 //!   scaffold, but a scaffold only chisels into other scaffolds, so they can't turn iron into gold.
 //! - Copper never ages, and honeycomb doesn't wax it (`copper`); every stage chisels into every other.
@@ -41,6 +42,69 @@ fn group_of(block: &str) -> Option<&'static [&'static str]> {
         return Some(g);
     }
     groups::GROUPS.iter().copied().find(|g| g.contains(&block))
+}
+
+/// What a placed `block` becomes when chiselled where it is: the next of its group, round to the
+/// start. A wall torch stays on its wall, a metal's blocks don't become its scaffold (there is no
+/// way back from one), and nothing becomes vanilla scaffolding, which falls.
+fn next_placed(block: &str) -> Option<&'static str> {
+    let group = group_of(block)?;
+    let at = group.iter().position(|b| *b == block)?;
+    let wall = groups::ITEMLESS.contains(&block);
+    let scaffold = scaffolds::group(block).is_some();
+    group[at + 1..].iter().chain(&group[..at]).copied().find(|b| {
+        groups::ITEMLESS.contains(b) == wall && scaffolds::group(b).is_some() == scaffold && *b != "minecraft:scaffolding"
+    })
+}
+
+/// Where the other half of a door or tall plant is, by its state's properties.
+fn other_half(pos: [i32; 3], props: &str) -> Option<[i32; 3]> {
+    if props.contains("half=lower") {
+        Some([pos[0], pos[1] + 1, pos[2]])
+    } else if props.contains("half=upper") {
+        Some([pos[0], pos[1] - 1, pos[2]])
+    } else {
+        None
+    }
+}
+
+/// Chisels the block at `pos` into the next of its group, keeping its facing, connections and the
+/// rest of its state, both halves of one with two. Not one that holds things (a barrel): they
+/// would spill.
+fn chisel_placed(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> bool {
+    let read = |host: &mut dyn ServerHost, pos| {
+        let state = level.block_state(host, pos)?;
+        let text = host.block_state_string(state)?;
+        let (block, props) = text.split_at(text.find('[').unwrap_or(text.len()));
+        Some((state, block.to_owned(), props.to_owned()))
+    };
+    let Some((state, block, props)) = read(host, pos) else { return false };
+    let Some(next) = next_placed(&block) else { return false };
+    if host.block_states().has_block_entity(state) != Some(false) {
+        return false;
+    }
+    let mut changes = Vec::new();
+    for (pos, props) in std::iter::once((pos, props.clone())).chain(other_half(pos, &props).and_then(|pos| {
+        let (_, other, props) = read(host, pos)?;
+        (other == block).then_some((pos, props))
+    })) {
+        let Some(to) = host.block_state_id(&format!("{next}{props}")).or_else(|| host.block_state_id(next)) else { return false };
+        if host.block_states().has_block_entity(to) != Some(false) {
+            return false;
+        }
+        changes.push((pos, to));
+    }
+    // Both halves are in place before a neighbour is told: a door by itself falls.
+    let two = changes.len() > 1;
+    let flags = if two { BlockUpdateFlags::CLIENTS | BlockUpdateFlags::KNOWN_SHAPE } else { BlockUpdateFlags::CLIENTS | BlockUpdateFlags::NEIGHBORS };
+    let mut changed = false;
+    for (pos, to) in changes {
+        changed |= level.set_block(host, pos, to, flags).unwrap_or(false);
+    }
+    if changed {
+        level.play_sound(host, CHIP, pos.map(|x| f64::from(x) + 0.5), SoundSource::Blocks, 0.6, 1.0);
+    }
+    changed
 }
 
 /// Both hands' clicks, and a block's click and the use after it, arrive together: only the first
@@ -287,6 +351,23 @@ impl Hooks for Mod {
         Flow::Continue
     }
 
+    /// Shift and left-click with the chisel: the block becomes the next of its group.
+    fn left_click_block(&self, host: &mut dyn ServerHost, event: &mut LeftClickBlockEvent) -> Flow {
+        let Some(player) = host.players().acting_player() else { return Flow::Continue };
+        let held = ItemPlace::PlayerHand { player: player.uuid(), hand: Hand::Main }.stack(host);
+        if held.is_none_or(|stack| stack.item().id(host) != CHISEL) || !player.is_secondary_use_active(host).unwrap_or(false) {
+            return Flow::Continue;
+        }
+        // Adventure and spectator: their blocks aren't theirs to change.
+        if player.game_mode(host).is_some_and(|mode| matches!(mode, GameMode::Adventure | GameMode::Spectator)) {
+            return Flow::Continue;
+        }
+        let Some(level) = player.level(host) else { return Flow::Continue };
+        chisel_placed(host, level, event.pos);
+        // Never dug: a block the chisel can't change would break by mistake.
+        Flow::Cancel
+    }
+
     fn right_click_block(&self, host: HostSide, event: &mut RightClickBlockEvent<'_>) -> Flow {
         let HostSide::Server(host) = host else {
             return Flow::Continue;
@@ -520,5 +601,33 @@ mod tests {
         assert!(g.len() > 1);
         assert!(entries(g).is_empty());
         assert!(entries(group_of("minecraft:torch").unwrap()).len() > 1);
+    }
+
+    #[test]
+    fn a_placed_block_goes_round_its_group() {
+        let first = "block_variety:chisel_factory_circuit";
+        let (mut at, mut n) = (next_placed(first).unwrap(), 1);
+        while at != first {
+            at = next_placed(at).unwrap();
+            n += 1;
+            assert!(n <= 21, "it comes back round");
+        }
+        assert_eq!(n, 21);
+        assert_eq!(next_placed("minecraft:bedrock"), None);
+        // Every block goes on to another it could be put back from, of its own kind.
+        for block in groups::GROUPS.iter().copied().flatten() {
+            let Some(next) = next_placed(block) else { continue };
+            assert_ne!(next, *block);
+            assert_eq!(group_of(next), group_of(block), "{block} -> {next}");
+            assert_eq!(groups::ITEMLESS.contains(&next), groups::ITEMLESS.contains(block), "{block} -> {next}");
+            assert_ne!(next, "minecraft:scaffolding");
+        }
+    }
+
+    #[test]
+    fn a_door_has_two_halves() {
+        assert_eq!(other_half([1, 5, 1], "[facing=east,half=lower,open=false]"), Some([1, 6, 1]));
+        assert_eq!(other_half([1, 5, 1], "[half=upper]"), Some([1, 4, 1]));
+        assert_eq!(other_half([1, 5, 1], "[facing=east,half=bottom]"), None);
     }
 }
