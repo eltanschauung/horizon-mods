@@ -37,8 +37,8 @@ const ALOFT: u8 = 20;
 const CARRY: u8 = 12;
 pub(crate) const AIR_PE: f32 = 0.5;
 pub(crate) const CLIMB_PE: f32 = 2.0;
-pub(crate) const QUICK_PE: f32 = HEART / 6.0;
-pub(crate) const ASSAULT_PE: f32 = HEART / 7.0;
+pub(crate) const QUICK_PE: f32 = HEART / 15.0;
+pub(crate) const ASSAULT_PE: f32 = HEART / 17.5;
 pub(crate) const ASSAULT_START: f32 = 4.0;
 pub(crate) const SIDE_PE: f32 = QUICK_PE / 2.0;
 
@@ -297,6 +297,7 @@ const ASSAULT_TAG: &str = "gensokyo_flight.assault";
 const KICK_TAG: &str = "gensokyo_flight.kick";
 const KICKED_TAG: &str = "gensokyo_flight.kicked";
 pub(crate) const CAPS_LOCK: &str = "key.keyboard.caps.lock";
+const CROUCH: [&str; 2] = ["key.keyboard.left.alt", "key.keyboard.right.alt"];
 
 /// What the granting mod allows: the PE that can be spent now, and whether the boost is on.
 static GRANT: AttachmentType<(i32, bool)> = AttachmentType {
@@ -513,7 +514,8 @@ pub fn movement_input(host: &dyn ClientHost, e: &mut mod_api::MovementInputEvent
     let pe = c.pe;
     c.flight.keys(ask, e.sneak, host.is_key_down(CAPS_LOCK), pe);
     e.sprint = false;
-    e.sneak = false;
+    // Shift is the dash here, so Alt crouches, as Shift does on foot.
+    e.sneak = grounded && !c.flight.assault && CROUCH.iter().any(|k| host.is_key_down(k));
     if !grounded || c.flight.assault {
         e.forward = 0.0;
         e.strafe = 0.0;

@@ -160,6 +160,18 @@ pub fn add_faith(host: &dyn ServerHost, player: u128, gain: u64) -> u64 {
     .unwrap_or(0)
 }
 
+/// Takes `cost` ☆E from `player`'s pool, when it has it all.
+pub fn take_faith(host: &dyn ServerHost, player: u128, cost: u64) -> bool {
+    with_book(host, |b| match b.players.get_mut(&player) {
+        Some(e) if e.faith >= cost => {
+            e.faith -= cost;
+            (true, cost > 0)
+        }
+        _ => (false, false),
+    })
+    .unwrap_or(false)
+}
+
 /// Moves up to `amount` ☆E from `from`'s pool to `to`'s: what moved.
 pub fn move_faith(host: &dyn ServerHost, from: u128, to: u128, amount: u64) -> u64 {
     if from == to {

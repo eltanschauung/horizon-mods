@@ -590,13 +590,8 @@ fn joins(host: &mut dyn ServerHost, level: LevelRef, pipe: Pipe, q: [i32; 3], si
     if !crate::faces::lets_join(host, level.dimension_id(), q, face, pipe) {
         return false;
     }
-    if block == crate::faces::CONTROLLER {
-        let port = crate::faces::is_port(host, level, q, side);
-        return match pipe {
-            Pipe::Cable | Pipe::Energy => port,
-            Pipe::Universal => !port,
-            _ => false,
-        };
+    if crate::faces::is_head(block) {
+        return crate::faces::port_joins(crate::faces::port(host, level, q, block, side), pipe);
     }
     if crate::faces::is_rack(block) && matches!(pipe, Pipe::Cable | Pipe::Energy) {
         return true;
@@ -628,7 +623,7 @@ fn settle(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) {
             continue;
         }
         let block = crate::block_at(host, level, q).unwrap_or_default();
-        if block == crate::faces::CONTROLLER {
+        if crate::faces::is_head(&block) {
             crate::faces::note_controller(host, q);
         }
         let (end, other) = with_marks(host, |m| {
@@ -1309,7 +1304,7 @@ fn reach_line(host: &mut dyn ServerHost, level: LevelRef, pipe: Pipe, pos: [i32;
     match pipe {
         Pipe::Cable => format!("{}: {gives} end{} joined", pipe.name(), s(gives)),
         Pipe::Universal => {
-            let joined = network_now(host, level, pipe, &[pos]).iter().any(|(q, _)| crate::block_at(host, level, *q).as_deref() == Some(crate::faces::CONTROLLER));
+            let joined = network_now(host, level, pipe, &[pos]).iter().any(|(q, _)| crate::block_at(host, level, *q).is_some_and(|b| crate::faces::is_head(&b)));
             format!("{}: {gives} end{} joined, {}", pipe.name(), s(gives), if joined { "§aa Universal Controller feeds them" } else { "§cno Universal Controller: nothing moves" })
         }
         _ => format!("{}: {pulls} end{} pulling, {gives} giving", pipe.name(), s(pulls)),

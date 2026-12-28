@@ -435,7 +435,7 @@ fn recipes_screen(g: &mut Gfx<'_>, s: &mut State, millis: u64) -> Option<(Rect, 
     let data = s.data.as_ref()?;
     let recipes: Vec<usize> = s.recipes.recipes().to_vec();
     let (cat_w, cat_h) = category_size(g, data, ru, category);
-    let craft = s.craft;
+    let (craft, by_id) = (s.craft, s.by_id);
     let transfer = category == Category::Crafting && craft.is_some();
     let total_w = cat_w + if transfer { 2.0 * RECIPE_BORDER + 2.0 + RECIPE_BUTTON } else { 2.0 * RECIPE_BORDER };
     let border_w = cat_w + 2.0 * RECIPE_BORDER;
@@ -535,7 +535,7 @@ fn recipes_screen(g: &mut Gfx<'_>, s: &mut State, millis: u64) -> Option<(Rect, 
         }
         if transfer {
             let br = [ox + cat_w + RECIPE_BORDER + 2.0, oy + cat_h + RECIPE_BORDER - RECIPE_BUTTON, RECIPE_BUTTON, RECIPE_BUTTON];
-            let fits = glue::can_transfer(craft, recipe);
+            let fits = glue::can_transfer(craft, recipe) && !(by_id && recipe.id.is_empty());
             button(g, br, fits, false);
             blit(g, &sprites::ICON_TRANSFER, br[0] + 3.0, br[1] + 3.0, 1.0);
             hits.push((br, if fits { Hit::Transfer(ri) } else { Hit::Area }));

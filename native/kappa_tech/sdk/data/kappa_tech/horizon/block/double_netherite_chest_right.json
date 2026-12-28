@@ -1,0 +1,105 @@
+{
+  "template": "minecraft:stonecutter",
+  "properties": {
+    "hardness": 10.0,
+    "explosion_resistance": 1200.0,
+    "sounds": "minecraft:iron_block",
+    "requires_tool": false
+  },
+  "item": false,
+  "pick_item": "kappa_tech:netherite_chest",
+  "shapes": {
+    "properties": [
+      "facing"
+    ],
+    "values": {
+      "north": [
+        [
+          0.0,
+          0.0,
+          0.0625,
+          0.9375,
+          0.875,
+          0.9375
+        ]
+      ],
+      "east": [
+        [
+          0.0625,
+          0.0,
+          0.0,
+          0.9375,
+          0.875,
+          0.9375
+        ]
+      ],
+      "south": [
+        [
+          0.0625,
+          0.0,
+          0.0625,
+          1.0,
+          0.875,
+          0.9375
+        ]
+      ],
+      "west": [
+        [
+          0.0625,
+          0.0,
+          0.0625,
+          0.9375,
+          0.875,
+          1.0
+        ]
+      ]
+    }
+  },
+  "collision_shapes": {
+    "properties": [
+      "facing"
+    ],
+    "values": {
+      "north": [
+        [
+          0.0,
+          0.0,
+          0.0625,
+          0.9375,
+          0.875,
+          0.9375
+        ]
+      ],
+      "east": [
+        [
+          0.0625,
+          0.0,
+          0.0,
+          0.9375,
+          0.875,
+          0.9375
+        ]
+      ],
+      "south": [
+        [
+          0.0625,
+          0.0,
+          0.0625,
+          1.0,
+          0.875,
+          0.9375
+        ]
+      ],
+      "west": [
+        [
+          0.0625,
+          0.0,
+          0.0625,
+          0.9375,
+          0.875,
+          1.0
+        ]
+      ]
+    }
+  }
+}

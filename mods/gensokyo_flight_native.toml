@@ -20,6 +20,14 @@ categories = ["movement", "magic"]
 tags = ["touhou", "flight", "lunatic"]
 
 [[versions]]
+version = "0.4.40"
+published = "2026-12-29"
+game = "26.3"
+file = "gensokyo_flight_native-0.4.40.hmod"
+sha256 = "dac94169c6c8447d33896a4c2783c7ece477670afe6f6353ab52290bb3085d87"
+changelog = "Rabbits jump as far as they should, Tewi has a heart of her own, boost flight costs less and Alt crouches in it."
+
+[[versions]]
 version = "0.4.38"
 published = "2026-12-27"
 game = "26.3"

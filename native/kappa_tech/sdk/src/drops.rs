@@ -76,6 +76,15 @@ mod tests {
             if DROPPED_BY_CODE.contains(&id.as_str()) {
                 continue;
             }
+            // A double chest drops two single ones, from its left block.
+            if let Some((tier, part)) = crate::chests::part_of(&id)
+                && part != crate::chests::Part::Single
+            {
+                let loot = std::fs::read_to_string(root.join(format!("data/kappa_tech/loot_table/blocks/{name}.json"))).unwrap_or_default();
+                let two = loot.contains(&format!("\"{}\"", tier.block())) && loot.contains("\"rolls\": 2");
+                assert_eq!(two, part == crate::chests::Part::Left, "{id}");
+                continue;
+            }
             let loot = root.join(format!("data/kappa_tech/loot_table/blocks/{name}.json"));
             let text = std::fs::read_to_string(&loot).unwrap_or_default();
             assert!(text.contains(&format!("\"{id}\"")), "{id} has no loot table dropping itself");

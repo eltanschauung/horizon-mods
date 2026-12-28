@@ -147,6 +147,28 @@ pub fn lines(tier: &Tier, energy: u32, net: i32) -> [String; 4] {
     ]
 }
 
+/// What a cell of `tier` holds on a Kappa Server's shelves: a tenth more than anywhere else.
+pub fn rack_capacity(tier: &Tier) -> u32 {
+    if tier.infinite { tier.capacity } else { tier.capacity.saturating_add(tier.capacity / 10) }
+}
+
+/// The tier and energy of a cell stack on a server's shelves, the tenth more counted. Out of the
+/// rack [`stack_energy`] counts only what the cell itself holds.
+pub fn rack_energy(host: &dyn Host, stack: &ItemStack) -> Option<(&'static Tier, u32)> {
+    let (tier, energy) = stack_energy(host, stack)?;
+    if tier.infinite || energy < tier.capacity {
+        return Some((tier, energy));
+    }
+    let held = stack.components().and_then(|c| {
+        let n = c.as_nbt();
+        match n.get(&key(&n, "minecraft:custom_data")).cloned() {
+            Some(Tag::Compound(data)) => Some(energy_in(&data)),
+            _ => None,
+        }
+    });
+    Some((tier, held.unwrap_or(energy).clamp(tier.capacity, rack_capacity(tier))))
+}
+
 /// How tall the screen's bar is filled, of `height` pixels.
 pub fn bar(tier: &Tier, energy: u32, height: f32) -> f32 {
     (f64::from(energy.min(tier.capacity)) / f64::from(tier.capacity) * f64::from(height)) as f32
@@ -473,6 +495,15 @@ pub fn tier_name(tier: &Tier) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rack_gives_every_cell_but_the_infinite_one_a_tenth_more() {
+        assert_eq!(rack_capacity(&TIERS[0]), 7_040_000);
+        for t in &TIERS {
+            assert!(rack_capacity(t) <= i32::MAX as u32);
+            assert_eq!(rack_capacity(t) == t.capacity, t.infinite);
+        }
+    }
 
     #[test]
     fn the_creative_cells_come_full_and_the_infinite_one_never_empties() {

@@ -9,7 +9,33 @@
 const GONE: [&str; 3] = ["minecraft:leaf_litter", "minecraft:wildflowers", "minecraft:pink_petals"];
 
 pub fn edit(expanded: &str) -> Option<String> {
+    if let Some(deeper) = deep_lapis(expanded) {
+        return Some(deeper);
+    }
     edit_with(expanded, !crate::unexpansion_worldgen::settings().sculk)
+}
+
+/// Lapis ore's main veins (the ones vanilla puts thickest at height 0) where diamonds are: thickest
+/// at the bottom of the world, thinning out by height 16. The buried veins stay at every height.
+pub fn deep_lapis(expanded: &str) -> Option<String> {
+    if !expanded.contains("lapis_ore") || !expanded.contains("trapezoid") {
+        return None;
+    }
+    let mut value: serde_json::Value = serde_json::from_str(expanded).ok()?;
+    let mut changed = false;
+    for step in value.get_mut("placement")?.as_array_mut()? {
+        if step.get("type").and_then(|t| t.as_str()).is_none_or(|t| short(t) != "height_range") {
+            continue;
+        }
+        let Some(height) = step.get_mut("height").and_then(|h| h.as_object_mut()) else { continue };
+        if height.get("type").and_then(|t| t.as_str()).is_none_or(|t| short(t) != "trapezoid") {
+            continue;
+        }
+        height.insert("min_inclusive".to_owned(), serde_json::json!({ "above_bottom": -80 }));
+        height.insert("max_inclusive".to_owned(), serde_json::json!({ "above_bottom": 80 }));
+        changed = true;
+    }
+    changed.then(|| value.to_string())
 }
 
 /// `edit`, taking out the sculk or not.

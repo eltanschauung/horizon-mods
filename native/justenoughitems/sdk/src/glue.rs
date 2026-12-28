@@ -103,6 +103,8 @@ pub struct State {
     /// The open crafting grid's size (2 on the inventory, 3 on a crafting
     /// table), None elsewhere: where "+" works.
     pub craft: Option<usize>,
+    /// That grid is a mod menu's (`MOD_GRIDS`): the server fills it, by the recipe's id.
+    pub by_id: bool,
     pub creative: bool,
     /// F3+H's advanced tooltips.
     pub advanced: bool,
@@ -148,6 +150,7 @@ impl Default for State {
             return_to: None,
             screen_rect: [0.0; 4],
             craft: None,
+            by_id: false,
             creative: false,
             advanced: false,
             shift: false,
@@ -473,10 +476,16 @@ fn menu(host: &dyn ClientHost) -> Option<MenuRef> {
     host.local_player()?.container_menu(host)
 }
 
+/// Mod menus with a crafting grid of the game's own kind, which may draw on more than the player's
+/// inventory: the Kappa Terminal takes the items from its network.
+const MOD_GRIDS: [&str; 1] = ["kappa_tech:kappa_terminal"];
+
 /// What the screen hooks need of the game this frame, read once.
 pub fn observe(host: &dyn ClientHost, screen: &ScreenView<'_>, state: &mut State) {
     state.screen_rect = screen.rect;
+    state.by_id = screen.id == "inventory" && screen.menu.is_some_and(|m| MOD_GRIDS.contains(&m));
     state.craft = match (screen.id, screen.menu) {
+        _ if state.by_id => Some(3),
         ("inventory", Some("minecraft:crafting")) => Some(3),
         ("inventory", None) if screen.slots == 46 => Some(2),
         _ => None,
@@ -566,6 +575,14 @@ fn give(host: &mut dyn ClientHost, id: u32, count: u32) {
 /// old contents go back to the inventory first. JEI goes back to the crafting
 /// screen once the items are in.
 fn transfer(host: &mut dyn ClientHost, recipe: usize, all: bool) {
+    let asked = with(|s| s.by_id.then(|| s.data.as_ref()?.index.recipes.get(recipe).map(|r| r.id.clone()))).flatten();
+    if let Some(id) = asked {
+        if let Some(id) = id.filter(|id| !id.is_empty()) {
+            with(|s| s.recipes.close());
+            host.transfer_recipe_id(&id, all);
+        }
+        return;
+    }
     let Some((cells, keys_max, size)) = with(|s| {
         let data = s.data.as_ref()?;
         let r = data.index.recipes.get(recipe)?;

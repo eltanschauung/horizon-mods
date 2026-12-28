@@ -45,6 +45,7 @@ mod face_screen;
 mod faces;
 mod gadget;
 mod shrine_net;
+mod shrine_screen;
 mod guide;
 mod jei;
 mod guide_book;
@@ -121,7 +122,7 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         FAIRY_JAR => "Right-click a fairy of Touhou Mobs to catch it: up to 8 of one kind",
         JAR_OF_FAIRY => "Fairies, ready for the Kappa Extractor",
         BLOOM => "A rare flower Yuuka and Wakasagi dolls find at their work",
-        FAIRY_MILK => "Boil it in a Kappa Boiler: 150 FE and 1,000 mB of steam",
+        FAIRY_MILK => "Boil it in a Kappa Boiler: 150 FE and 700 mB of steam",
         NECTAR => "Boil it in a Kappa Boiler: 6,000 FE, no steam. Pays even heated with power",
         EXTRACTOR => "Milks fairies in jars and presses Gensokyo Blooms. Needs no power",
         BOILER => "Boils Fairy Milk and Bloom Nectar into steam and a little power. Heat: burning furnaces on gas pipes, lava, fire charges, or FE. A Fairy Jar on top milks into it",
@@ -144,7 +145,9 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         TURBINE => "Turns a Kappa Boiler's steam into power (beside it or on gas pipes). Each side in water gives a little power too, 7% more for each other turbine in water joined to it",
         WRENCH => "On a pipe's end: giving, pulling or disconnected. Sneak + right-click any block's face: its face menu (no pipes, auto-empty, fill, what it takes, set items)",
         faces::UNIVERSAL => "Power from a Universal Controller's racks to every block it touches (turn it off in a face's wrench menu). Never pulls items: a terminal on it shows the racks' items, and a face's wrench menu sends them. Carries nothing without a controller",
-        faces::CONTROLLER => "Energy pipes and network cables from Kappa Servers go into its gold ports (top and back): cell racks give power, drive racks items. Universal pipes join its teal faces",
+        faces::CONTROLLER => "Network Cables go into its dark gold port (back), both ways: cell racks give power, drive racks items. Energy pipes go into its gold port (top), in only. Universal pipes join its teal faces",
+        faces::CONNECTOR => "The far end of a Faith Shrine's network: its controllers' power and items, for the Universal Pipes on its red faces. Its gold port (top) gives power out to energy pipes. The orange port (back) is for tanks to come",
+        shrine::FAITH_POINT => "Crafts the Faith Shrine. Made from a Max Doll Point used on your Faith Altar, for 100 ☆E",
         "kappa_tech:basic_pipe_upgrade" => "Use it on a pulling pipe end: 16,384 FE a tick, 16 items every 10 ticks",
         "kappa_tech:improved_pipe_upgrade" => "Use it on a pulling pipe end: 32,768 FE a tick, 16 items every 5 ticks",
         "kappa_tech:advanced_pipe_upgrade" => "Use it on a pulling pipe end: 65,536 FE a tick, 32 items every 5 ticks",
@@ -157,12 +160,12 @@ pub fn tooltip_for(item: &str) -> Option<&'static str> {
         "kappa_tech:diamond_chest" => "108 slots. Upgrade it in place with a Diamond to Obsidian Chest Upgrade",
         "kappa_tech:obsidian_chest" => "108 slots, and stands up to explosions. Upgrade it in place with an Obsidian to Netherite Chest Upgrade",
         "kappa_tech:netherite_chest" => "108 slots, and stands up to explosions",
-        shrine::SHRINE => "A wireless energy controller, after XNet's",
-        "kappa_tech:wood_to_iron_chest_upgrade" => "Use it on a wooden chest: it becomes an Iron Chest, its items kept",
-        "kappa_tech:iron_to_gold_chest_upgrade" => "Use it on an Iron Chest: it becomes a Gold Chest, its items kept",
-        "kappa_tech:gold_to_diamond_chest_upgrade" => "Use it on a Gold Chest: it becomes a Diamond Chest, its items kept",
-        "kappa_tech:diamond_to_obsidian_chest_upgrade" => "Use it on a Diamond Chest: it becomes an Obsidian Chest, its items kept",
-        "kappa_tech:netherite_chest_upgrade" => "Use it on an Obsidian Chest: it becomes a Netherite Chest, its items kept",
+        shrine::SHRINE => "Joins far Universal Controllers and Connectors by Faith Energy",
+        "kappa_tech:wood_to_iron_chest_upgrade" => "Use it on a wooden chest: it becomes an Iron Chest, its items kept. Two make a double chest (sneak: a single one)",
+        "kappa_tech:iron_to_gold_chest_upgrade" => "Use it on an Iron Chest: it becomes a Gold Chest, its items kept. Two make a double chest (sneak: a single one)",
+        "kappa_tech:gold_to_diamond_chest_upgrade" => "Use it on a Gold Chest: it becomes a Diamond Chest, its items kept. Two make a double chest (sneak: a single one)",
+        "kappa_tech:diamond_to_obsidian_chest_upgrade" => "Use it on a Diamond Chest: it becomes an Obsidian Chest, its items kept. Two make a double chest (sneak: a single one)",
+        "kappa_tech:netherite_chest_upgrade" => "Use it on an Obsidian Chest: it becomes a Netherite Chest, its items kept. Two make a double chest (sneak: a single one)",
         hearts::HEART => "Your heart holds your Virtual Experience and Point Energy",
         "kappa_tech:remote_controller" => "Use it on your Nitori Doll, or anywhere within 64 blocks of her: you drive her. Sneak to let go",
         "kappa_tech:remote_receiver" => "Goes in a Nitori Doll's extension row: she answers your Remote Controller",
@@ -221,6 +224,7 @@ const TOOLTIP_ITEMS: &[&str] = &[
     terminal::CABLE,
     faces::UNIVERSAL,
     faces::CONTROLLER,
+    faces::CONNECTOR,
     "kappa_tech:iron_chest",
     "kappa_tech:gold_chest",
     "kappa_tech:diamond_chest",
@@ -541,10 +545,15 @@ fn second(host: &mut dyn ServerHost) {
         let (milk, secs) = fairies::milking(fairy, count);
         if now % u64::from(secs.max(1)) == 0 {
             let m = &mut store.machines[i];
+            let mut took = false;
             for _ in 0..milk {
                 if !m.insert(FAIRY_MILK) {
                     break;
                 }
+                took = true;
+            }
+            if took {
+                jars::milked(host, level, above, fairy, count);
             }
             *dirty = true;
         }
@@ -896,6 +905,10 @@ impl mod_api::IPayloadHandler for TerminalPacket {
             if context.client_host().is_ok() {
                 terminal::receive_energy(&bytes.0);
             }
+        } else if self.0 == terminal::TABS_PAYLOAD {
+            if context.client_host().is_ok() {
+                terminal::receive_tabs(&bytes.0);
+            }
         } else if self.0 == face_screen::ACT_PAYLOAD {
             if let Ok(player) = context.player() {
                 faces::receive_act(player.uuid(), &bytes.0);
@@ -903,6 +916,14 @@ impl mod_api::IPayloadHandler for TerminalPacket {
         } else if self.0 == face_screen::VIEW_PAYLOAD {
             if context.client_host().is_ok() {
                 face_screen::receive_view(&bytes.0);
+            }
+        } else if self.0 == shrine_screen::ACT_PAYLOAD {
+            if let Ok(player) = context.player() {
+                shrine_net::receive_act(player.uuid(), &bytes.0);
+            }
+        } else if self.0 == shrine_screen::VIEW_PAYLOAD {
+            if context.client_host().is_ok() {
+                shrine_screen::receive_view(&bytes.0);
             }
         } else if self.0 == altar_screen::ACT_PAYLOAD {
             if let Ok(player) = context.player() {
@@ -1051,7 +1072,19 @@ impl mod_api::Hooks for Mod {
             let chest_type = r.block_entity_type(name).blocks(&[tier.block()]).build();
             let _ = r.block_entity_part(&chest_type, chests::ChestPart);
             let block = r.block_key(tier.block());
-            r.block_container(&block, chests::container(tier));
+            r.block_container(&block, chests::container(tier, false));
+            // Its double chest: the left block has the slots, and the right one leads to them.
+            let name = tier.double().trim_start_matches("kappa_tech:");
+            let double_type = r.block_entity_type(name).blocks(&[tier.double()]).build();
+            let _ = r.block_entity_part(&double_type, chests::ChestPart);
+            let double = r.block_key(tier.double());
+            r.block_container(&double, chests::container(tier, true));
+            let half = r.block_key(tier.half());
+            r.block_part(half.clone(), chests::ChestPart);
+            r.block_capability(&mod_api::ITEMS, &half, move |host, side, _, _| {
+                chests::HalfStore::new(host, side.level, side.pos, tier)
+                    .map(|h| Box::new(h) as Box<dyn mod_api::ResourceHandler<mod_api::ItemResource>>)
+            });
         }
         // The Kappa Terminal: a crafting grid of the game's own, and the network's items drawn over
         // its screen, sent both ways by payload.
@@ -1059,7 +1092,11 @@ impl mod_api::Hooks for Mod {
         let _ = r.block_entity_part(&terminal_type, terminal::TerminalPart);
         let terminal_block = r.block_key(terminal::TERMINAL);
         r.block_container(&terminal_block, terminal::container());
+        for (_, menu, _) in terminal::MACHINES {
+            r.menu_part(menu, terminal::MachineMenu);
+        }
         r.block_energy(&terminal_block, terminal_tools::buffer());
+        shrine_net::set_tickets(r.register_ticket_controller("faith_shrines", false));
         let mut handlers = r.payload_handlers();
         let payloads = handlers.registrar("1");
         payloads.optional().play_to_client(
@@ -1071,8 +1108,20 @@ impl mod_api::Hooks for Mod {
             Some(std::sync::Arc::new(TerminalPacket(terminal::ENERGY_PAYLOAD))),
         );
         payloads.optional().play_to_client(
+            mod_api::PayloadId(terminal::TABS_PAYLOAD.into()),
+            Some(std::sync::Arc::new(TerminalPacket(terminal::TABS_PAYLOAD))),
+        );
+        payloads.optional().play_to_client(
             mod_api::PayloadId(energies::PAYLOAD.into()),
             Some(std::sync::Arc::new(TerminalPacket(energies::PAYLOAD))),
+        );
+        payloads.optional().play_to_client(
+            mod_api::PayloadId(shrine_screen::VIEW_PAYLOAD.into()),
+            Some(std::sync::Arc::new(TerminalPacket(shrine_screen::VIEW_PAYLOAD))),
+        );
+        payloads.optional().play_to_server(
+            mod_api::PayloadId(shrine_screen::ACT_PAYLOAD.into()),
+            std::sync::Arc::new(TerminalPacket(shrine_screen::ACT_PAYLOAD)),
         );
         payloads.optional().play_to_client(
             mod_api::PayloadId(altar_screen::VIEW_PAYLOAD.into()),
@@ -1234,11 +1283,14 @@ impl mod_api::Hooks for Mod {
     /// A craft from a Kappa Terminal's grid costs it power.
     fn item_crafted(&self, host: &mut dyn ServerHost, event: &mut mod_api::ItemCraftedEvent<'_>) {
         terminal::crafted(host, event.player);
+        drive::crafted(host, event);
     }
 
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderPostEvent<'_>) {
         if face_screen::ours(host, event.screen) {
             face_screen::draw(host, event.draw, event.screen.rect, event.screen.mouse);
+        } else if shrine_screen::ours(host, event.screen) {
+            shrine_screen::draw(host, event.draw, event.screen.rect, event.screen.mouse);
         } else if altar_screen::ours(host, event.screen) {
             altar_screen::draw(host, event.draw, event.screen.rect, event.screen.mouse);
         } else if terminal::ours(event.screen) {
@@ -1253,6 +1305,10 @@ impl mod_api::Hooks for Mod {
             face_screen::pressed(event.screen.rect, event.screen.mouse, event.button);
             return Flow::Cancel;
         }
+        if shrine_screen::ours(host, event.screen) {
+            shrine_screen::pressed(event.screen.rect, event.screen.mouse, event.button);
+            return Flow::Cancel;
+        }
         if altar_screen::ours(host, event.screen) {
             altar_screen::pressed(event.screen.rect, event.screen.mouse, event.button);
             return Flow::Cancel;
@@ -1262,6 +1318,9 @@ impl mod_api::Hooks for Mod {
             return Flow::Cancel;
         }
         let shift = event.modifiers & 1 != 0;
+        if terminal::tabbed(event.screen) && terminal::tab_pressed(event.screen.rect, event.screen.mouse) {
+            return Flow::Cancel;
+        }
         if terminal::ours(event.screen) && terminal::pressed(host, event.screen.rect, event.screen.mouse, event.button, shift) {
             return Flow::Cancel;
         }
@@ -1272,11 +1331,18 @@ impl mod_api::Hooks for Mod {
         if terminal::ours(event.screen) {
             terminal::draw(host, event.draw, event.screen.rect, event.screen.mouse);
         }
+        if terminal::tabbed(event.screen) {
+            terminal::draw_tabs(host, event.draw, event.screen.rect, event.screen.mouse);
+        }
     }
 
     fn screen_mouse_scrolled_pre(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>) -> Flow {
         if face_screen::ours(host, event.screen) {
             face_screen::scrolled(event.scroll[1]);
+            return Flow::Cancel;
+        }
+        if shrine_screen::ours(host, event.screen) {
+            shrine_screen::scrolled(event.scroll[1]);
             return Flow::Cancel;
         }
         if altar_screen::ours(host, event.screen) {
@@ -1319,6 +1385,7 @@ impl mod_api::Hooks for Mod {
         gadget::client_tick(host);
         guide_book::client_tick(host);
         altar_screen::client_tick(host);
+        shrine_screen::client_tick(host);
         face_screen::client_tick(host);
     }
 
@@ -1330,13 +1397,11 @@ impl mod_api::Hooks for Mod {
     /// The faith menu's clicks.
     fn menu_clicked(&self, host: &mut dyn ServerHost, event: &mut mod_api::MenuClickedEvent) {
         shrine::menu_clicked(host, event);
-        shrine_net::menu_clicked(host, event);
         gadget::menu_clicked(host, event);
     }
 
     fn menu_closed(&self, _: &mut dyn ServerHost, event: &mut mod_api::MenuClosedEvent) {
         shrine::menu_closed(event);
-        shrine_net::menu_closed(event);
         gadget::menu_closed(event);
         server::menu_closed(event);
     }
@@ -1394,6 +1459,7 @@ impl mod_api::Hooks for Mod {
     /// The energies' pools written before the server goes.
     fn server_stopping(&self, _: &mut dyn ServerHost, _: &mut mod_api::ServerStoppingEvent) {
         energies::save(true);
+        shrine_net::world_closed();
     }
 
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
@@ -1408,6 +1474,7 @@ impl mod_api::Hooks for Mod {
         shrine_net::tick(host);
         server::tick(host, tick);
         terminal::tick(host, tick);
+        drive::tick(host);
         pipes::item_tick(host, tick);
         faces::tick(host, tick);
         faces::act_tick(host, tick);
@@ -1427,7 +1494,6 @@ impl mod_api::Hooks for Mod {
             vexp::creative_tick(host);
             hearts::tick(host);
             shrine::tick(host);
-            shrine_net::refresh(host);
             second(host);
         }
     }

@@ -101,7 +101,7 @@ fn base_of(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3], block: &str) -
 /// A rack's cell in `slot`: its stack, tier and energy.
 fn cell_in(host: &dyn ServerHost, rack: BlockEntityRef, slot: usize) -> Option<(ItemStack, &'static Tier, u32)> {
     let stack = rack.item_slot(host, slot as u32).ok().flatten()?;
-    let (tier, energy) = cell::stack_energy(host, &stack)?;
+    let (tier, energy) = cell::rack_energy(host, &stack)?;
     Some((stack, tier, energy))
 }
 
@@ -113,7 +113,7 @@ fn totals(host: &dyn ServerHost, level: LevelRef, racks: &[[i32; 3]]) -> (u64, u
         for slot in 0..slots_at(i) {
             if let Some((_, tier, energy)) = cell_in(host, rack, slot) {
                 have += u64::from(energy);
-                max += u64::from(tier.capacity);
+                max += u64::from(cell::rack_capacity(tier));
                 n += 1;
             }
         }
@@ -188,7 +188,7 @@ impl ServerEnergy {
                     break;
                 }
                 let Some((stack, tier, energy)) = cell_in(host, rack, slot) else { continue };
-                let n = left.min(tier.rate).min(if fill { tier.capacity.saturating_sub(energy) } else { energy });
+                let n = left.min(tier.rate).min(if fill { cell::rack_capacity(tier).saturating_sub(energy) } else { energy });
                 if n == 0 {
                     continue;
                 }

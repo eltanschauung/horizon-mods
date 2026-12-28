@@ -1,54 +1,51 @@
-//! The Faith Shrine as a wireless energy controller, after XNet's controller and its energy
-//! channel (McJty, MIT): the shrine moves FE between the energy blocks linked to it, with no
-//! cables, up to [`RANGE`] blocks away in its own dimension.
+//! The Faith Shrine: joins far sites' power and storage by Faith Energy.
 //!
-//! Linking: sneak + right-click the shrine with an empty hand, then sneak + right-click energy
-//! blocks (the face you click is the side it is reached from) to link or unlink them; sneak +
-//! right-click the shrine again to stop. Right-click the shrine for its menu: each linked block,
-//! left-click to switch Insert / Extract, right-click for its rate, shift-left-click for its
-//! priority, shift-right-click to unlink it.
+//! - One shrine stands inside a formed Faith Altar's square and is its **source**. Any number of
+//!   its owner's other shrines, however far in the same dimension, join to it (never to each
+//!   other).
+//! - Each shrine links to Universal Controllers and Universal Connectors within [`REACH`] blocks,
+//!   and to nothing else. All those linked to a source or to the shrines joined to it are one
+//!   network: each uses the racks and the power of them all, as if its own (`faces.rs`).
+//! - A joined shrine costs its owner's pool 1 ☆E every [`UPKEEP_SECONDS`]. Without it, it is cut off
+//!   until there is some. Links beside the source itself are free.
+//! - While its owner is online and pays, the chunks of the shrines, what they link to and those
+//!   racks are kept loaded, at most [`MAX_CHUNKS`] a source.
 //!
-//! Each tick, as XNet's energy channel does: the extract blocks (highest priority first) give up
-//! to their rate, and that goes into the insert blocks, highest priority first, each up to its
-//! rate.
+//! Only its owner (who set it down) opens its screen (`shrine_screen`). A Max Doll Point used on
+//! a shrine or a Faith Altar becomes a ☆E Point for [`POINT_COST`] ☆E (`shrine.rs`).
 
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::collections::{HashMap, HashSet};
+use std::sync::{LazyLock, Mutex, OnceLock};
 
-use mod_api::{Direction, ItemStack, LevelRef, MenuReplace, ServerHost, SoundSource, Text};
+use mod_api::{LevelRef, ServerHost, Text, TicketController, TicketOwner};
 
-use crate::pipes::{self, SIDES};
+use crate::energies;
+use crate::shrine_screen::{Act, Kind, Tile, View};
 
 pub const SHRINE: &str = crate::shrine::SHRINE;
-/// How far a linked block may be (XNet's tier 2 antenna).
-pub const RANGE: i32 = 500;
-/// The rates a link can take, FE a tick (XNet's normal and advanced connectors, and more).
-pub const RATES: [u32; 5] = [1_000, 10_000, 100_000, 1_000_000, 10_000_000];
-const DEFAULT_RATE: u32 = 10_000;
-pub const MAX_PRIORITY: i32 = 9;
-const LINK_SECONDS: u64 = 120;
+/// How far a controller or connector may be from the shrine it links to.
+pub const REACH: i32 = 50;
+/// How long 1 ☆E keeps a joined shrine.
+pub const UPKEEP_SECONDS: u64 = 120;
+/// What making a ☆E Point costs.
+pub const POINT_COST: u64 = 100;
+/// The most controllers and connectors one shrine links to.
+pub const MAX_HEADS: usize = 8;
+/// The most chunks kept loaded for one source.
+pub const MAX_CHUNKS: usize = 48;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    Insert,
-    Extract,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Link {
-    pub pos: [i32; 3],
-    /// The face clicked: the block is reached from that side.
-    pub face: [i32; 3],
-    pub mode: Mode,
-    pub priority: i32,
-    pub rate: u32,
-}
+type Pos = [i32; 3];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Net {
     pub dim: String,
-    pub pos: [i32; 3],
-    pub links: Vec<Link>,
+    pub pos: Pos,
+    /// Who set it down; 0 for one from before shrines had owners.
+    pub owner: u128,
+    /// The source it is joined to.
+    pub source: Option<Pos>,
+    /// The controllers and connectors linked to it.
+    pub heads: Vec<Pos>,
 }
 
 // ---- Kept in <world>/kappa_tech/faith_shrines.tsv ----
@@ -56,38 +53,38 @@ pub struct Net {
 pub fn encode(nets: &[Net]) -> String {
     let mut out = String::new();
     for n in nets {
-        out += &format!("S\t{}\t{}\t{}\t{}\n", n.dim, n.pos[0], n.pos[1], n.pos[2]);
-        for l in &n.links {
-            let mode = if l.mode == Mode::Extract { "ext" } else { "ins" };
-            out += &format!(
-                "L\t{}\t{}\t{}\t{}\t{}\t{}\t{mode}\t{}\t{}\n",
-                l.pos[0], l.pos[1], l.pos[2], l.face[0], l.face[1], l.face[2], l.priority, l.rate
-            );
+        let source = n.source.map_or_else(|| "-".to_owned(), |s| format!("{},{},{}", s[0], s[1], s[2]));
+        out += &format!("N\t{}\t{}\t{}\t{}\t{:032x}\t{source}\n", n.dim, n.pos[0], n.pos[1], n.pos[2], n.owner);
+        for h in &n.heads {
+            out += &format!("H\t{}\t{}\t{}\n", h[0], h[1], h[2]);
         }
     }
     out
 }
 
+/// Also reads the old kind's shrines (`S`); their links straight to energy blocks (`L`) are gone.
 pub fn decode(text: &str) -> Vec<Net> {
     let mut nets: Vec<Net> = Vec::new();
     for line in text.lines() {
         let f: Vec<&str> = line.split('\t').collect();
-        let n = |i: usize| f.get(i).and_then(|v| v.parse::<i32>().ok());
-        match f.first() {
-            Some(&"S") if f.len() == 5 => {
-                if let (Some(x), Some(y), Some(z)) = (n(2), n(3), n(4)) {
-                    nets.push(Net { dim: f[1].to_owned(), pos: [x, y, z], links: Vec::new() });
-                }
+        let place = |i: usize| -> Option<Pos> {
+            let n = |k: usize| f.get(i + k).and_then(|v| v.parse::<i32>().ok());
+            Some([n(0)?, n(1)?, n(2)?])
+        };
+        match (f[0], f.len()) {
+            ("N", 7) | ("S", 5) => {
+                let Some(pos) = place(2) else { continue };
+                let owner = f.get(5).and_then(|o| u128::from_str_radix(o, 16).ok()).unwrap_or(0);
+                let source = f.get(6).and_then(|s| {
+                    let v: Vec<i32> = s.split(',').filter_map(|v| v.parse().ok()).collect();
+                    <Pos>::try_from(v).ok()
+                });
+                nets.push(Net { dim: f[1].to_owned(), pos, owner, source, heads: Vec::new() });
             }
-            Some(&"L") if f.len() == 10 => {
-                let (Some(net), Some(x), Some(y), Some(z), Some(a), Some(b), Some(c), Some(p)) =
-                    (nets.last_mut(), n(1), n(2), n(3), n(4), n(5), n(6), n(8))
-                else {
-                    continue;
-                };
-                let rate = f[9].parse::<u32>().unwrap_or(DEFAULT_RATE);
-                let mode = if f[7] == "ext" { Mode::Extract } else { Mode::Insert };
-                net.links.push(Link { pos: [x, y, z], face: [a, b, c], mode, priority: p, rate });
+            ("H", 4) => {
+                if let (Some(net), Some(h)) = (nets.last_mut(), place(1)) {
+                    net.heads.push(h);
+                }
             }
             _ => {}
         }
@@ -111,39 +108,232 @@ fn with_nets<R>(host: &dyn ServerHost, f: impl FnOnce(&mut Vec<Net>) -> (R, bool
     Some(result)
 }
 
-fn with_net<R>(host: &dyn ServerHost, dim: &str, pos: [i32; 3], f: impl FnOnce(&mut Net) -> (R, bool)) -> Option<R> {
-    with_nets(host, |all| {
-        let i = match all.iter().position(|n| n.dim == dim && n.pos == pos) {
-            Some(i) => i,
-            None => {
-                all.push(Net { dim: dim.to_owned(), pos, links: Vec::new() });
-                all.len() - 1
+fn all(host: &dyn ServerHost) -> Vec<Net> {
+    with_nets(host, |n| (n.clone(), false)).unwrap_or_default()
+}
+
+/// Whether a controller or connector at `head` is near enough a shrine at `pos`.
+pub fn in_reach(pos: Pos, head: Pos) -> bool {
+    (0..3).all(|i| (pos[i] - head[i]).abs() <= REACH)
+}
+
+fn is_shrine(host: &dyn ServerHost, level: LevelRef, pos: Pos) -> bool {
+    crate::block_at(host, level, pos).as_deref() == Some(SHRINE)
+}
+
+/// Whether `net` is a source: inside a formed Faith Altar of its owner's.
+fn is_source(host: &dyn ServerHost, net: &Net) -> bool {
+    net.owner != 0 && crate::shrine::altar_round(host, &net.dim, net.pos) == Some(net.owner)
+}
+
+// ---- The live networks, found each second ----
+
+/// A source and the shrines joined to it that work now, and all they link to.
+#[derive(Clone, Debug, PartialEq)]
+struct Web {
+    dim: String,
+    source: Pos,
+    joined: Vec<Pos>,
+    heads: Vec<Pos>,
+}
+
+static WEBS: Mutex<Vec<Web>> = Mutex::new(Vec::new());
+/// Until which tick each joined shrine is paid for.
+static PAID: LazyLock<Mutex<HashMap<(String, Pos), u64>>> = LazyLock::new(Default::default);
+
+/// The other controllers and connectors on `pos`'s network.
+pub fn shared(dimension: &str, pos: Pos) -> Vec<Pos> {
+    let mut out: Vec<Pos> = Vec::new();
+    if let Ok(webs) = WEBS.lock() {
+        for w in webs.iter().filter(|w| w.dim == dimension && w.heads.contains(&pos)) {
+            for h in &w.heads {
+                if *h != pos && !out.contains(h) {
+                    out.push(*h);
+                }
             }
-        };
-        f(&mut all[i])
-    })
-}
-
-/// Whether `link` is within reach of a shrine at `pos`.
-pub fn in_range(pos: [i32; 3], link: [i32; 3]) -> bool {
-    (0..3).all(|i| (pos[i] - link[i]).abs() <= RANGE)
-}
-
-/// The order XNet serves its connectors in: highest priority first, then as linked.
-pub fn by_priority(links: &[Link], mode: Mode) -> Vec<Link> {
-    let mut out: Vec<Link> = links.iter().filter(|l| l.mode == mode).cloned().collect();
-    out.sort_by(|a, b| b.priority.cmp(&a.priority));
+        }
+    }
     out
 }
 
-fn side_of(face: [i32; 3]) -> Direction {
-    SIDES.iter().find(|(d, _)| *d == face).map_or(Direction::Up, |(_, s)| *s)
+/// Whether the shrine at `pos` is paid for at tick `now`, taking 1 ☆E from its owner when its time is up.
+fn pay(host: &dyn ServerHost, net: &Net, now: u64) -> bool {
+    let key = (net.dim.clone(), net.pos);
+    let Ok(mut paid) = PAID.lock() else { return false };
+    if paid.get(&key).is_some_and(|until| *until > now) {
+        return true;
+    }
+    if !energies::take_faith(host, net.owner, 1) {
+        paid.remove(&key);
+        return false;
+    }
+    paid.insert(key, now + UPKEEP_SECONDS * 20);
+    true
 }
 
-// ---- Linking ----
+fn is_paid(net: &Net) -> bool {
+    PAID.lock().is_ok_and(|p| p.get(&(net.dim.clone(), net.pos)).is_some_and(|until| *until > crate::ticks()))
+}
 
-/// Who is linking to which shrine, until when (a tick count).
-static LINKING: LazyLock<Mutex<HashMap<u128, (String, [i32; 3], u64)>>> = LazyLock::new(Default::default);
+pub fn tick(host: &mut dyn ServerHost) {
+    act_tick(host);
+    let now = crate::ticks();
+    if now % 20 != 0 {
+        return;
+    }
+    let nets = all(host);
+    if nets.is_empty() {
+        if let Ok(mut w) = WEBS.lock() {
+            w.clear();
+        }
+        // The last one gone: what it kept loaded is let go.
+        if HELD.lock().is_ok_and(|h| h.as_ref().is_some_and(|h| !h.is_empty())) {
+            hold(host, &nets);
+        }
+        return;
+    }
+    let mut gone: Vec<(String, Pos)> = Vec::new();
+    let mut webs = Vec::new();
+    for net in &nets {
+        let Some(level) = host.level(&net.dim) else { continue };
+        if !crate::is_loaded_at(host, level, net.pos) {
+            continue;
+        }
+        if !is_shrine(host, level, net.pos) {
+            gone.push((net.dim.clone(), net.pos));
+            continue;
+        }
+        if !is_source(host, net) {
+            continue;
+        }
+        let mut web = Web { dim: net.dim.clone(), source: net.pos, joined: Vec::new(), heads: net.heads.clone() };
+        for far in nets.iter().filter(|f| joins(f, net)) {
+            // A shrine with nothing linked, or not loaded, costs nothing.
+            if far.heads.is_empty() || !crate::is_loaded_at(host, level, far.pos) || !is_shrine(host, level, far.pos) {
+                continue;
+            }
+            if !pay(host, far, now) {
+                continue;
+            }
+            web.joined.push(far.pos);
+            web.heads.extend(far.heads.iter().filter(|h| !net.heads.contains(h)));
+        }
+        webs.push(web);
+    }
+    if let Ok(mut w) = WEBS.lock() {
+        *w = webs;
+    }
+    if !gone.is_empty() {
+        with_nets(host, |all| {
+            all.retain(|n| !gone.contains(&(n.dim.clone(), n.pos)));
+            for n in all.iter_mut() {
+                if n.source.is_some_and(|s| gone.contains(&(n.dim.clone(), s))) {
+                    n.source = None;
+                }
+            }
+            ((), true)
+        });
+    }
+    if now % 100 == 0 {
+        hold(host, &nets);
+    }
+    show_open(host);
+}
+
+/// Whether `far` is joined to `source`.
+fn joins(far: &Net, source: &Net) -> bool {
+    far.dim == source.dim && far.owner == source.owner && far.source == Some(source.pos) && far.pos != source.pos
+}
+
+// ---- The chunks kept loaded ----
+
+static TICKETS: OnceLock<TicketController> = OnceLock::new();
+/// The chunks held now; `None` until the ones a world was saved with are read back.
+static HELD: Mutex<Option<HashSet<(String, [i32; 2])>>> = Mutex::new(None);
+const TICKET_OWNER: TicketOwner = TicketOwner::Block([0, 0, 0]);
+
+pub fn set_tickets(controller: TicketController) {
+    let _ = TICKETS.set(controller);
+}
+
+/// Forgets what was held: another world is open.
+pub fn world_closed() {
+    if let Ok(mut h) = HELD.lock() {
+        *h = None;
+    }
+    if let Ok(mut w) = WEBS.lock() {
+        w.clear();
+    }
+    if let Ok(mut p) = PAID.lock() {
+        p.clear();
+    }
+}
+
+/// The chunks of `places`, each once, the first [`MAX_CHUNKS`].
+fn chunks(places: impl IntoIterator<Item = Pos>) -> Vec<[i32; 2]> {
+    let mut out: Vec<[i32; 2]> = Vec::new();
+    for p in places {
+        let c = [p[0] >> 4, p[2] >> 4];
+        if out.len() < MAX_CHUNKS && !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Holds the chunks the networks need, and lets go of the rest.
+fn hold(host: &mut dyn ServerHost, nets: &[Net]) {
+    let Some(&controller) = TICKETS.get() else { return };
+    let mut want: HashSet<(String, [i32; 2])> = HashSet::new();
+    for net in nets {
+        let far: Vec<&Net> = nets.iter().filter(|f| joins(f, net) && !f.heads.is_empty()).collect();
+        let pays = energies::of(host, net.owner).faith > 0 || far.iter().any(|f| is_paid(f));
+        if far.is_empty() || !pays || host.player(net.owner).is_none() || !is_source(host, net) {
+            continue;
+        }
+        let Some(level) = host.level(&net.dim) else { continue };
+        let mut places = vec![net.pos];
+        places.extend(far.iter().map(|f| f.pos));
+        let heads: Vec<Pos> = net.heads.iter().chain(far.iter().flat_map(|f| &f.heads)).copied().collect();
+        places.extend(&heads);
+        for h in heads {
+            if crate::is_loaded_at(host, level, h) {
+                places.extend(crate::faces::sources_of(host, level, h));
+            }
+        }
+        want.extend(chunks(places).into_iter().map(|c| (net.dim.clone(), c)));
+    }
+    let held = HELD.lock().ok().and_then(|h| h.clone()).unwrap_or_else(|| {
+        let dims: HashSet<&str> = nets.iter().map(|n| n.dim.as_str()).collect();
+        let mut held = HashSet::new();
+        for dim in dims {
+            let saved = host.level(dim).and_then(|l| l.mod_forced_chunks(&*host, controller)).unwrap_or_default();
+            held.extend(saved.into_iter().map(|(_, c, _)| (dim.to_owned(), c)));
+        }
+        held
+    });
+    for (on, list) in [(false, held.difference(&want)), (true, want.difference(&held))] {
+        for (dim, c) in list {
+            if let Some(chunk) = host.level(dim).and_then(|l| l.chunk_ref(&*host, *c)) {
+                chunk.set_mod_forced(host, controller, TICKET_OWNER, on, false);
+            }
+        }
+    }
+    if let Ok(mut h) = HELD.lock() {
+        *h = Some(want);
+    }
+}
+
+// ---- Setting down, and the screen ----
+
+/// A shrine set down by `owner`.
+pub fn placed(host: &dyn ServerHost, owner: u128, dim: &str, pos: Pos) {
+    with_nets(host, |all| {
+        all.retain(|n| n.dim != dim || n.pos != pos);
+        all.push(Net { dim: dim.to_owned(), pos, owner, source: None, heads: Vec::new() });
+        ((), true)
+    });
+}
 
 fn bar(host: &mut dyn ServerHost, player: u128, line: String) {
     if let Some(p) = host.player(player) {
@@ -151,297 +341,182 @@ fn bar(host: &mut dyn ServerHost, player: u128, line: String) {
     }
 }
 
-fn short(block: &str) -> &str {
-    let id = block.split('[').next().unwrap_or(block);
-    id.split(':').nth(1).unwrap_or(id)
-}
+/// Who has which shrine's screen open.
+static VIEWERS: LazyLock<Mutex<HashMap<u128, (String, Pos)>>> = LazyLock::new(Default::default);
+static ACTS: Mutex<Vec<(u128, Act)>> = Mutex::new(Vec::new());
 
-/// A right-click on a block: the shrine's menu and linking. Some when it was handled.
+/// A right-click on a shrine: its owner's screen. Some when it was handled.
 pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -> Option<()> {
     let me = click.player;
     let player = host.player(me)?;
     let level = player.level(host)?;
-    let dim = level.dimension_id().to_owned();
-    let here = crate::block_at(host, level, click.pos)?;
-    let here_id = here.split('[').next().unwrap_or(&here).to_owned();
-    let sneaking = player.is_secondary_use_active(host) == Some(true);
-    let now = crate::ticks();
-    let linking = LINKING.lock().ok().and_then(|l| l.get(&me).cloned()).filter(|(_, _, until)| *until > now);
-    if here_id == SHRINE {
-        if sneaking && click.stack.is_some() {
-            return None;
-        }
-        if !crate::fresh_click(me) {
-            return Some(());
-        }
-        if sneaking {
-            let same = linking.as_ref().is_some_and(|(d, p, _)| *d == dim && *p == click.pos);
-            if let Ok(mut l) = LINKING.lock() {
-                if same {
-                    l.remove(&me);
-                } else {
-                    l.insert(me, (dim.clone(), click.pos, now + LINK_SECONDS * 20));
-                }
-            }
-            let line = if same {
-                "Linking ended".to_owned()
-            } else {
-                with_net(host, &dim, click.pos, |_| ((), true));
-                "Linking: sneak + right-click energy blocks to link or unlink them".to_owned()
-            };
-            bar(host, me, line);
-        } else {
-            open(host, me, &dim, click.pos, 0);
-        }
-        return Some(());
+    if !is_shrine(host, level, click.pos) {
+        return None;
     }
-    let (ldim, shrine, _) = linking?;
-    if !sneaking || click.stack.is_some() || ldim != dim {
+    if player.is_secondary_use_active(host) == Some(true) && click.stack.is_some() {
         return None;
     }
     if !crate::fresh_click(me) {
         return Some(());
     }
-    if !in_range(shrine, click.pos) {
-        bar(host, me, format!("Too far from the shrine (more than {RANGE} blocks)"));
+    if click.stack.is_some_and(|s| s.item().id(host) == crate::shrine::MAX_DOLL_POINT) {
+        crate::shrine::make_point(host, me, click.hand, level, click.pos);
         return Some(());
     }
-    let face = click.hit.face;
-    if pipes::energy_end_at(host, level, click.pos, side_of(face), &here).is_none() {
-        bar(host, me, format!("{} holds no energy", short(&here)));
-        return Some(());
-    }
-    let generator = pipes::is_generator(&here);
-    let line = with_net(host, &dim, shrine, |n| {
-        if let Some(i) = n.links.iter().position(|l| l.pos == click.pos) {
-            n.links.remove(i);
-            (format!("Unlinked {} ({} linked)", short(&here), n.links.len()), true)
-        } else {
-            let mode = if generator { Mode::Extract } else { Mode::Insert };
-            n.links.push(Link { pos: click.pos, face, mode, priority: 0, rate: DEFAULT_RATE });
-            let m = if generator { "extract" } else { "insert" };
-            (format!("Linked {} to {m} ({} linked)", short(&here), n.links.len()), true)
+    let dim = level.dimension_id().to_owned();
+    let owner = with_nets(host, |all| match all.iter_mut().find(|n| n.dim == dim && n.pos == click.pos) {
+        Some(n) if n.owner != 0 => (n.owner, false),
+        Some(n) => {
+            n.owner = me;
+            (me, true)
+        }
+        None => {
+            all.push(Net { dim: dim.clone(), pos: click.pos, owner: me, source: None, heads: Vec::new() });
+            (me, true)
         }
     })?;
-    if let Ok(mut l) = LINKING.lock()
-        && let Some(e) = l.get_mut(&me)
-    {
-        e.2 = now + LINK_SECONDS * 20;
+    if owner != me {
+        let name = crate::shrine::name_of(host, owner);
+        bar(host, me, format!("Faith Shrine of {name}"));
+        return Some(());
     }
-    let at = click.pos.map(|v| f64::from(v) + 0.5);
-    level.play_sound(host, "minecraft:block.amethyst_block.chime", at, SoundSource::Blocks, 1.0, 1.2);
-    bar(host, me, line);
+    if let Ok(mut v) = VIEWERS.lock() {
+        v.insert(me, (dim, click.pos));
+    }
+    show(host, me);
     Some(())
 }
 
-// ---- The tick: XNet's energy channel ----
-
-/// FE each shrine moved in the last second, for its menu.
-static MOVED: LazyLock<Mutex<HashMap<(String, [i32; 3]), (u64, u64)>>> = LazyLock::new(Default::default);
-
-pub fn tick(host: &mut dyn ServerHost) {
-    let now = crate::ticks();
-    let nets = with_nets(host, |n| (n.clone(), false)).unwrap_or_default();
-    let mut gone = Vec::new();
-    for net in nets {
-        let Some(level) = host.level(&net.dim) else { continue };
-        if !crate::is_loaded_at(host, level, net.pos) {
+/// What the shrine at `pos`'s screen shows its owner.
+fn view(host: &mut dyn ServerHost, me: u128, dim: &str, pos: Pos) -> Option<View> {
+    let nets = all(host);
+    let net = nets.iter().find(|n| n.dim == dim && n.pos == pos && n.owner == me)?;
+    let level = host.level(dim)?;
+    if !crate::is_loaded_at(host, level, pos) || !is_shrine(host, level, pos) {
+        return None;
+    }
+    let source = is_source(host, net);
+    let live = WEBS.lock().ok().map(|w| w.iter().filter(|w| w.dim == dim).cloned().collect::<Vec<_>>()).unwrap_or_default();
+    let mut tiles: Vec<Tile> = Vec::new();
+    for other in nets.iter().filter(|n| n.dim == dim && n.owner == me && n.pos != pos) {
+        let theirs = is_source(host, other);
+        if theirs == source {
             continue;
         }
-        if now % 20 == 0 && crate::block_at(host, level, net.pos).is_none_or(|b| !b.starts_with(SHRINE)) {
-            gone.push((net.dim.clone(), net.pos));
-            continue;
-        }
-        let moved = run(host, level, &net);
-        if let Ok(mut m) = MOVED.lock() {
-            let e = m.entry((net.dim.clone(), net.pos)).or_insert((0, 0));
-            e.0 += moved;
-            if now % 20 == 0 {
-                *e = (0, e.0);
-            }
+        let (on, joined) = if source { (joins(other, net), other.pos) } else { (joins(net, other), pos) };
+        let up = live.iter().any(|w| w.joined.contains(&joined));
+        tiles.push(Tile { kind: Kind::Shrine, pos: other.pos, on, up });
+    }
+    for (head, block) in crate::faces::heads_near(host, level, pos, REACH) {
+        let kind = if block == crate::faces::CONNECTOR { Kind::Connector } else { Kind::Controller };
+        tiles.push(Tile { kind, pos: head, on: net.heads.contains(&head), up: true });
+    }
+    // Linked, but not loaded or gone: still there to unlink.
+    for h in &net.heads {
+        if !tiles.iter().any(|t| t.pos == *h) {
+            tiles.push(Tile { kind: Kind::Controller, pos: *h, on: true, up: false });
         }
     }
-    if !gone.is_empty() {
-        with_nets(host, |all| {
-            all.retain(|n| !gone.contains(&(n.dim.clone(), n.pos)));
-            ((), true)
-        });
+    Some(View { pos, source, faith: energies::of(host, me).faith, upkeep: nets.iter().filter(|f| joins(f, net) && !f.heads.is_empty()).count() as u32, tiles })
+}
+
+fn show(host: &mut dyn ServerHost, me: u128) {
+    let Some((dim, pos)) = VIEWERS.lock().ok().and_then(|v| v.get(&me).cloned()) else { return };
+    let sent = match view(host, me, &dim, pos) {
+        Some(v) => host.player(me).is_some_and(|p| {
+            p.send_payload(
+                host,
+                &mod_api::PayloadId(crate::shrine_screen::VIEW_PAYLOAD.into()),
+                mod_api::PayloadBytes(crate::shrine_screen::encode_view(&v)),
+            )
+            .is_ok()
+        }),
+        None => false,
+    };
+    if !sent && let Ok(mut v) = VIEWERS.lock() {
+        v.remove(&me);
     }
 }
 
-/// One tick of a shrine: how much FE it moved.
-fn run(host: &mut dyn ServerHost, level: LevelRef, net: &Net) -> u64 {
-    let extract = by_priority(&net.links, Mode::Extract);
-    let insert = by_priority(&net.links, Mode::Insert);
-    if extract.is_empty() || insert.is_empty() {
-        return 0;
+fn show_open(host: &mut dyn ServerHost) {
+    let open: Vec<u128> = VIEWERS.lock().map(|v| v.keys().copied().collect()).unwrap_or_default();
+    for me in open {
+        show(host, me);
     }
-    let mut room: Vec<u32> = insert.iter().map(|l| l.rate).collect();
-    let mut total = 0u64;
-    for from in &extract {
-        if !crate::is_loaded_at(host, level, from.pos) {
-            continue;
-        }
-        let mut left = from.rate;
-        for (i, to) in insert.iter().enumerate() {
-            if left == 0 {
-                break;
-            }
-            if room[i] == 0 || to.pos == from.pos || !crate::is_loaded_at(host, level, to.pos) {
+}
+
+pub fn receive_act(player: u128, bytes: &[u8]) {
+    if let Some(a) = crate::shrine_screen::decode_act(bytes)
+        && let Ok(mut acts) = ACTS.lock()
+        && acts.len() < 256
+    {
+        acts.push((player, a));
+    }
+}
+
+fn act_tick(host: &mut dyn ServerHost) {
+    let acts = ACTS.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default();
+    for (me, act) in acts {
+        let Some((dim, pos)) = VIEWERS.lock().ok().and_then(|v| v.get(&me).cloned()) else { continue };
+        match act {
+            Act::Closed => {
+                if let Ok(mut v) = VIEWERS.lock() {
+                    v.remove(&me);
+                }
                 continue;
             }
-            let went = pipes::move_at(host, level, &net.dim, (from.pos, side_of(from.face)), (to.pos, side_of(to.face)), left.min(room[i]));
-            left -= went.min(left);
-            room[i] -= went.min(room[i]);
-            total += u64::from(went);
-        }
-    }
-    total
-}
-
-// ---- The menu ----
-
-const PER_PAGE: usize = 45;
-const INFO: usize = 45;
-const BACK: usize = 48;
-const NEXT: usize = 50;
-const LINK: usize = 53;
-
-/// Who has which shrine's menu open: its window, the shrine and the page.
-static VIEWERS: LazyLock<Mutex<HashMap<u128, (i32, String, [i32; 3], usize)>>> = LazyLock::new(Default::default);
-
-fn shown(host: &dyn ServerHost, id: &str, name: &str, lore: &[String]) -> Option<ItemStack> {
-    let mut stack = crate::stack_of(host, id).or_else(|| crate::stack_of(host, "minecraft:paper"))?;
-    let lore: Vec<Text> = lore.iter().map(|l| Text::literal(l.clone())).collect();
-    let _ = stack.set_display(host, Some(&Text::literal(name.to_owned())), &lore);
-    Some(stack)
-}
-
-fn rate_text(rate: u32) -> String {
-    crate::shrine::grouped(u64::from(rate))
-}
-
-fn items(host: &dyn ServerHost, dim: &str, pos: [i32; 3], page: usize) -> Vec<Option<ItemStack>> {
-    let net = with_nets(host, |all| (all.iter().find(|n| n.dim == dim && n.pos == pos).cloned(), false)).flatten();
-    let links = net.map(|n| n.links).unwrap_or_default();
-    let level = host.level(dim);
-    let mut out: Vec<Option<ItemStack>> = vec![None; 54];
-    for (slot, l) in links.iter().skip(page * PER_PAGE).take(PER_PAGE).enumerate() {
-        let block = level.and_then(|lv| crate::block_at(host, lv, l.pos)).unwrap_or_default();
-        let id = block.split('[').next().unwrap_or_default().to_owned();
-        let mode = match l.mode {
-            Mode::Insert => "§aInsert",
-            Mode::Extract => "§cExtract",
-        };
-        out[slot] = shown(host, &id, &format!("§f{} §7{}, {}, {}", short(&block), l.pos[0], l.pos[1], l.pos[2]), &[
-            mode.to_owned(),
-            format!("§7Rate: §f{} FE/t", rate_text(l.rate)),
-            format!("§7Priority: §f{}", l.priority),
-            "§8Left: insert/extract  Right: rate".to_owned(),
-            "§8Shift-left: priority  Shift-right: unlink".to_owned(),
-        ]);
-    }
-    let moved = MOVED.lock().ok().and_then(|m| m.get(&(dim.to_owned(), pos)).map(|e| e.1)).unwrap_or(0);
-    let ins = links.iter().filter(|l| l.mode == Mode::Insert).count();
-    out[INFO] = shown(host, "minecraft:nether_star", "§bFaith Shrine", &[
-        format!("§7Linked: §f{} §7({} insert, {} extract)", links.len(), ins, links.len() - ins),
-        format!("§7Moved: §f{} FE/s", crate::shrine::grouped(moved)),
-        format!("§7Reach: §f{RANGE} blocks"),
-    ]);
-    if page > 0 {
-        out[BACK] = shown(host, "minecraft:arrow", "§fBack", &[]);
-    }
-    if links.len() > (page + 1) * PER_PAGE {
-        out[NEXT] = shown(host, "minecraft:arrow", "§fNext", &[]);
-    }
-    out[LINK] = shown(host, "minecraft:chain", "§fLink blocks", &[
-        "§7Sneak + right-click the shrine,".to_owned(),
-        "§7then sneak + right-click energy blocks".to_owned(),
-    ]);
-    out
-}
-
-fn open(host: &mut dyn ServerHost, player: u128, dim: &str, pos: [i32; 3], page: usize) {
-    let list = items(host, dim, pos, page);
-    if let Ok(Some(window)) = host.open_menu(player, 6, Text::literal("Faith Shrine"), list, MenuReplace::CloseFirst)
-        && let Ok(mut v) = VIEWERS.lock()
-    {
-        v.insert(player, (window, dim.to_owned(), pos, page));
-    }
-}
-
-pub fn menu_clicked(host: &mut dyn ServerHost, event: &mod_api::MenuClickedEvent) {
-    let Some((window, dim, pos, page)) = VIEWERS.lock().ok().and_then(|v| v.get(&event.uuid).cloned()) else { return };
-    if window != event.window || event.slot < 0 {
-        return;
-    }
-    let slot = event.slot as usize;
-    let shift = event.mode == 1;
-    let right = event.button == 1;
-    let mut page = page;
-    match slot {
-        BACK => page = page.saturating_sub(1),
-        NEXT => page += 1,
-        LINK => {
-            let now = crate::ticks();
-            if let Ok(mut l) = LINKING.lock() {
-                l.insert(event.uuid, (dim.clone(), pos, now + LINK_SECONDS * 20));
+            Act::Toggle(kind, at) => {
+                let Some(level) = host.level(&dim) else { continue };
+                let near = in_reach(pos, at) && crate::block_at(host, level, at).is_some_and(|b| crate::faces::is_head(&b));
+                let sources: Vec<Pos> = all(host).iter().filter(|n| n.dim == dim && is_source(host, n)).map(|n| n.pos).collect();
+                with_nets(host, |nets| {
+                    let done = match kind {
+                        Kind::Shrine => toggle_join(nets, me, &dim, pos, at, &sources),
+                        _ => toggle_head(nets, me, &dim, pos, at, near),
+                    };
+                    ((), done)
+                });
             }
-            bar(host, event.uuid, "Linking: sneak + right-click energy blocks to link or unlink them".to_owned());
         }
-        n if n < PER_PAGE => {
-            let i = page * PER_PAGE + n;
-            with_net(host, &dim, pos, |net| {
-                let Some(l) = net.links.get_mut(i) else { return ((), false) };
-                match (shift, right) {
-                    (false, false) => l.mode = if l.mode == Mode::Insert { Mode::Extract } else { Mode::Insert },
-                    (false, true) => {
-                        let at = RATES.iter().position(|r| *r == l.rate).map_or(0, |p| (p + 1) % RATES.len());
-                        l.rate = RATES[at];
-                    }
-                    (true, false) => l.priority = if l.priority >= MAX_PRIORITY { -MAX_PRIORITY } else { l.priority + 1 },
-                    (true, true) => {
-                        net.links.remove(i);
-                    }
-                }
-                ((), true)
-            });
-        }
-        _ => return,
-    }
-    if let Ok(mut v) = VIEWERS.lock()
-        && let Some(e) = v.get_mut(&event.uuid)
-    {
-        e.3 = page;
-    }
-    let list = items(host, &dim, pos, page);
-    let _ = host.menu_set_items(event.uuid, window, list);
-}
-
-pub fn menu_closed(event: &mod_api::MenuClosedEvent) {
-    if let Ok(mut v) = VIEWERS.lock()
-        && v.get(&event.uuid).is_some_and(|e| e.0 == event.window)
-    {
-        v.remove(&event.uuid);
+        show(host, me);
     }
 }
 
-/// Each second: open menus show the shrine as it is now.
-pub fn refresh(host: &mut dyn ServerHost) {
-    let open: Vec<(u128, (i32, String, [i32; 3], usize))> =
-        VIEWERS.lock().map(|v| v.iter().map(|(k, e)| (*k, e.clone())).collect()).unwrap_or_default();
-    for (player, (window, dim, pos, page)) in open {
-        let list = items(host, &dim, pos, page);
-        let _ = host.menu_set_items(player, window, list);
+/// Joins or parts the shrine at `pos` and the one at `at`: one of them is a source, the other isn't.
+fn toggle_join(nets: &mut [Net], me: u128, dim: &str, pos: Pos, at: Pos, sources: &[Pos]) -> bool {
+    let (far, source) = match (sources.contains(&pos), sources.contains(&at)) {
+        (true, false) => (at, pos),
+        (false, true) => (pos, at),
+        _ => return false,
+    };
+    if !nets.iter().any(|n| n.dim == dim && n.pos == source && n.owner == me) {
+        return false;
     }
+    let Some(net) = nets.iter_mut().find(|n| n.dim == dim && n.pos == far && n.owner == me) else { return false };
+    net.source = if net.source == Some(source) { None } else { Some(source) };
+    true
+}
+
+/// Links or unlinks the shrine at `pos` and the controller or connector at `at`.
+fn toggle_head(nets: &mut [Net], me: u128, dim: &str, pos: Pos, at: Pos, near: bool) -> bool {
+    let Some(net) = nets.iter_mut().find(|n| n.dim == dim && n.pos == pos && n.owner == me) else { return false };
+    if let Some(i) = net.heads.iter().position(|h| *h == at) {
+        net.heads.remove(i);
+    } else if near && net.heads.len() < MAX_HEADS {
+        net.heads.push(at);
+    } else {
+        return false;
+    }
+    true
 }
 
 pub fn item_lines() -> Vec<String> {
     vec![
-        "§7A wireless energy controller, after XNet's".to_owned(),
-        "§7Sneak + right-click it, then sneak + right-click".to_owned(),
-        "§7energy blocks to link them; right-click for its menu".to_owned(),
-        format!("§8Reach {RANGE} blocks, up to {} FE/t a link", rate_text(RATES[RATES.len() - 1])),
+        "§7One inside your Faith Altar sends power and storage".to_owned(),
+        "§7to your other shrines, however far".to_owned(),
+        format!("§7Links Universal Controllers and Connectors within {REACH} blocks"),
+        format!("§8Each far shrine: 1 ☆E every {} minutes", UPKEEP_SECONDS / 60),
+        format!("§8Use a Max Doll Point on it: a ☆E Point for {POINT_COST} ☆E"),
     ]
 }
 
@@ -449,30 +524,51 @@ pub fn item_lines() -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn link(pos: i32, mode: Mode, priority: i32) -> Link {
-        Link { pos: [pos, 0, 0], face: [0, 1, 0], mode, priority, rate: DEFAULT_RATE }
+    const OW: &str = "minecraft:overworld";
+
+    fn net(x: i32) -> Net {
+        Net { dim: OW.into(), pos: [x, 64, 0], owner: 7, source: None, heads: vec![] }
     }
 
     #[test]
-    fn nets_are_kept_as_written() {
-        let nets = vec![
-            Net { dim: "minecraft:overworld".into(), pos: [1, 64, -3], links: vec![link(5, Mode::Extract, 2), link(-7, Mode::Insert, -1)] },
-            Net { dim: "minecraft:the_nether".into(), pos: [0, 0, 0], links: vec![] },
-        ];
+    fn nets_are_kept_as_written_and_old_ones_are_read() {
+        let nets = vec![net(1), Net { source: Some([1, 64, 0]), heads: vec![[-9, 60, 4], [2, 3, 4]], ..net(900) }];
         assert_eq!(decode(&encode(&nets)), nets);
+        let old = decode("S\tminecraft:overworld\t1\t2\t-3\nL\t5\t0\t0\t0\t1\t0\text\t2\t10000\n");
+        assert_eq!(old, [Net { pos: [1, 2, -3], owner: 0, ..net(0) }]);
     }
 
     #[test]
-    fn highest_priority_goes_first() {
-        let links = vec![link(1, Mode::Insert, 0), link(2, Mode::Insert, 5), link(3, Mode::Extract, 1), link(4, Mode::Insert, 5)];
-        let order: Vec<i32> = by_priority(&links, Mode::Insert).iter().map(|l| l.pos[0]).collect();
-        assert_eq!(order, vec![2, 4, 1]);
-        assert_eq!(by_priority(&links, Mode::Extract).len(), 1);
+    fn a_far_shrine_joins_only_a_source_and_only_its_owners() {
+        let mut nets = vec![net(1), net(900), net(1800), Net { owner: 8, ..net(50) }];
+        let sources = [[1, 64, 0]];
+        assert!(toggle_join(&mut nets, 7, OW, [900, 64, 0], [1, 64, 0], &sources));
+        assert!(joins(&nets[1], &nets[0]) && !joins(&nets[0], &nets[1]));
+        // From the source's own screen, too; again parts them.
+        assert!(toggle_join(&mut nets, 7, OW, [1, 64, 0], [1800, 64, 0], &sources) && joins(&nets[2], &nets[0]));
+        assert!(toggle_join(&mut nets, 7, OW, [1, 64, 0], [900, 64, 0], &sources) && !joins(&nets[1], &nets[0]));
+        assert!(!toggle_join(&mut nets, 7, OW, [900, 64, 0], [1800, 64, 0], &sources));
+        assert!(!toggle_join(&mut nets, 8, OW, [50, 64, 0], [1, 64, 0], &sources));
+        assert!(!toggle_join(&mut nets, 7, OW, [1, 64, 0], [50, 64, 0], &sources));
     }
 
     #[test]
-    fn reach_is_a_box() {
-        assert!(in_range([0, 0, 0], [RANGE, -RANGE, 3]));
-        assert!(!in_range([0, 0, 0], [RANGE + 1, 0, 0]));
+    fn heads_link_near_by_and_a_few_only() {
+        let mut nets = vec![net(0)];
+        assert!(in_reach([0, 0, 0], [REACH, -REACH, 3]) && !in_reach([0, 0, 0], [REACH + 1, 0, 0]));
+        assert!(!toggle_head(&mut nets, 7, OW, [0, 64, 0], [1, 1, 1], false));
+        assert!(!toggle_head(&mut nets, 8, OW, [0, 64, 0], [1, 1, 1], true));
+        for i in 0..MAX_HEADS as i32 {
+            assert!(toggle_head(&mut nets, 7, OW, [0, 64, 0], [i, 1, 1], true));
+        }
+        assert!(!toggle_head(&mut nets, 7, OW, [0, 64, 0], [99, 1, 1], true));
+        assert!(toggle_head(&mut nets, 7, OW, [0, 64, 0], [3, 1, 1], false));
+        assert_eq!(nets[0].heads.len(), MAX_HEADS - 1);
+    }
+
+    #[test]
+    fn chunks_are_held_once_each_and_never_too_many() {
+        assert_eq!(chunks([[0, 0, 0], [15, 0, 15], [-1, 0, 0]]), [[0, 0], [-1, 0]]);
+        assert_eq!(chunks((0..200).map(|i| [i * 16, 0, 0])).len(), MAX_CHUNKS);
     }
 }

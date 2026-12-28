@@ -83,10 +83,10 @@ impl mod_api::Hooks for Mod {
         backpack::draw_worn(host, event);
     }
 
-    /// The one on a player's back, opened in their own tick, when their level is in place.
-    fn player_tick_post(&self, host: HostSide<'_>, event: &mut mod_api::PlayerTickPostEvent) {
+    /// The backpacks asked for, opened once their player's level has ticked.
+    fn level_tick_post(&self, host: HostSide<'_>, _: &mut mod_api::LevelTickPostEvent) {
         if let HostSide::Server(host) = host {
-            backpack::player_tick(host, event.player);
+            backpack::level_tick(host);
         }
     }
 

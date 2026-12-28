@@ -32,6 +32,14 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.28.0"
+published = "2026-12-29"
+game = "26.3"
+file = "kappa_tech-0.28.0.hmod"
+sha256 = "ed1850731e1d0ba07e60a6461974f937a1309bcaa486ea302427272604a1f53b"
+changelog = "Faith Shrines join into networks; the Universal Connector and its ports; double chests on the network; the terminal has two pages (store and tools) and tabs for machines."
+
+[[versions]]
 version = "0.27.0"
 published = "2026-12-27"
 game = "26.3"

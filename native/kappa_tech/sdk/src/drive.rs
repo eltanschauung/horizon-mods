@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use mod_api::{Compound, Host, ItemStack, Tag};
+use std::sync::Mutex;
+
+use mod_api::{Compound, Host, HostTransaction, ItemPlace, ItemResource, ItemStack, ServerHost, Tag};
 
 /// A drive: its item, name, how many items and kinds it holds, the letter a rack's look gives it
 /// and the sprites drawn on the shelves: its face and its sides.
@@ -128,6 +130,59 @@ pub fn with_contents(host: &dyn Host, mut stack: ItemStack, list: &[(ItemStack, 
     patch.insert("minecraft:custom_data".into(), Tag::Compound(data));
     stack.apply_components(&patch).ok()?;
     Some(stack)
+}
+
+/// Drives crafted from a drive that held something: the crafter, the new drive's item, the old one.
+static CRAFTED: Mutex<Vec<(u128, String, ItemStack)>> = Mutex::new(Vec::new());
+
+/// A bigger drive was crafted round a smaller one: what that held goes into the new one, on this
+/// tick's end (the craft itself can't be changed from here).
+pub fn crafted(host: &dyn Host, event: &mod_api::ItemCraftedEvent<'_>) {
+    let made = event.stack.item().id(host);
+    if drive(&made).is_none() {
+        return;
+    }
+    for old in event.inputs.iter().flatten() {
+        if drive(&old.item().id(host)).is_some()
+            && !contents(host, old).is_empty()
+            && let Ok(mut c) = CRAFTED.lock()
+        {
+            c.push((event.player, made.clone(), old.clone()));
+        }
+    }
+}
+
+/// Fills the drives just crafted. One that is nowhere on its crafter leaves them the old drive.
+pub fn tick(host: &mut dyn ServerHost) {
+    let made = CRAFTED.lock().map(|mut c| std::mem::take(&mut *c)).unwrap_or_default();
+    for (player, item, old) in made {
+        let Some(p) = host.player(player) else { continue };
+        let list = contents(&*host, &old);
+        let cursor = p.container_menu(&*host).map(|menu| ItemPlace::PlayerCursor { menu });
+        let places = cursor.into_iter().chain((0..36).map(|slot| ItemPlace::PlayerSlot { player, slot }));
+        let mut done = false;
+        for place in places {
+            let Some(now) = place.stack(host) else { continue };
+            if now.item().id(&*host) != item || !contents(&*host, &now).is_empty() {
+                continue;
+            }
+            let Some(full) = with_contents(&*host, now.clone(), &list) else { break };
+            done = host
+                .transaction(|host, tx| {
+                    let took = place.extract(host, tx, &ItemResource::of(&now), 1);
+                    let put = place.insert(host, tx, &ItemResource::of(&full), 1);
+                    if took == 1 && put == 1 { Ok(()) } else { Err(()) }
+                })
+                .is_ok();
+            break;
+        }
+        if !done
+            && let Some(level) = p.level(&*host)
+            && let Some(at) = p.entity().position(&*host)
+        {
+            crate::drop_stack(host, level, at.map(|v| v.floor() as i32), old);
+        }
+    }
 }
 
 /// How many items `list` holds.
