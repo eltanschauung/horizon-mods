@@ -46,6 +46,30 @@ pub fn take_owed_food(player: u128) -> f32 {
 static CAST_SEEN: LazyLock<Mutex<HashSet<u128>>> = LazyLock::new(Default::default);
 static EFFECTS_SEEN: LazyLock<Mutex<HashMap<u128, HashSet<String>>>> = LazyLock::new(Default::default);
 
+/// Suika's giant also takes a whole level, or two of VEXP first: those who just became one and owe
+/// it, and those who couldn't pay.
+const GIANT: &str = "lunatic:gigantification";
+pub const GIANT_STEPS: u32 = 20;
+static OWES_LEVEL: LazyLock<Mutex<HashSet<u128>>> = LazyLock::new(Default::default);
+static NO_LEVEL: LazyLock<Mutex<HashSet<u128>>> = LazyLock::new(Default::default);
+
+/// Whether `player` just became a giant and hasn't paid the level for it.
+pub fn take_owed_level(player: u128) -> bool {
+    OWES_LEVEL.lock().is_ok_and(|mut o| o.remove(&player))
+}
+
+/// Whether `player` has a level, or the VEXP for one.
+pub fn set_level(player: u128, has: bool) {
+    if let Ok(mut n) = NO_LEVEL.lock() {
+        if has { n.remove(&player) } else { n.insert(player) };
+    }
+}
+
+/// Whether the caster can't pay a giant's level.
+pub fn caster_lacks_level() -> bool {
+    CASTER.lock().ok().and_then(|c| *c).is_some_and(|p| !is_free(p) && NO_LEVEL.lock().is_ok_and(|n| n.contains(&p)))
+}
+
 /// Whether the caster is flying now: a giant can't be made in the air.
 pub fn caster_flying() -> bool {
     CASTER.lock().ok().and_then(|c| *c).is_some_and(crate::flying_now)
@@ -69,10 +93,26 @@ pub fn caster(player: u128) -> bool {
     awake(player)
 }
 
+/// Who pays nothing for a spell (Lunatic's `/lunatic cost off`, or creative).
+static FREE: LazyLock<Mutex<HashSet<u128>>> = LazyLock::new(Default::default);
+
+pub fn set_free(player: u128, free: bool) {
+    if let Ok(mut f) = FREE.lock() {
+        if free { f.insert(player) } else { f.remove(&player) };
+    }
+}
+
+fn is_free(player: u128) -> bool {
+    FREE.lock().is_ok_and(|f| f.contains(&player))
+}
+
 /// Whether the cost of a spell of `points` can be paid. `None`: the heart is asleep and the
 /// engine's own price stands; `Some(None)`: it can; `Some(Some(why))`: it cannot.
 pub fn check(points: i32, food: i32, saturation: f32) -> Option<Option<String>> {
     let player = (*CASTER.lock().ok()?)?;
+    if is_free(player) {
+        return Some(None);
+    }
     let s = SERVER.lock().ok()?;
     let f = s.fliers.get(&player)?;
     if !f.heart.awake {
@@ -95,6 +135,9 @@ pub fn check(points: i32, food: i32, saturation: f32) -> Option<Option<String>> 
 /// paying to the engine (asleep, or the heart would not pay).
 pub fn pay(points: i32) -> Option<f32> {
     let player = (*CASTER.lock().ok()?)?;
+    if is_free(player) {
+        return Some(0.0);
+    }
     let stats = roster::stats(characters::of(player).as_deref());
     let mut s = SERVER.lock().ok()?;
     let f = s.fliers.get_mut(&player)?;
@@ -127,6 +170,9 @@ fn lengthened(ticks: u32) -> u32 {
 /// A cast running (giant, tiny): its new length, once, when the heart is awake as it starts.
 pub fn cast_longer(player: u128, id: &str, ticks: u32, awake: bool) -> Option<u32> {
     let first = CAST_SEEN.lock().is_ok_and(|mut s| s.insert(player));
+    if first && id == GIANT && !is_free(player) {
+        OWES_LEVEL.lock().ok().map(|mut o| o.insert(player));
+    }
     (first && awake && !NOT_LONGER.contains(&id)).then(|| lengthened(ticks))
 }
 
@@ -161,6 +207,20 @@ mod tests {
         assert_eq!(after_meal(20, 5.0, 2.0), (20, 3.0));
         assert_eq!(after_meal(20, 1.0, 2.5), (18, 0.0));
         assert_eq!(after_meal(1, 0.0, 3.0), (0, 0.0));
+    }
+
+    #[test]
+    fn a_giant_owes_one_level() {
+        cast_longer(8, GIANT, 400, false);
+        cast_longer(8, GIANT, 400, false);
+        assert!(take_owed_level(8) && !take_owed_level(8));
+        cast_over(8);
+        cast_longer(8, "lunatic:miniaturization", 600, false);
+        assert!(!take_owed_level(8));
+        set_free(8, true);
+        cast_over(8);
+        cast_longer(8, GIANT, 400, false);
+        assert!(!take_owed_level(8));
     }
 
     #[test]

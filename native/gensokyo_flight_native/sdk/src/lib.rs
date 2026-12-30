@@ -5,7 +5,8 @@
 mod ban;
 mod boost;
 mod spare;
-mod wolf;
+mod vexp_rest;
+pub mod wolf;
 pub mod spells;
 pub mod characters;
 mod heart;
@@ -50,7 +51,13 @@ pub const AWAKE_TAG: &str = "gensokyo_flight.heart_awake";
 /// On each player flying under their heart now: Kappa Tech and Alice Dolls make the FE and
 /// Puppeteer specials half again as strong.
 pub const HEART_ON_TAG: &str = "gensokyo_flight.heart_on";
+/// On Daiyousei in her Fairy Mist with an awake heart (Lunatic's spell): she flies anywhere, a
+/// quarter faster, until it lifts; for no PE in Gensokyo, at the usual cost elsewhere.
+const MIST_TAG: &str = "gensokyo_flight.mist";
+const MIST_SPEED: f32 = 1.25;
 /// On a rabbit who turned her charged leap off (Lunatic's Charged Leap spell).
+/// On a player whom something pulls along (Touhou Items' anchor): their flight keeps its hands off.
+const HAULED_TAG: &str = "gensokyo_flight.hauled";
 const LEAP_OFF_TAG: &str = "gensokyo_flight.leap_off";
 
 impl Special {
@@ -63,6 +70,7 @@ impl Special {
 
 const STATE: &str = "gensokyo_flight_native:state";
 const KEYS: &str = "gensokyo_flight_native:keys";
+const BREATHE: &str = "gensokyo_flight_native:breathe";
 
 #[derive(Default)]
 struct Mod;
@@ -75,6 +83,8 @@ struct Flier {
     last: Option<[f64; 3]>,
     armor: f64,
     sent: u64,
+    /// Meiling holding her use key, both hands empty.
+    breathing: bool,
 }
 
 #[derive(Default)]
@@ -98,29 +108,40 @@ static GROUNDLESS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Default::defaul
 static FOCUSED: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Default::default);
 static SPECIALS: LazyLock<Mutex<HashMap<i32, Special>>> = LazyLock::new(Default::default);
 static TICKS: AtomicU64 = AtomicU64::new(0);
-/// Entity ids: how much harder each player's danmaku strikes, from their heart.
+/// Entity ids: how much harder each player's danmaku strikes, from their heart, once it is awake:
+/// the fuller it is the more, flying or not.
 static HEARTFELT: LazyLock<Mutex<HashMap<i32, f32>>> = LazyLock::new(Default::default);
-/// Lunatic's character weapons and Reisen's gun: each hit with one held spends a little PE for a
+/// Lunatic's character weapons, Reisen's gun and the danmaku casters of both mods: each hit with one held spends a little PE for a
 /// little more damage, in heart flight or out, until the heart runs dry and has to refill.
-const PE_ITEMS: [&str; 5] = ["lunatic:yuuka_parasol", "lunatic:lampad_torch", "lunatic:hauchiwa_fan", "thkaguyamod:reisen_gun", "lunatic:patchouli_grimoire"];
+const PE_ITEMS: [&str; 28] = ["thkaguyamod:hakurei_gohei", "thkaguyamod:miko_stick", "lunatic:miko_stick", "lunatic:purification_rod", "thkaguyamod:homing_amulet", "thkaguyamod:diffusion_amulet", "thkaguyamod:spiritual_strike_talisman", "thkaguyamod:kappa_water_pistol", "arcadiandream:bomb_item", "thkaguyamod:bomb_item", "thkaguyamod:third_eye", "lunatic:suwako_iron_ring", "lunatic:tenshi_keystone_drill", "lunatic:iku_ribbon", "lunatic:ran_shikigami_card", "lunatic:kogasa_parasol", "lunatic:yuuka_parasol", "lunatic:lampad_torch", "lunatic:hauchiwa_fan", "lunatic:reisen_gun", "lunatic:patchouli_grimoire", "lunatic:alice_grimoire", "lunatic:nue_trident", "lunatic:throwing_knives", "lunatic:murasa_anchor", "lunatic:yuyuko_fan", "lunatic:roukanken", "kappa_tech:upgraded_kappa_wrench"];
 const PE_ITEM_BONUS: f32 = 0.05;
 const PE_ITEM_COST: f32 = 0.5;
 /// Entity ids holding one with PE to give, and their hits since the last tick.
 static PE_ARMED: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Default::default);
-static PE_HITS: LazyLock<Mutex<Vec<i32>>> = LazyLock::new(Default::default);
+/// The second is whether the hit used the charge up.
+static PE_HITS: LazyLock<Mutex<Vec<(i32, bool)>>> = LazyLock::new(Default::default);
 /// Damage charging for those weapons: ticks the use key has been held down since the last hit, up
 /// to [`CHARGE_TICKS`], for up to [`CHARGE_BONUS`] more damage, while the heart is working. Let go,
 /// the charge stays until the next hit; it builds only while held, as the doll's off-hand fire.
 const CHARGE_TICKS: u32 = 40;
 const CHARGE_BONUS: f32 = 0.5;
+/// Junko charges danmaku this much further.
+const JUNKO: &str = "lunatic:junko";
+const MEILING: &str = "lunatic:hong_meiling";
+const JUNKO_CHARGE: f32 = 0.15;
+/// A VEXP heart charges further, but on Virtual Experience, or experience: [`VEXP_CHARGE_STEP`]
+/// ticks of it at a time. With neither it charges nothing.
+const VEXP_CHARGE: f32 = 0.25;
+const VEXP_CHARGE_STEP: u32 = 10;
 /// A held use key repeats its click every few ticks: a gap longer than this is a let-go.
 const HOLD_GAP: u64 = 6;
 /// Per player: the tick of their last use click with one of those weapons.
 static USE_CLICKS: LazyLock<Mutex<HashMap<u128, u64>>> = LazyLock::new(Default::default);
 /// Momiji's Wolf Shield (Lunatic's spell asks for it with [`SHIELD_ASK_TAG`]): for
-/// [`SHIELD_TICKS`] it blocks all harm, for half her heart's PE and some saturation; while it is
-/// up each hit she lands costs [`SHIELD_HIT_SHARE`] of her heart, and with nothing to pay she
-/// can't strike.
+/// [`SHIELD_TICKS`] it blocks all harm while raised, for half her heart's PE and some saturation.
+/// She can strike with it raised. While it is up the hits she lands and the hits it blocks cost
+/// experience (VEXP first) and saturation; with neither to pay she can't strike, and it is no more
+/// than a common shield. An awake heart lets her walk at full speed behind it, for PE and food. Sneak and strike rams with it ([`wolf::ram`]).
 const SHIELD_ASK_TAG: &str = "gensokyo_flight.wolf_shield";
 /// On a player whose heart can pay a spell shot's PE now (Touhou Items reads it for Seiga's
 /// danmaku); a shot that used it asks for the PE with [`PE_SPEND_TAG`].
@@ -130,18 +151,34 @@ const PE_SPEND_TAG: &str = "gensokyo_flight.pe_spend";
 /// as `gensokyo_flight.pe_cost.<tenths>` (Patchouli's Grimoire's cards).
 const PE_LEVEL_TAG: &str = "gensokyo_flight.pe_level.";
 const PE_COST_TAG: &str = "gensokyo_flight.pe_cost.";
+/// Whole PE a full heart holds, as `gensokyo_flight.pe_max.<n>`.
+const PE_MAX_TAG: &str = "gensokyo_flight.pe_max.";
 const SHIELD_TICKS: u64 = 600;
 const SHIELD_SHARE: f32 = 0.5;
-const SHIELD_HIT_SHARE: f32 = 0.05;
+/// What a tick's hits cost, or a block: tenths of VEXP (or twentieths of a level), and exhaustion.
+const SHIELD_HIT_STEPS: u32 = 4;
+const SHIELD_HIT_EXHAUSTION: f32 = 2.0;
+/// One block is paid for this many ticks of harm, as a hit spares anyone from the next: fire and
+/// the like strike every tick.
+const SHIELD_BLOCK_GAP: u64 = 10;
+/// PE a second of walking behind the raised shield.
+const SHIELD_WALK_PE: f32 = 0.5;
+/// Exhaustion a second of it, about a sprint's.
+const SHIELD_WALK_EXHAUSTION: f32 = 0.6;
 /// Exhaustion as the shield rises: two food points (saturation first).
 const SHIELD_EXHAUSTION: f32 = 8.0;
 /// Entity ids under the shield, and until which tick.
 static SHIELDED: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Default::default);
-/// Of those, the ones whose heart can pay for a strike now.
+/// Of those, the ones who can pay for a strike or a block now.
 static SHIELD_STRIKE: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Default::default);
 /// Shielded players raising their Wolf Shield this tick: only then does it block.
 static RAISED: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Default::default);
+/// Those whose last hit could not be paid, until which tick they can't strike.
+static SHIELD_BROKE: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Default::default);
 static SHIELD_HITS: LazyLock<Mutex<Vec<i32>>> = LazyLock::new(Default::default);
+/// Who blocked something since the last tick, and until which tick each has paid for blocking.
+static SHIELD_BLOCKS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Default::default);
+static BLOCKS_PAID: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Default::default);
 
 fn never_blocked(damage_type: &str) -> bool {
     matches!(damage_type, "minecraft:out_of_world" | "minecraft:generic_kill")
@@ -150,8 +187,22 @@ fn never_blocked(damage_type: &str) -> bool {
 static CHARGES: LazyLock<Mutex<HashMap<i32, u32>>> = LazyLock::new(Default::default);
 static CHARGED: LazyLock<Mutex<HashMap<i32, f32>>> = LazyLock::new(Default::default);
 
-fn charge_share(ticks: u32) -> f32 {
-    CHARGE_BONUS * ticks.min(CHARGE_TICKS) as f32 / CHARGE_TICKS as f32
+/// How much further than the rest `character`, with a heart of `special`, charges.
+fn charge_more(character: Option<&str>, special: Special) -> f32 {
+    (if character == Some(JUNKO) { JUNKO_CHARGE } else { 0.0 }) + if special == Special::Vexp { VEXP_CHARGE } else { 0.0 }
+}
+
+fn charge_share(ticks: u32, more: f32) -> f32 {
+    (CHARGE_BONUS + more) * ticks.min(CHARGE_TICKS) as f32 / CHARGE_TICKS as f32
+}
+
+/// Whether `stack`, item `id`, is one of those weapons: Eirin's Longbow is a vanilla bow, marked.
+fn pe_item(stack: &mod_api::ItemStack, id: &str) -> bool {
+    PE_ITEMS.contains(&id)
+        || id == "minecraft:bow"
+            && stack.components().is_some_and(|c| {
+                matches!(c.as_nbt().get(&"minecraft:custom_data".into()), Some(mod_api::Tag::Compound(d)) if d.get(&"lunatic_longbow".into()).is_some())
+            })
 }
 
 fn holds_pe_item(host: &dyn ServerHost, entity: mod_api::EntityRef) -> bool {
@@ -159,13 +210,61 @@ fn holds_pe_item(host: &dyn ServerHost, entity: mod_api::EntityRef) -> bool {
     [mod_api::EquipmentSlot::MainHand, mod_api::EquipmentSlot::OffHand].into_iter().any(|slot| {
         living
             .equipment(host, slot)
-            .is_some_and(|s| PE_ITEMS.contains(&s.item().id(host).as_str()))
+            .is_some_and(|s| pe_item(&s, &s.item().id(host)))
     })
 }
+
+/// The melee ones and the knives, which are drawn back on their own: held, they charge nothing here.
+const UNCHARGED: [&str; 4] = ["lunatic:throwing_knives", "lunatic:murasa_anchor", "lunatic:tenshi_keystone_drill", "lunatic:roukanken"];
+/// Iku's Ribbon charges its wind and not its lash. Touhou Items reads how far, in tenths, from this tag.
+const RIBBON: &str = "lunatic:iku_ribbon";
+const CHARGED_TAG: &str = "gensokyo_flight.charged.";
+/// And Reisen's gun, for its scoped shots.
+const GUN: &str = "lunatic:reisen_gun";
+/// Entity ids holding the ribbon.
+static RIBBONS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Default::default);
+
+/// Whether a hit uses the charge up, and is the stronger for it.
+fn takes_charge(melee: bool, ribbon: bool) -> bool {
+    !(melee && ribbon)
+}
+
+/// The weapon that charges: the main hand's first.
+fn charging_item(host: &dyn ServerHost, entity: mod_api::EntityRef) -> Option<String> {
+    let living = host.living(entity)?;
+    [mod_api::EquipmentSlot::MainHand, mod_api::EquipmentSlot::OffHand]
+        .into_iter()
+        .filter_map(|slot| living.equipment(host, slot))
+        .find(|s| pe_item(s, &s.item().id(host)))
+        .map(|s| s.item().id(host).to_string())
+}
 const LEAP_MIN: u8 = 4;
-const LEAP_MAX: u8 = 20;
-const LEAP_BASE: f32 = 0.45;
-const LEAP_PER: f32 = 0.0175;
+const LEAP_MAX: u8 = 14;
+const LEAP_BASE: f32 = 0.5;
+const LEAP_PER: f32 = 0.0465;
+/// How much a full leap also pushes her ahead, forward held.
+const LEAP_AHEAD: f32 = 0.7;
+/// Reisen leaps weaker than Tewi: five blocks to her seven.
+const REISEN_LEAP: f32 = 0.83;
+/// A rabbit with her leap on lands unharmed from as high as it takes her, in blocks.
+const LEAP_LANDS: f64 = 9.0;
+
+/// The leap up and ahead of `charge` ticks held.
+fn leap_of(charge: u8, forward: bool, perk: Perk) -> [f32; 2] {
+    let ahead = if forward { LEAP_AHEAD * f32::from(charge) / f32::from(LEAP_MAX) } else { 0.0 };
+    let share = if perk == Perk::Reisen { REISEN_LEAP } else { 1.0 };
+    [(LEAP_BASE + LEAP_PER * f32::from(charge)) * share, ahead * share]
+}
+
+/// The rabbits with their leap on.
+static LEAPERS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Default::default);
+
+/// On whom nothing costs (Lunatic's `/lunatic cost off`): their heart as a creative one's.
+const NO_COST_TAG: &str = "lunatic.no_cost";
+
+fn costless(host: &dyn ServerHost, p: PlayerRef) -> bool {
+    is_creative(host, p) || p.entity().tags(host).unwrap_or_default().iter().any(|t| t == NO_COST_TAG)
+}
 
 /// Each player's heart, kept with them: its PE (below 0 in debt) and whether it has woken.
 static KEPT: AttachmentType<(f32, bool)> = AttachmentType {
@@ -341,6 +440,10 @@ fn is_creative(host: &dyn ServerHost, p: PlayerRef) -> bool {
     matches!(p.game_mode(host), Some(GameMode::Creative))
 }
 
+fn in_mist(host: &dyn ServerHost, p: PlayerRef) -> bool {
+    p.entity().tags(host).unwrap_or_default().iter().any(|t| t == MIST_TAG)
+}
+
 /// Into the air, or back down.
 fn set_flying(host: &mut dyn ServerHost, p: PlayerRef, on: bool, stats: &Stats) {
     let Some(mut a) = p.abilities(host) else {
@@ -392,9 +495,11 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
     let mut armed = HashSet::new();
     let mut strike = HashSet::new();
     let shield_hits: Vec<i32> = SHIELD_HITS.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
+    let shield_blocks: HashSet<i32> = SHIELD_BLOCKS.lock().map(|mut b| std::mem::take(&mut *b)).unwrap_or_default();
     let mut charged = HashMap::new();
+    let mut ribbons = HashSet::new();
     let mut charges = CHARGES.lock().map(|c| c.clone()).unwrap_or_default();
-    let hits: Vec<i32> = PE_HITS.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
+    let hits: Vec<(i32, bool)> = PE_HITS.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
     let Ok(mut s) = SERVER.lock() else { return };
     let online: HashSet<u128> = players.iter().map(|p| p.uuid()).collect();
     s.fliers.retain(|k, _| online.contains(k));
@@ -412,11 +517,21 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
         }
         let form = form_of(host, p);
         let mut stats = stats_of(uuid);
-        stats.speed *= form.speed();
-        let creative = is_creative(host, p);
+        if tick % 5 == 0 {
+            let has = p.experience(host).is_some_and(|x| x.level > 0) || spare::vexp(host, uuid) >= spells::GIANT_STEPS as i32;
+            spells::set_level(uuid, has);
+        }
+        let mist = in_mist(host, p);
+        let mist_free = mist && p.level(host).is_some_and(|l| l.dimension_id() == GENSOKYO);
+        stats.speed *= form.speed() * if mist { MIST_SPEED } else { 1.0 };
+        let creative = costless(host, p);
+        spells::set_free(uuid, creative);
         let endless = creative || s.free.contains(&uuid);
+        if spells::take_owed_level(uuid) && !endless {
+            let _ = (0..spells::GIANT_STEPS).all(|_| spare::pay_step(host, p, false));
+        }
         let wide = s.overworld.contains(&uuid);
-        let here = p.level(host).is_some_and(|l| flies_in(&l.dimension_id(), wide));
+        let here = mist || p.level(host).is_some_and(|l| flies_in(&l.dimension_id(), wide));
         let at = entity.position(host);
         let mut f = match s.fliers.get(&uuid) {
             Some(f) => *f,
@@ -451,6 +566,21 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
         // is left as survival keeps it.
         if !endless {
             f.heart.tick(0.05, &stats);
+            if f.breathing {
+                if breathes(host, p) && !f.on && f.heart.awake && f.heart.pe < stats.max {
+                    f.heart.tick(0.05 * heart::BREATH, &stats);
+                    if tick % 5 == 0
+                        && let (Some(l), Some(key)) = (host.living(entity), host.effect_key("minecraft:slowness"))
+                    {
+                        l.add_effect(host, &mod_api::ActiveEffect::new(key, 10, 1, false, false, true));
+                    }
+                    if tick % 40 == 0 {
+                        let _ = p.action_bar(host, Text::literal("You steady your breathing"));
+                    }
+                } else if !breathes(host, p) {
+                    f.breathing = false;
+                }
+            }
             if tick % 10 == 0 {
                 if on_charger(host, p, at) && f.heart.pay_toll() {
                     let owed = TOLLS.get_existing(host, Holder::Player(uuid)).ok().flatten().unwrap_or(0);
@@ -464,8 +594,6 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
         if tick % 20 == 0 {
             let _ = KEPT.set(host, Holder::Player(uuid), (f.heart.pe, f.heart.awake));
             let _ = SHOWN.set(host, Holder::Player(uuid), (f.heart.shown().floor() as i32, stats.max.round() as i32));
-            let full = f.heart.awake && f.heart.pe >= stats.max - 0.001;
-            spare::second(host, uuid, full, stats.rate(), f.on && stats.special == Special::Vexp);
             spare::broom(host, p, f.on && stats.special == Special::Vexp);
         }
         let asked = entity.tags(host).unwrap_or_default().iter().any(|t| t == SHIELD_ASK_TAG);
@@ -480,7 +608,9 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
                     f.heart.spend(cost, &stats);
                 }
                 SHIELDED.lock().ok().map(|mut s| s.insert(id, tick + SHIELD_TICKS));
-                let _ = p.add_exhaustion(host, SHIELD_EXHAUSTION);
+                if !endless {
+                    let _ = p.add_exhaustion(host, SHIELD_EXHAUSTION);
+                }
                 wolf::raise(host, uuid);
                 let _ = p.action_bar(host, Text::literal("Wolf Shield up: 30 seconds. Raise it to block"));
             } else {
@@ -510,33 +640,73 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
                 }
                 let _ = entity.add_tag(host, &shown);
             }
+            let full = format!("{PE_MAX_TAG}{}", stats.max.floor() as i32);
+            if !tags.iter().any(|t| *t == full) {
+                for t in tags.iter().filter(|t| t.starts_with(PE_MAX_TAG)) {
+                    let _ = entity.remove_tag(host, t);
+                }
+                let _ = entity.add_tag(host, &full);
+            }
             let ready = endless || (f.heart.usable() && f.heart.pe >= PE_ITEM_COST);
             if ready != tags.iter().any(|t| t == PE_READY_TAG) {
                 let _ = if ready { entity.add_tag(host, PE_READY_TAG) } else { entity.remove_tag(host, PE_READY_TAG) };
             }
         }
+        let mut shielding = 0;
         let shield_until = SHIELDED.lock().ok().and_then(|s| s.get(&id).copied());
         if let Some(until) = shield_until {
             if tick >= until || host.living(entity).and_then(|l| l.health(host)).is_some_and(|h| h <= 0.0) {
                 SHIELDED.lock().ok().map(|mut s| s.remove(&id));
                 RAISED.lock().ok().map(|mut s| s.remove(&id));
+                SHIELD_BROKE.lock().ok().map(|mut s| s.remove(&id));
+                BLOCKS_PAID.lock().ok().map(|mut s| s.remove(&id));
+                wolf::set_strides(uuid, false);
                 wolf::lower(host, uuid);
                 let _ = p.action_bar(host, Text::literal("Wolf Shield down"));
             } else {
                 let raised = host.living(entity).and_then(|l| l.is_blocking(host)) == Some(true);
                 RAISED.lock().ok().map(|mut s| if raised { s.insert(id) } else { s.remove(&id) });
                 let strikes = shield_hits.iter().filter(|h| **h == id).count();
-                let per = SHIELD_HIT_SHARE * stats.max;
-                if strikes > 0 && !endless {
-                    f.heart.spend(per * strikes as f32, &stats);
+                let blocked = shield_blocks.contains(&id)
+                    && BLOCKS_PAID.lock().is_ok_and(|mut b| {
+                        let owes = b.get(&id).is_none_or(|t| tick >= *t);
+                        if owes {
+                            b.insert(id, tick + SHIELD_BLOCK_GAP);
+                        }
+                        owes
+                    });
+                for _ in 0..if endless { 0 } else { u32::from(strikes > 0) + u32::from(blocked) } {
+                    if (0..SHIELD_HIT_STEPS).all(|_| spare::pay_step(host, p, f.on && stats.special == Special::Vexp)) {
+                        let _ = p.add_exhaustion(host, SHIELD_HIT_EXHAUSTION);
+                    } else {
+                        SHIELD_BROKE.lock().ok().map(|mut b| b.insert(id, tick + 20));
+                        let _ = p.action_bar(host, Text::literal("The Wolf Shield needs VEXP or experience"));
+                    }
                 }
-                if endless || (f.heart.usable() && f.heart.pe >= per) {
+                let broke = SHIELD_BROKE.lock().is_ok_and(|b| b.get(&id).is_some_and(|t| tick < *t));
+                let fed = p.food(host).is_none_or(|f| f.level > 0);
+                if endless || (fed && !broke && spare::has(host, p)) {
                     strike.insert(id);
                 }
+                // Behind the raised shield an awake heart carries its weight, for PE as she walks.
+                let strides = endless || (f.heart.carries() && fed);
+                let walked = matches!((f.last, at), (Some(a), Some(b)) if (a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2) > 0.0009);
+                if strides && raised && walked && !endless && !f.on {
+                    f.heart.spend(SHIELD_WALK_PE / 20.0, &stats);
+                    let _ = p.add_exhaustion(host, SHIELD_WALK_EXHAUSTION / 20.0);
+                }
+                shielding = 1 | u8::from(strides) << 1;
+                wolf::set_strides(uuid, strides);
+                wolf::ramming(host, p, tick);
             }
         }
         let holding = holds_pe_item(host, entity);
-        if holding && (endless || f.heart.working()) {
+        let weapon = if holding { charging_item(host, entity) } else { None };
+        let ribbon = weapon.as_deref() == Some(RIBBON);
+        if ribbon {
+            ribbons.insert(id);
+        }
+        if holding && (endless || f.heart.working()) && !weapon.as_deref().is_some_and(|w| UNCHARGED.contains(&w)) {
             let clicked = USE_CLICKS.lock().ok().and_then(|u| u.get(&uuid).copied()).is_some_and(|t| tick.saturating_sub(t) <= HOLD_GAP);
             let using = host.living(entity).is_some_and(|l| {
                 let slot = match l.used_item_hand(host) {
@@ -544,22 +714,40 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
                     Some(mod_api::Hand::Off) => mod_api::EquipmentSlot::OffHand,
                     None => return false,
                 };
-                l.equipment(host, slot).is_some_and(|s| PE_ITEMS.contains(&s.item().id(host).as_str()))
+                l.equipment(host, slot).is_some_and(|s| pe_item(&s, &s.item().id(host)))
             });
             let c = charges.entry(id).or_insert(0);
-            *c = if hits.contains(&id) {
+            *c = if hits.contains(&(id, true)) {
                 0
             } else if clicked || using {
-                (*c + 1).min(CHARGE_TICKS)
+                let owes = stats.special == Special::Vexp && !endless && *c < CHARGE_TICKS && *c % VEXP_CHARGE_STEP == 0;
+                if owes && !spare::pay_step(host, p, f.on) {
+                    if tick % 20 == 0 {
+                        let _ = p.action_bar(host, Text::literal("Charging needs VEXP or experience"));
+                    }
+                    *c
+                } else {
+                    (*c + 1).min(CHARGE_TICKS)
+                }
             } else {
                 *c
             };
-            charged.insert(id, charge_share(*c));
+            charged.insert(id, charge_share(*c, charge_more(characters::of(uuid).as_deref(), stats.special)));
         } else {
             charges.remove(&id);
         }
+        if ribbon || weapon.as_deref() == Some(GUN) {
+            let want = format!("{CHARGED_TAG}{}", (charged.get(&id).copied().unwrap_or(0.0) * 10.0) as i32);
+            let tags = entity.tags(host).unwrap_or_default();
+            if !tags.iter().any(|t| *t == want) {
+                for t in tags.iter().filter(|t| t.starts_with(CHARGED_TAG)) {
+                    let _ = entity.remove_tag(host, t);
+                }
+                let _ = entity.add_tag(host, &want);
+            }
+        }
         if f.heart.usable() && holding {
-            let n = hits.iter().filter(|h| **h == id).count();
+            let n = hits.iter().filter(|h| h.0 == id).count();
             if n > 0 && !endless {
                 f.heart.spend(PE_ITEM_COST * n as f32, &stats);
             }
@@ -589,7 +777,7 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
             if !endless {
                 let pe = if moved { FLY_PE } else { FLY_PE / 2.0 } / 20.0;
                 let food = p.food(host);
-                if !f.heart.spend(pe, &stats)
+                if (!mist_free && !f.heart.spend(pe, &stats))
                     || !f.heart.usable()
                     || food.as_ref().is_some_and(|f| f.level <= 0)
                 {
@@ -623,11 +811,14 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
         }
         let working = if f.on || stats.special.always() { stats.special } else { Special::None };
         specials.insert(id, working);
-        if f.on && (endless || f.heart.working()) {
+        // In heart flight or out: whoever's heart is awake.
+        if (f.on && endless) || f.heart.working() {
             heartfelt.insert(id, spare::danmaku_share(if endless { stats.max } else { f.heart.pe }, stats.max, stats.special == Special::Danmaku));
         }
         let perk = Perk::of(characters::of(uuid).as_deref());
         if tick % 5 == 0 {
+            let leaps = perk.rabbit() && !entity.tags(host).unwrap_or_default().iter().any(|t| t == LEAP_OFF_TAG);
+            LEAPERS.lock().ok().map(|mut l| if leaps { l.insert(id) } else { l.remove(&id) });
             tag_special(host, entity, working);
             let on_tagged = entity.tags(host).unwrap_or_default().iter().any(|t| t == HEART_ON_TAG);
             if f.on && !on_tagged {
@@ -650,7 +841,8 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
                 hidden: boost::granted(host, uuid),
                 bat: form == Form::Bat,
                 leap_off: entity.tags(host).unwrap_or_default().iter().any(|t| t == LEAP_OFF_TAG),
-                flash: spells::flashing(uuid),
+                hauled: entity.tags(host).unwrap_or_default().iter().any(|t| t == HAULED_TAG),
+                flash: spells::flashing(uuid) || shielding != 0,
                 on: f.on,
                 focus: f.focus,
                 endless,
@@ -661,6 +853,7 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
                 pe: f.heart.shown(),
                 max: stats.max,
                 perk,
+                shielding,
             });
             let _ = p.send_payload(host, &PayloadId(STATE.into()), PayloadBytes(state));
             f.sent = tick;
@@ -682,6 +875,9 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
     }
     if let Ok(mut g) = PE_ARMED.lock() {
         *g = armed;
+    }
+    if let Ok(mut g) = RIBBONS.lock() {
+        *g = ribbons;
     }
     if let Ok(mut g) = CHARGED.lock() {
         *g = charged;
@@ -728,16 +924,59 @@ fn is_melee(damage_type: &str, direct: i32, causing: i32) -> bool {
 }
 
 /// From a client: Caps Lock pressed (toggle), and whether Shift is held.
+/// Whether she can breathe so: Meiling, with nothing in either hand.
+fn breathes(host: &dyn ServerHost, p: PlayerRef) -> bool {
+    characters::of(p.uuid()).as_deref() == Some(MEILING)
+        && host.living(p.entity()).is_some_and(|l| {
+            [mod_api::EquipmentSlot::MainHand, mod_api::EquipmentSlot::OffHand]
+                .into_iter()
+                .all(|s| l.equipment(host, s).is_none_or(|s| s.count() == 0))
+        })
+}
+
+/// She took hold of her use key, or let it go.
+/// She sneaks and strikes with her Wolf Shield up: a ram, for experience and saturation.
+fn ram(host: &mut dyn ServerHost, p: PlayerRef) {
+    let id = p.entity().id() as i32;
+    let tick = TICKS.load(Ordering::Relaxed);
+    if !SHIELDED.lock().is_ok_and(|s| s.contains_key(&id)) || !wolf::rested(id, tick) {
+        return;
+    }
+    let uuid = p.uuid();
+    let endless = costless(host, p) || SERVER.lock().is_ok_and(|s| s.free.contains(&uuid));
+    if !endless {
+        if p.food(host).is_some_and(|f| f.level <= 0) {
+            return;
+        }
+        if !(0..wolf::RAM_STEPS).all(|_| spare::pay_step(host, p, false)) {
+            let _ = p.action_bar(host, Text::literal("Ramming needs VEXP or experience"));
+            return;
+        }
+        let _ = p.add_exhaustion(host, wolf::RAM_EXHAUSTION);
+    }
+    wolf::ram(host, p, tick);
+}
+
+fn breathe(host: &mut dyn ServerHost, p: PlayerRef, on: bool) {
+    let on = on && breathes(host, p);
+    if let Ok(mut s) = SERVER.lock()
+        && let Some(f) = s.fliers.get_mut(&p.uuid())
+    {
+        f.breathing = on;
+    }
+}
+
 fn keys(host: &mut dyn ServerHost, player: PlayerRef, toggle: bool, focus: bool) {
     let uuid = player.uuid();
     let form = form_of(host, player);
     let mut stats = stats_of(uuid);
-    stats.speed *= form.speed();
-    let creative = is_creative(host, player);
+    let mist = in_mist(host, player);
+    stats.speed *= form.speed() * if mist { MIST_SPEED } else { 1.0 };
+    let creative = costless(host, player);
     let Ok(mut s) = SERVER.lock() else { return };
     let endless = creative || s.free.contains(&uuid);
     let wide = s.overworld.contains(&uuid);
-    let here = player.level(host).is_some_and(|l| flies_in(&l.dimension_id(), wide));
+    let here = mist || player.level(host).is_some_and(|l| flies_in(&l.dimension_id(), wide));
     let mut f = s.fliers.get(&uuid).copied().unwrap_or_default();
     if toggle && here {
         if f.on {
@@ -772,6 +1011,7 @@ struct ClientState {
     bat: bool,
     /// A rabbit with her charged leap turned off.
     leap_off: bool,
+    hauled: bool,
     /// A spell just paid PE: the heart shows a moment wherever they are.
     flash: bool,
     on: bool,
@@ -784,6 +1024,8 @@ struct ClientState {
     pe: f32,
     max: f32,
     perk: Perk,
+    /// Her Wolf Shield is up (1), and her heart carries its weight (2).
+    shielding: u8,
 }
 
 impl Default for Kind {
@@ -815,7 +1057,8 @@ fn encode(s: &ClientState) -> Vec<u8> {
     ];
     b.extend_from_slice(&s.pe.to_le_bytes());
     b.extend_from_slice(&s.max.to_le_bytes());
-    b.push(s.perk.code() | if s.leap_off { 0x80 } else { 0 });
+    b.push(s.perk.code() | if s.leap_off { 0x80 } else { 0 } | if s.hauled { 0x40 } else { 0 });
+    b.push(s.shielding);
     b
 }
 
@@ -838,8 +1081,10 @@ fn decode(b: &[u8]) -> Option<ClientState> {
         speed: f32::from(b[3]) / 100.0,
         pe: f32::from_le_bytes(b[4..8].try_into().ok()?),
         max: f32::from_le_bytes(b[8..12].try_into().ok()?),
-        perk: Perk::from_code(b.get(12).copied().unwrap_or(0) & 0x7f),
+        perk: Perk::from_code(b.get(12).copied().unwrap_or(0) & 0x3f),
         leap_off: b.get(12).is_some_and(|p| p & 0x80 != 0),
+        hauled: b.get(12).is_some_and(|p| p & 0x40 != 0),
+        shielding: b.get(13).copied().unwrap_or(0),
     })
 }
 
@@ -861,7 +1106,10 @@ struct Client {
     /// A rabbit holding jump on the ground: ticks held, and the leap to make on letting go.
     charge: u8,
     holding: bool,
-    leap: Option<f32>,
+    leap: Option<[f32; 2]>,
+    /// Meiling's use key held, and what the server was last told of it.
+    use_held: bool,
+    breathing: bool,
 }
 
 static CLIENT: LazyLock<Mutex<Client>> = LazyLock::new(Default::default);
@@ -870,13 +1118,13 @@ fn movement_input(host: &dyn ClientHost, e: &mut mod_api::MovementInputEvent) {
     let Ok(mut c) = CLIENT.lock() else { return };
     if c.state.perk.rabbit() && !c.state.on && !c.state.leap_off {
         let grounded = boost::grounded(host);
-        if e.jump && grounded && (e.sneak || c.holding) {
+        if e.jump && grounded {
             c.charge = (c.charge + 1).min(LEAP_MAX);
             c.holding = true;
             e.jump = false;
         } else if !e.jump && c.holding {
             if c.charge >= LEAP_MIN {
-                c.leap = Some(LEAP_BASE + LEAP_PER * f32::from(c.charge));
+                c.leap = Some(leap_of(c.charge, e.forward_key && !e.backward_key, c.state.perk));
             } else {
                 e.jump = true;
             }
@@ -921,6 +1169,13 @@ fn movement_input(host: &dyn ClientHost, e: &mut mod_api::MovementInputEvent) {
         c.climb = None;
         return;
     }
+    if c.state.hauled {
+        // The pull alone moves them; sneak goes to the server as it is, to let go.
+        e.forward = 0.0;
+        e.strafe = 0.0;
+        c.climb = None;
+        return;
+    }
     let focus = e.sneak;
     e.sneak = false;
     let pitch = host
@@ -947,10 +1202,26 @@ fn send_keys(host: &mut dyn ClientHost, toggle: bool, focus: bool) {
 
 fn client_tick(host: &mut dyn ClientHost) {
     let own = host.local_player().map(|p| p.entity().id() as i32);
+    let screen = host.observed_screen_id().is_some();
+    let breath = CLIENT.lock().ok().and_then(|mut c| {
+        if screen {
+            c.use_held = false;
+        }
+        let on = c.use_held && c.state.perk == Perk::Meiling;
+        (on != c.breathing).then(|| {
+            c.breathing = on;
+            on
+        })
+    });
+    if let Some(on) = breath {
+        let _ = host.send_payload_to_server(&PayloadId(BREATHE.into()), PayloadBytes(vec![u8::from(on)]));
+    }
     let leap = CLIENT.lock().ok().and_then(|mut c| c.leap.take());
-    if let Some(v) = leap {
-        let vy = host.local_player().and_then(|p| p.entity().velocity(host)).map_or(0.0, |v| v[1] as f32);
-        host.push_player([0.0, v / 0.98 - vy, 0.0]);
+    if let Some([up, ahead]) = leap {
+        let me = host.local_player().map(|p| p.entity());
+        let vy = me.and_then(|e| e.velocity(host)).map_or(0.0, |v| v[1] as f32);
+        let yaw = me.and_then(|e| e.rotation(host)).map_or(0.0, |r| r[0]).to_radians();
+        host.push_player([-yaw.sin() * ahead, up / 0.98 - vy, yaw.cos() * ahead]);
     }
     let glided = {
         let Ok(mut c) = CLIENT.lock() else { return };
@@ -989,6 +1260,7 @@ fn receive(bytes: &[u8]) {
             c.focus_sent = false;
         }
         c.state = state;
+        wolf::told(state.shielding);
     }
 }
 
@@ -1067,6 +1339,15 @@ impl mod_api::IPayloadHandler for Packet {
             if context.client_host().is_ok() {
                 boost::receive(&bytes.0);
             }
+        } else if self.0 == BREATHE {
+            let on = bytes.0.first().is_some_and(|b| *b != 0);
+            if let (Ok(player), Ok(host)) = (context.player(), context.server_host()) {
+                breathe(host, player, on);
+            }
+        } else if self.0 == wolf::RAM {
+            if let (Ok(player), Ok(host)) = (context.player(), context.server_host()) {
+                ram(host, player);
+            }
         } else if self.0 == KEYS {
             let toggle = bytes.0.first().is_some_and(|b| *b != 0);
             let focus = bytes.0.get(1).is_some_and(|b| *b != 0);
@@ -1095,6 +1376,12 @@ impl mod_api::Hooks for Mod {
             .play_to_server(PayloadId(KEYS.into()), Arc::new(Packet(KEYS)));
         payloads
             .optional()
+            .play_to_server(PayloadId(BREATHE.into()), Arc::new(Packet(BREATHE)));
+        payloads
+            .optional()
+            .play_to_server(PayloadId(wolf::RAM.into()), Arc::new(Packet(wolf::RAM)));
+        payloads
+            .optional()
             .play_to_client(PayloadId(boost::STATE.into()), Some(Arc::new(Packet(boost::STATE))));
         payloads
             .optional()
@@ -1114,13 +1401,27 @@ impl mod_api::Hooks for Mod {
     }
 
     fn mouse_button_pre(&self, host: &mut dyn ClientHost, event: &mut mod_api::MouseButtonPreEvent) -> mod_api::Flow {
+        // The right button, as the use key is unless it was bound elsewhere.
+        if event.button == 1
+            && let Ok(mut c) = CLIENT.lock()
+        {
+            c.use_held = event.pressed && host.observed_screen_id().is_none();
+        }
+        if event.button == 0 && event.pressed && host.observed_screen_id().is_none() {
+            wolf::clicked();
+        }
         if boost::alt_click(host, event.button, event.pressed, event.modifiers) {
             return mod_api::Flow::Cancel;
         }
         mod_api::Flow::Continue
     }
 
+    fn interaction_key_mapping_triggered(&self, _: &mut dyn ClientHost, event: &mut mod_api::InteractionKeyMappingTriggeredEvent) -> Flow {
+        if event.key == mod_api::InteractionKey::Attack && !event.cancelled && wolf::rams() { Flow::Cancel } else { Flow::Continue }
+    }
+
     fn movement_input(&self, host: &dyn ClientHost, event: &mut mod_api::MovementInputEvent) {
+        wolf::sneaks(event.sneak);
         if boost::active() {
             boost::movement_input(host, event);
         } else {
@@ -1129,6 +1430,9 @@ impl mod_api::Hooks for Mod {
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientTickPostEvent) {
+        if wolf::take_ram() {
+            let _ = host.send_payload_to_server(&PayloadId(wolf::RAM.into()), PayloadBytes(Vec::new()));
+        }
         if boost::active() {
             boost::client_tick(host);
         } else {
@@ -1145,7 +1449,7 @@ impl mod_api::Hooks for Mod {
     #[listener(priority = 1000)]
     fn right_click_item(&self, host: mod_api::HostSide<'_>, event: &mut mod_api::RightClickItemEvent<'_>) -> Flow {
         if let mod_api::HostSide::Server(h) = &host
-            && PE_ITEMS.contains(&event.click.stack.item().id(*h).as_str())
+            && pe_item(&event.click.stack, &event.click.stack.item().id(*h))
             && let Ok(mut u) = USE_CLICKS.lock()
         {
             if u.len() > 256 {
@@ -1181,7 +1485,8 @@ impl mod_api::Hooks for Mod {
             .lock()
             .ok()
             .and_then(|c| (c.state.here).then_some(c.own).flatten());
-        if GROUNDLESS.lock().is_ok_and(|g| g.contains(&id)) || own == Some(id) {
+        let leapt = event.distance <= LEAP_LANDS && LEAPERS.lock().is_ok_and(|l| l.contains(&id));
+        if leapt || GROUNDLESS.lock().is_ok_and(|g| g.contains(&id)) || own == Some(id) {
             return Flow::Cancel;
         }
         Flow::Continue
@@ -1216,11 +1521,13 @@ impl mod_api::Hooks for Mod {
         if SHIELDED.lock().is_ok_and(|s| s.contains_key(&event.entity))
             && RAISED.lock().is_ok_and(|s| s.contains(&event.entity))
             && !never_blocked(event.source.damage_type)
+            && SHIELD_STRIKE.lock().is_ok_and(|s| s.contains(&event.entity))
         {
+            SHIELD_BLOCKS.lock().ok().map(|mut b| b.insert(event.entity));
             return Flow::Cancel;
         }
         let causing = event.source.causing;
-        if causing != 0 && causing != event.entity && SHIELDED.lock().is_ok_and(|s| s.contains_key(&causing)) {
+        if causing != 0 && causing != event.entity && !wolf::bashing() && SHIELDED.lock().is_ok_and(|s| s.contains_key(&causing)) {
             if !SHIELD_STRIKE.lock().is_ok_and(|s| s.contains(&causing)) {
                 return Flow::Cancel;
             }
@@ -1250,10 +1557,11 @@ impl mod_api::Hooks for Mod {
         if armed {
             k *= 1.0 + PE_ITEM_BONUS;
         }
-        let charge = CHARGED.lock().ok().and_then(|mut c| c.insert(causing, 0.0)).unwrap_or(0.0);
+        let takes = takes_charge(melee, RIBBONS.lock().is_ok_and(|r| r.contains(&causing)));
+        let charge = if takes { CHARGED.lock().ok().and_then(|mut c| c.insert(causing, 0.0)).unwrap_or(0.0) } else { 0.0 };
         k *= 1.0 + charge;
         if armed || charge > 0.0 {
-            PE_HITS.lock().ok().map(|mut h| if h.len() < 256 { h.push(causing) });
+            PE_HITS.lock().ok().map(|mut h| if h.len() < 256 { h.push((causing, takes)) });
         }
         if k != 1.0 {
             let d = event.container.new_damage();
@@ -1327,10 +1635,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn casters_charge_and_melee_weapons_do_not() {
+        for id in ["thkaguyamod:hakurei_gohei", "lunatic:purification_rod", "thkaguyamod:kappa_water_pistol", "lunatic:suwako_iron_ring", "lunatic:nue_trident", RIBBON] {
+            assert!(PE_ITEMS.contains(&id) && !UNCHARGED.contains(&id), "{id}");
+        }
+        assert!(UNCHARGED.iter().all(|id| PE_ITEMS.contains(id)));
+        assert!(!takes_charge(true, true), "the lash");
+        assert!(takes_charge(false, true) && takes_charge(true, false));
+    }
+
+    #[test]
     fn weapon_charge_fills_over_two_seconds() {
-        assert_eq!(charge_share(0), 0.0);
-        assert_eq!(charge_share(20), 0.25);
-        assert_eq!(charge_share(400), 0.5);
+        assert_eq!(charge_share(0, 0.0), 0.0);
+        assert_eq!(charge_share(20, 0.0), 0.25);
+        assert_eq!(charge_share(400, 0.0), 0.5);
+        assert_eq!(charge_share(400, JUNKO_CHARGE), 0.65);
+    }
+
+    #[test]
+    fn the_client_hears_of_the_shield() {
+        let s = ClientState { shielding: 3, max: 20.0, ..ClientState::default() };
+        assert_eq!(decode(&encode(&s)).unwrap().shielding, 3);
+        assert_eq!(decode(&encode(&s)[..13]).unwrap().shielding, 0);
     }
 
     #[test]
@@ -1342,12 +1668,34 @@ mod tests {
     }
 
     #[test]
+    fn a_full_leap_clears_seven_blocks_and_lands_unharmed() {
+        let rises_as = |charge, perk| {
+            let (mut y, mut v) = (0.0, f64::from(leap_of(charge, false, perk)[0]));
+            while v > 0.0 {
+                y += v;
+                v = (v - 0.08) * 0.98;
+            }
+            y
+        };
+        let rises = |charge| rises_as(charge, Perk::Tewi);
+        let full = rises(LEAP_MAX);
+        let hers = rises_as(LEAP_MAX, Perk::Reisen);
+        assert!((4.8..5.6).contains(&hers), "{hers}");
+        assert!((7.0..LEAP_LANDS - 1.0).contains(&full), "{full}");
+        assert!(rises(LEAP_MIN) > 1.5 && rises(LEAP_MIN) < full);
+        assert_eq!(leap_of(LEAP_MAX, true, Perk::Tewi)[1], LEAP_AHEAD);
+        assert_eq!(leap_of(LEAP_MAX, false, Perk::Tewi)[1], 0.0);
+    }
+
+    #[test]
     fn the_state_crosses_whole() {
         let s = ClientState {
+            shielding: 0,
             here: true,
             hidden: false,
             bat: true,
             leap_off: true,
+            hauled: true,
             flash: true,
             on: true,
             focus: false,

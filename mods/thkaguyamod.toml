@@ -16,6 +16,22 @@ categories = ["adventure", "library"]
 tags = ["touhou", "items", "assets"]
 
 [[versions]]
+version = "0.13.26"
+published = "2026-12-30"
+game = "26.3"
+file = "thkaguyamod-0.13.26.hmod"
+sha256 = "1e17a7b936f6c2a35a09a178dbb714bd1ccbe59d72fc62131f202072bbb11586"
+changelog = "For Touhou Items native 0.14.27."
+
+[[versions]]
+version = "0.13.25"
+published = "2026-12-30"
+game = "26.3"
+file = "thkaguyamod-0.13.25.hmod"
+sha256 = "12c1647bae0a7530c2ac298552cb5ee9a5e547d47b05f9f923df5d1ffb951126"
+changelog = "Art and items for Touhou Items native 0.14.26: the bugs, orbs, knives, ribbon wind and character weapons. Needs thkaguyamod_native 0.14.26."
+
+[[versions]]
 version = "0.13.20"
 published = "2026-12-27"
 game = "26.3"

@@ -1,31 +1,27 @@
-//! A full heart's spare PE, everywhere: what it keeps filling goes into the FE of what the player
-//! holds, or else into Kappa Tech's Virtual Experience. A heart with the VEXP special makes a
-//! broom 10% faster while the rider has VEXP.
+//! What a heart does besides flying: danmaku strikes harder from a fuller one, its steps are paid in
+//! Kappa Tech's Virtual Experience or experience, and one with the VEXP special makes a broom 10%
+//! faster while the rider has VEXP. A full heart makes nothing: neither VEXP nor FE.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 use mod_api::{
-    AttachmentCodec, AttachmentError, AttachmentType, AttributeModifier, AttributeOperation, Compound, Hand, Holder,
-    HostTransaction, ItemPlace, ItemResource, ModifierLifetime, PlayerRef, ServerHost, Tag,
+    AttachmentCodec, AttachmentError, AttachmentType, AttributeModifier, AttributeOperation, Compound, Holder,
+    ModifierLifetime, PlayerRef, ServerHost, Tag,
 };
 
-/// FE one PE is worth in a held item.
-pub const FE_PER_PE: f32 = 400.0;
-/// Tenths of a VEXP level one PE is worth.
-pub const VEXP_PER_PE: f32 = 1.0;
 /// Danmaku and spell cards strike up to this much harder, with a full heart.
 pub const DANMAKU_FULL: f32 = 0.2;
 /// A Danmaku heart's charge: up to this much harder, full.
 pub const DANMAKU_HEART_FULL: f32 = 0.5;
-/// A VEXP heart in heart flight makes this much more VEXP from spare PE.
-pub const VEXP_FLYING: f32 = 1.5;
 /// A VEXP heart's broom, faster by this share.
 pub const BROOM: f64 = 0.1;
 const BROOM_ID: &str = "gensokyo_flight_native:vexp_broom";
 const BROOM_ATTRIBUTES: [&str; 2] = ["minecraft:movement_speed", "minecraft:flying_speed"];
 
-static VEXP: AttachmentType<i32> = AttachmentType {
+/// The same type as in the mods it is shared with: the game keeps a value as whoever reads it first
+/// has it, and refuses it to any other type.
+static VEXP: AttachmentType<u32> = AttachmentType {
     namespace: "kappa_tech",
     name: "virtual_experience",
     default: || 0,
@@ -34,91 +30,60 @@ static VEXP: AttachmentType<i32> = AttachmentType {
     sync: false,
 };
 
-fn encode(tenths: &i32) -> Result<Compound, AttachmentError> {
-    Ok([("tenths".into(), Tag::Int(*tenths))].into())
+fn encode(tenths: &u32) -> Result<Compound, AttachmentError> {
+    Ok([("tenths".into(), Tag::Int(i32::try_from(*tenths).unwrap_or(i32::MAX)))].into())
 }
 
-fn decode(data: &Compound) -> Result<i32, AttachmentError> {
+fn decode(data: &Compound) -> Result<u32, AttachmentError> {
     match data.get(&"tenths".into()) {
-        Some(Tag::Int(n)) => Ok(*n),
+        Some(Tag::Int(n)) if *n >= 0 => Ok(*n as u32),
         _ => Err(AttachmentError::Decode),
     }
 }
 
-static SPARE: LazyLock<Mutex<HashMap<u128, f32>>> = LazyLock::new(Default::default);
 static BROOMS: LazyLock<Mutex<HashMap<u128, u32>>> = LazyLock::new(Default::default);
 
 pub fn vexp(host: &mut dyn ServerHost, player: u128) -> i32 {
-    VEXP.get_existing(host, Holder::Player(player)).ok().flatten().unwrap_or(0)
+    VEXP.get_existing(host, Holder::Player(player)).ok().flatten().map_or(0, |n| i32::try_from(n).unwrap_or(i32::MAX))
+}
+
+/// A step of a VEXP heart's charging: a tenth of a VEXP level, within the shared rest, or half that
+/// in experience. False when the player has neither.
+pub fn pay_step(host: &mut dyn ServerHost, p: PlayerRef, flying: bool) -> bool {
+    let holder = Holder::Player(p.uuid());
+    let have = vexp(host, p.uuid());
+    // A VEXP heart in heart flight is spared the rest, as everywhere.
+    if have >= 1 && (flying || crate::vexp_rest::may_spend(host, p.uuid(), 1)) && VEXP.set(host, holder, have as u32 - 1).is_ok() {
+        return true;
+    }
+    let Some(xp) = p.experience(host) else { return false };
+    let need = p.xp_needed_for_next_level(host).unwrap_or(7).max(1) as f32;
+    let (have, cost) = (xp.progress * need, step_points(need));
+    if have >= cost {
+        p.set_experience_points(host, (have - cost).round() as i32)
+    } else if xp.level > 0 {
+        let below = p.set_experience_levels(host, xp.level - 1);
+        let need = p.xp_needed_for_next_level(host).unwrap_or(7).max(1) as f32;
+        below && p.set_experience_points(host, (need + have - cost).max(0.0) as i32)
+    } else {
+        false
+    }
+}
+
+/// Whether the player has VEXP or experience at all.
+pub fn has(host: &mut dyn ServerHost, p: PlayerRef) -> bool {
+    vexp(host, p.uuid()) >= 1 || p.experience(host).is_some_and(|x| x.level > 0 || x.progress > 0.0)
+}
+
+/// A twentieth of a level that takes `need` points, a point at least.
+fn step_points(need: f32) -> f32 {
+    (need * 0.05).ceil().max(1.0)
 }
 
 /// The share danmaku strikes harder for a heart this full: far more for a Danmaku heart.
 pub fn danmaku_share(pe: f32, max: f32, danmaku_heart: bool) -> f32 {
     let full = if danmaku_heart { DANMAKU_HEART_FULL } else { DANMAKU_FULL };
     if max <= 0.0 { 0.0 } else { full * (pe / max).clamp(0.0, 1.0) }
-}
-
-/// Where `spare` PE goes: FE first, as much as `room` FE takes, then whole PE to VEXP.
-/// (PE to FE, tenths of VEXP, PE kept.)
-pub fn split(spare: f32, room: f32, vexp_flying: bool) -> (f32, i32, f32) {
-    let to_fe = (room / FE_PER_PE).min(spare).max(0.0);
-    let left = spare - to_fe;
-    let per = if vexp_flying { VEXP_PER_PE * VEXP_FLYING } else { VEXP_PER_PE };
-    let tenths = (left * per + 1.0e-4).floor();
-    (to_fe, tenths as i32, (left - tenths / per).max(0.0))
-}
-
-/// One second of a heart: `full`, filling at `rate` PE a second.
-pub fn second(host: &mut dyn ServerHost, player: u128, full: bool, rate: f32, vexp_flying: bool) {
-    let Ok(mut s) = SPARE.lock() else { return };
-    if !full {
-        s.remove(&player);
-        return;
-    }
-    let spare = s.get(&player).copied().unwrap_or(0.0) + rate;
-    drop(s);
-    let fe = (spare * FE_PER_PE) as u32;
-    let put = charge_hands(host, player, fe) as f32;
-    let (_, tenths, kept) = split(spare, put, vexp_flying);
-    if tenths > 0 {
-        let have = vexp(host, player);
-        let _ = VEXP.set(host, Holder::Player(player), have.saturating_add(tenths));
-    }
-    SPARE.lock().ok().map(|mut s| s.insert(player, kept));
-}
-
-fn charge_hands(host: &mut dyn ServerHost, player: u128, fe: u32) -> u32 {
-    let mut left = fe;
-    for hand in [Hand::Main, Hand::Off] {
-        if left == 0 {
-            break;
-        }
-        let place = ItemPlace::PlayerHand { player, hand };
-        let Some(stack) = place.stack(host) else { continue };
-        if stack.count() != 1 {
-            continue;
-        }
-        let put = host
-            .transaction(|host, tx| {
-                let scratch = host.scratch_stack(tx, stack.clone()).ok().flatten().ok_or(())?;
-                let energy = scratch.capability(host, &mod_api::ITEM_ENERGY).ok_or(())?;
-                let put = energy.insert(host, tx, left);
-                drop(energy);
-                if put == 0 {
-                    return Err(());
-                }
-                let charged = host.scratch_take(tx, &scratch).ok_or(())?;
-                if place.extract(host, tx, &ItemResource::of(&stack), 1) != 1
-                    || place.insert(host, tx, &ItemResource::of(&charged), 1) != 1
-                {
-                    return Err(());
-                }
-                Ok::<_, ()>(put)
-            })
-            .unwrap_or(0);
-        left -= put.min(left);
-    }
-    fe - left
 }
 
 /// A VEXP heart riding a broom with VEXP to spend: the broom 10% faster.
@@ -154,13 +119,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fe_first_then_vexp() {
-        assert_eq!(split(3.0, 400.0, false), (1.0, 2, 0.0));
-        assert_eq!(split(2.5, 0.0, false), (0.0, 2, 0.5));
-        let (_, t, kept) = split(2.0, 0.0, true);
-        assert_eq!(t, 3);
-        assert!(kept.abs() < 1e-3);
-        assert_eq!(split(1.0, 10_000.0, false), (1.0, 0, 0.0));
+    fn a_step_costs_a_twentieth_of_a_level() {
+        assert_eq!((step_points(7.0), step_points(100.0)), (1.0, 5.0));
     }
 
     #[test]

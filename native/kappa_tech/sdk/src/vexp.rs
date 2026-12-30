@@ -54,10 +54,15 @@ pub fn of(host: &mut dyn ServerHost, player: u128) -> u32 {
     tenths
 }
 
-/// Gives `player` `levels`: whether they got them (not when they are not here).
+/// Gives `player` `levels`: whether they got them (not when they are not here). What a creative
+/// player is given waits for them to leave creative, as what they had does.
 pub fn give(host: &mut dyn ServerHost, player: u128, levels: u32) -> bool {
     if host.player(player).is_none() {
         return false;
+    }
+    if let Some(kept) = kept(host, player) {
+        let kept = kept.saturating_add(levels.saturating_mul(LEVEL)).min(CREATIVE_TENTHS / 2 - 1);
+        return SAVED.set(host, Holder::Player(player), kept as i32).is_ok();
     }
     let now = of(host, player).saturating_add(levels.saturating_mul(LEVEL)).min(i32::MAX as u32);
     let given = TENTHS.set(host, Holder::Player(player), now).is_ok();
@@ -131,6 +136,15 @@ fn decode_saved(data: &Compound) -> Result<i32, AttachmentError> {
         Some(Tag::Int(n)) => Ok(*n),
         _ => Err(AttachmentError::Decode),
     }
+}
+
+/// The tenths a creative player gets back on leaving creative; none for one who isn't creative.
+pub fn kept(host: &mut dyn ServerHost, player: u128) -> Option<u32> {
+    if !matches!(host.player(player)?.game_mode(host), Some(mod_api::GameMode::Creative)) {
+        return None;
+    }
+    let saved = SAVED.get_existing(host, Holder::Player(player)).ok().flatten().unwrap_or(-1);
+    Some(earned(if saved < 0 { of(host, player) } else { saved as u32 }))
 }
 
 /// What of `tenths` a player can have come by themself: none of it when it is creative's fill, or

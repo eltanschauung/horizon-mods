@@ -56,6 +56,12 @@ impl Heart {
         self.awake && self.locked <= 0.0 && self.pe > 0.0
     }
 
+    /// Whether it can pay for something that goes on: not one just run dry, though a Redline one
+    /// has a little again at once.
+    pub fn carries(&self) -> bool {
+        self.usable() && !self.dry
+    }
+
     /// Spends `amount`; false (and nothing spent) while it is asleep or locked. Running dry locks
     /// it, or a Redline heart starts filling at once.
     pub fn spend(&mut self, amount: f32, stats: &Stats) -> bool {
@@ -127,9 +133,37 @@ impl Heart {
     }
 }
 
+/// Meiling's breathing: what the heart gains in a tick of it, over what it gains anyway.
+pub const BREATH: f32 = 2.0;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_heart_run_dry_carries_nothing_until_full() {
+        let s = stats(Some("lunatic:inubashiri_momiji"));
+        let mut h = awake(&s);
+        assert!(h.carries());
+        h.spend(s.max, &s);
+        h.tick(1.0, &s);
+        assert!(h.usable() && !h.carries());
+    }
+
+    #[test]
+    fn breathing_fills_a_heart_three_times_as_fast() {
+        let s = stats(Some("lunatic:hong_meiling"));
+        let (mut a, mut b) = (awake(&s), awake(&s));
+        a.spend(20.0, &s);
+        b.spend(20.0, &s);
+        for h in [&mut a, &mut b] {
+            h.tick(30.0, &s);
+            h.pe = 5.0;
+        }
+        a.tick(1.0, &s);
+        b.tick(1.0 + BREATH, &s);
+        assert!(((b.pe - 5.0) / (a.pe - 5.0) - 3.0).abs() < 0.01);
+    }
     use crate::roster::stats;
 
     fn awake(s: &Stats) -> Heart {

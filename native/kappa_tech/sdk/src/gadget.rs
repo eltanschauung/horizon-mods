@@ -512,11 +512,14 @@ pub fn item_lines(stack: &ItemStack) -> Vec<String> {
 
 /// The bar under the gadget: its energy, green to red, hidden when full.
 pub fn bar(stack: &ItemStack) -> Option<(i32, u32)> {
-    let energy = Settings::read(&data_of(stack)).energy;
-    if energy >= CAPACITY {
+    bar_of(Settings::read(&data_of(stack)).energy, CAPACITY)
+}
+
+pub fn bar_of(energy: u32, capacity: u32) -> Option<(i32, u32)> {
+    if energy >= capacity {
         return None;
     }
-    let f = energy as f32 / CAPACITY as f32;
+    let f = energy as f32 / capacity as f32;
     let width = ((13.0 * f) as i32).min(13);
     // Mth.hsvToRgb(f / 3, 1, 1): red to green.
     let (r, g, b) = hsv(f / 3.0);

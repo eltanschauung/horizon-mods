@@ -1,6 +1,6 @@
 [package]
 name = "naturescompass_native"
-version = "1.9.7-horizon.3"
+version = "1.9.7-horizon.5"
 edition = "2024"
 license = "CC-BY-NC-SA-4.0"
 publish = false

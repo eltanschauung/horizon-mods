@@ -44,6 +44,8 @@ pub struct Screen {
     pub first_row: usize,
     pub dragging: bool,
     last_click: Option<(String, Instant)>,
+    /// Biome names in the player's language, by id (those the game has a name for).
+    pub names: std::collections::HashMap<String, String>,
 }
 
 impl Screen {
@@ -56,6 +58,16 @@ impl Screen {
         }
     }
 
+    pub fn with_names(mut self, names: std::collections::HashMap<String, String>) -> Self {
+        self.names = names;
+        self
+    }
+
+    /// A biome's name: the game's, else its id's words.
+    pub fn name(&self, b: &str) -> String {
+        self.names.get(b).cloned().unwrap_or_else(|| pretty(b))
+    }
+
     /// The biomes shown: those matching the search (by name, id or mod), in the chosen order.
     pub fn shown(&self) -> Vec<&String> {
         let q = self.query.to_lowercase();
@@ -64,18 +76,18 @@ impl Screen {
             .iter()
             .filter(|b| {
                 q.is_empty()
-                    || pretty(b).to_lowercase().contains(&q)
+                    || self.name(b).to_lowercase().contains(&q)
                     || b.to_lowercase().contains(&q)
                     || source(b).to_lowercase().contains(&q)
             })
             .collect();
         match self.sort {
-            Sort::Name => v.sort_by_key(|b| pretty(b).to_lowercase()),
+            Sort::Name => v.sort_by_key(|b| self.name(b).to_lowercase()),
             Sort::Source => v.sort_by_key(|b| {
                 (
                     source(b) != "Minecraft",
                     source(b).to_lowercase(),
-                    pretty(b).to_lowercase(),
+                    self.name(b).to_lowercase(),
                 )
             }),
         }
@@ -349,7 +361,7 @@ pub fn draw(
         let src = source(b);
         let sw = draw.text_width(&src);
         draw.text(&src, [r[0] + r[2] - 4.0 - sw, r[1] + 5.0], GREY, false);
-        let name = fit(draw, &pretty(b), r[2] - sw - 30.0);
+        let name = fit(draw, &s.name(b), r[2] - sw - 30.0);
         let colour = if s.current.as_deref() == Some(b.as_str()) {
             GOLD
         } else {
@@ -378,9 +390,9 @@ pub fn draw(
     }
     // What is selected or pointed at.
     let info = match hovered.or(s.selected.as_ref()) {
-        Some(b) => format!("{}  ({})", pretty(b), b),
+        Some(b) => format!("{}  ({})", s.name(b), b),
         None => match &s.current {
-            Some(c) => format!("Last found: {}", pretty(c)),
+            Some(c) => format!("Last found: {}", s.name(c)),
             None => "Pick a biome, then Search (or double-click it)".to_owned(),
         },
     };

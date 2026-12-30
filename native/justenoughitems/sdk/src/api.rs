@@ -18,6 +18,8 @@
 //       "width": 0,                     optional: a crafting pattern's width when over 3
 //       "outputs": [ {"item": "minecraft:raw_iron", "count": 2,
 //                     "chance": 0.5, "min": 1, "max": 3, "notes": ["…"]} ],
+//       "chart": {"from": -64, "values": [0.1, 0.2]},    optional: how much there is of it at
+//                                       each height, from the lowest, drawn as bars
 //       "notes": ["Energy: 400 FE"] } ] } ] }
 //
 // Optional category "layout" supplies a GUI atlas "sprite", "size": [w, h],
@@ -63,6 +65,22 @@ pub struct RecipeSpec {
     pub width: u32,
     pub outputs: Vec<OutputSpec>,
     pub notes: Vec<String>,
+    pub chart: Option<Chart>,
+}
+
+/// How much there is of something at each height, drawn under a recipe's notes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chart {
+    /// The height of the first value.
+    pub from: i32,
+    pub values: Vec<f32>,
+}
+
+fn parse_chart(v: Option<&Value>) -> Option<Chart> {
+    let v = v?;
+    let values: Vec<f32> =
+        v["values"].as_array()?.iter().take(4096).map(|n| n.as_f64().map_or(0.0, |n| n as f32)).map(|n| if n.is_finite() { n.max(0.0) } else { 0.0 }).collect();
+    (!values.is_empty()).then(|| Chart { from: v["from"].as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(0), values })
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -217,6 +235,7 @@ fn parse_recipe(v: &Value) -> Option<RecipeSpec> {
     let list = |k: &str| o.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
     Some(RecipeSpec {
         decorations: Vec::new(),
+        chart: parse_chart(o.get("chart")),
         id: text(o.get("id")),
         inputs: list("inputs").iter().map(parse_slot).collect(),
         width: number(o.get("width")).map_or(0, |w| w.clamp(0.0, 9.0) as u32),
@@ -274,6 +293,7 @@ mod tests {
             "recipes": [ {
                 "inputs": [["minecraft:iron_ore", "#minecraft:coals"], {"item": "minecraft:stick", "count": 2}],
                 "outputs": [ {"item": "minecraft:raw_iron", "count": 2, "chance": 0.5, "max": 3, "notes": ["x"]}, "minecraft:gravel" ],
+                "chart": {"from": -64, "values": [0.5, -1, "x"]},
                 "notes": ["Energy: 400 FE"]
             }, "broken" ]
         }, {"title": "no id"} ] });
@@ -287,6 +307,7 @@ mod tests {
         assert_eq!(r.outputs[0].chance, 0.5);
         assert_eq!((r.outputs[0].min, r.outputs[0].max), (2, 3));
         assert_eq!(r.outputs[1].stack.key, "minecraft:gravel");
+        assert_eq!(r.chart, Some(Chart { from: -64, values: vec![0.5, 0.0, 0.0] }));
         assert_eq!(r.notes, vec!["Energy: 400 FE".to_owned()]);
     }
 }

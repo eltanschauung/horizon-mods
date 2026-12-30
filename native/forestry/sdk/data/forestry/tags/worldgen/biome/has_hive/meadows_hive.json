@@ -1,0 +1,89 @@
+{
+  "values": [
+    "minecraft:plains",
+    "minecraft:sunflower_plains",
+    "minecraft:meadow",
+    "minecraft:flower_forest",
+    "minecraft:cherry_grove",
+    {
+      "id": "biomesoplenty:field",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:kerria_field",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:lavender_field",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:lily_field",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:rose_field",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:spider_lily_field",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:pasture",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:prairie",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:highland",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:moor",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:overgrown_greens",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:shrubland",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:rocky_shrubland",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:jade_cliffs",
+      "required": false
+    },
+    {
+      "id": "biomesoplenty:orchard",
+      "required": false
+    },
+    {
+      "id": "horizon_gensokyo_legacy:hill_of_the_nameless",
+      "required": false
+    },
+    {
+      "id": "horizon_gensokyo_legacy:plain_of_the_past",
+      "required": false
+    },
+    {
+      "id": "horizon_gensokyo_legacy:sunflower_plains",
+      "required": false
+    },
+    {
+      "id": "horizon_gensokyo_legacy:sakura_forest",
+      "required": false
+    },
+    {
+      "id": "horizon_gensokyo_legacy:misty_lake_shore",
+      "required": false
+    }
+  ]
+}

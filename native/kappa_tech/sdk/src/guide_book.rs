@@ -182,6 +182,11 @@ pub static BOOK: &[Category] = &[
                 Note("Plain arm: giving\nWide plate: pulling\nNo arm: disconnected\n\nSparks or swirls: it's moving. Smoke: waiting.\n\nOn a block beside a pipe: the pipes pull from it, or stop."),
                 Craft(k!("kappa_wrench"), ""),
             ] },
+            Entry { name: "Upgraded Wrench", icon: k!("upgraded_kappa_wrench"), pages: &[
+                Spot(k!("upgraded_kappa_wrench"), "Nitori's own: a wrench that holds FE and fires danmaku."),
+                Note("Use it in the air to fire.\n\nA hit calls three cells for 3 VEXP. Their lasers run on Kappa Cells you carry: better cells hit harder.\n\nSneak + left-click calls them back."),
+                Craft(k!("upgraded_kappa_wrench"), "Only Nitori can make it."),
+            ] },
             Entry { name: "Pipe upgrades", icon: k!("ultimate_pipe_upgrade"), pages: &[
                 Row(&[k!("basic_pipe_upgrade"), k!("improved_pipe_upgrade"), k!("advanced_pipe_upgrade"), k!("ultimate_pipe_upgrade"), k!("infinity_pipe_upgrade")], "Use one on a pulling end."),
                 Note("Basic: 16,384 FE, 16 items / 10 ticks\nImproved: 32,768 FE, 16 / 5 ticks\nAdvanced: 65,536 FE, 32 / 5 ticks\nUltimate: 131,072 FE, 64 a tick\nInfinity (creative): all of it"),
@@ -254,16 +259,24 @@ pub static BOOK: &[Category] = &[
                 Run("Show the torii", "/hm load gensokyo_portal", "The torii to Gensokyo, with its donation box.\n\nBuild it on the ghost blocks, then offer a Point Item."),
             ] },
             Entry { name: "One pool", icon: k!("heart"), pages: &[
-                Note("All your altars share one pool of ☆E, with no limit.\n\nA second altar is no faster: it only gathers when the first isn't loaded.\n\nA broken altar stops: form it again."),
+                Note("All your altars share one pool of ☆E. It holds 100,000.\n\nEach Faith Shrine of yours within 50 blocks of your altar makes room for 300 more."),
+                Note("A second altar is no faster: it only gathers when the first isn't loaded.\n\nA broken altar stops: form it again."),
+                Note("More than your pool holds? Sneak and right-click your altar with an empty hand: every 1,000 ☆E over becomes a Faith Energy Point in your inventory."),
                 Note("Right-click your altar with an empty hand for its screen: your faith, whom you're sending to, and the players online as tiles.\n\nNobody is shown where anyone is."),
                 Note("Sending: click a player's tile, set 1 to 50 ☆E every 5 ticks with -10, -1, +1 and +10, then Send.\n\nIt goes until you press Stop, leave, or run out. Scroll when there are more players than fit."),
+            ] },
+            Entry { name: "Faith Energy Point", icon: k!("faith_point"), pages: &[
+                Spot(k!("faith_point"), "A point full of faith. The Faith Shrine is crafted with one."),
+                Row(&["thkaguyamod:max_doll_point", k!("faith_point")], "Right-click your Faith Altar or one of your Faith Shrines with a Max Doll Point: it takes 100 ☆E and gives a Faith Energy Point."),
+                Note("They also come back for faith over what your pool holds: one for every 1,000 ☆E. See One pool."),
+                Craft(k!("faith_shrine"), "What it's for."),
             ] },
             Entry { name: "Faith Shrine", icon: k!("faith_shrine"), pages: &[
                 Spot(k!("faith_shrine"), "Joins far sites: power and storage, by Faith Energy."),
                 Note("Set one down inside your Faith Altar's square: it is the source.\n\nSet others anywhere in the same dimension and join them to it on either one's screen."),
                 Note("Each shrine links to Universal Controllers and Universal Connectors within 50 blocks, on its screen.\n\nAll that are linked share their racks and power: open a terminal here, see the store there."),
                 Note("Each far shrine costs 1 ☆E every 2 minutes. Out of faith, it is cut off until there is more.\n\nIt keeps the far site loaded while you are online."),
-                Note("The ☆E Point: use a Max Doll Point on your altar. It takes 100 ☆E."),
+                Note("Within 50 blocks of your Faith Altar, each also makes room for 300 more ☆E in your pool.\n\nIts recipe takes a Faith Energy Point: a Max Doll Point used on your altar, for 100 ☆E."),
                 Craft(k!("faith_shrine"), ""),
             ] },
         ],

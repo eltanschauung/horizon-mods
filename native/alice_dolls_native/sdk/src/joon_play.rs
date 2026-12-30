@@ -116,8 +116,13 @@ fn offered(data: &DollData, viewer: u128) -> Vec<Trade> {
 fn allowed(data: &DollData, doll: u32, player: u128, view: View) -> bool {
     match view {
         View::Trade => visiting(doll) == Some(player),
-        View::Edit => data.owner == player && !is_visiting(doll),
+        View::Edit => crate::may_open(player, data) && !is_visiting(doll),
     }
+}
+
+/// Whether Joon `doll`'s screen is open to someone.
+pub(crate) fn shows(doll: u32) -> bool {
+    OPEN.lock().is_ok_and(|o| o.values().any(|p| p.doll == doll))
 }
 
 impl Mod {
@@ -325,6 +330,10 @@ impl Mod {
             }
             JoonAct::Stock if owner => {
                 OPEN.lock().ok().map(|mut o| o.remove(&player));
+                if crate::worn::carried(doll).is_some() {
+                    crate::worn::ask_stock(player, doll);
+                    return;
+                }
                 crate::PENDING.lock().ok().map(|mut p| p.push((player, doll)));
                 return;
             }
@@ -342,6 +351,11 @@ impl Mod {
                     return;
                 }
                 self.close_joon(host, player);
+                // Off a back or out of a slot she is put down first; her visit over, she follows.
+                if crate::worn::carried(doll).is_some() {
+                    crate::put_down(player, doll, crate::PutDown::Visit(to.uuid));
+                    return;
+                }
                 self.start_visit(host, doll, &data, to.uuid);
                 return;
             }
@@ -357,10 +371,10 @@ impl Mod {
         }
         if changed {
             trim(&mut data.trades);
-            if let Some(d) = crate::doll_of(host, doll) {
+            if let Some(d) = crate::doll_of(host, doll).filter(|_| crate::worn::carried(doll).is_none()) {
                 crate::remember(doll, d, &data);
             }
-            let _ = DOLL.set(host, holder, data);
+            let _ = crate::worn::save(host, holder, data);
             if let Some(p) = host.server_players().into_iter().find(|p| p.uuid == player) {
                 crate::player_sound(host, &p.dimension, "minecraft:ui.button.click", p.position, 0.3, 1.2);
             }
@@ -428,7 +442,7 @@ impl Mod {
     }
 
     /// Joon `doll` goes to `target`, with her trades, for `VISIT_TICKS`.
-    fn start_visit(&self, host: &mut dyn ServerHost, doll: u32, data: &DollData, target: u128) {
+    pub(crate) fn start_visit(&self, host: &mut dyn ServerHost, doll: u32, data: &DollData, target: u128) {
         let Some(dimension) = host.entity(doll).and_then(|e| e.level(host)).map(|l| l.dimension_id().to_owned()) else { return };
         let players = host.server_players();
         let Some(t) = players.iter().find(|p| p.uuid == target && p.dimension == dimension) else {

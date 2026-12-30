@@ -458,7 +458,7 @@ pub const MOBS: &[Mob] = &[
         ],
         spawn: None, burns: false, npc: false, egg: (0xFFE0A0, 0x8040C0),
     },
-    // Classic Yukari with a quarter of her health and half her danmaku's damage (`GREAT_DOLL`): she
+    // Classic Yukari with a quarter of her health and slower danmaku (`GREAT_DOLL`), which hits twice as hard: she
     // comes through a gap made global with a Yukari umbrella in place of Yukari, and always drops
     // an umbrella (Yukari Gaps).
     Mob {
@@ -537,6 +537,20 @@ pub fn classic_of(m: &Mob) -> Option<&'static Mob> {
 }
 
 impl Mob {
+    /// How many times its danmaku's own damage it does: twice for the Great Doll and the bosses that
+    /// come on their own (their classic versions with them), half as much again for the lesser ones.
+    pub fn harm(&self) -> f32 {
+        let base = self.id.strip_prefix("classic_").unwrap_or(self.id);
+        let wild = MOBS.iter().any(|m| m.id == base && m.spawn.is_some());
+        match self.id {
+            "yukari_great_doll" => 2.0,
+            "familiar" | "ice_familiar" => 1.5,
+            _ if self.npc || !wild => 1.0,
+            _ if self.max_health() >= 30.0 => 2.0,
+            _ => 1.5,
+        }
+    }
+
     pub fn has_danmaku_speed_boost(&self) -> bool {
         matches!(
             self.id,
@@ -746,5 +760,13 @@ mod tests {
                 at = p.to;
             }
         }
+    }
+
+    #[test]
+    fn wild_mobs_hit_harder() {
+        let harm = |id: &str| MOBS.iter().find(|m| m.id == id).unwrap().harm();
+        assert_eq!((harm("yukari_great_doll"), harm("marisa"), harm("rumia"), harm("classic_marisa")), (2.0, 2.0, 2.0, 2.0));
+        assert_eq!((harm("fairy"), harm("moon_fairy"), harm("familiar")), (1.5, 1.5, 1.5));
+        assert_eq!((harm("yukari"), harm("reimu"), harm("sakuya")), (1.0, 1.0, 1.0));
     }
 }

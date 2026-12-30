@@ -16,10 +16,14 @@ pub const SCROLL: &str = "alice_dolls_native:scroll";
 pub const ENDER: &str = "alice_dolls_native:ender";
 /// Client to server: a button of a doll's menu or filter screen was clicked: [button, shift, right].
 pub const PANEL: &str = "alice_dolls_native:panel";
+/// A doll item right-clicked in a slot of an open screen: the menu's slot.
+pub const ITEM_MENU: &str = "alice_dolls_native:item_menu";
 /// A doll's name, typed over her menu (client to server).
 pub const NAME: &str = "alice_dolls_native:name";
 /// Server to client: ask Yukari Gaps for the travel screen from this Yukari Doll (her id, u32 LE).
 pub const GAPS: &str = "alice_dolls_native:gaps";
+/// What Yukari Gaps reads on a player whose next travel screen lists every gap.
+pub const GAPS_ALL_TAG: &str = "yukari_gap.open_all";
 /// Yukari Gaps' own request for that, which the client sends on.
 pub const GAPS_DOLL: &str = "yukari_gap_native:doll";
 /// A click on Moscow's screen the server does itself (her slots hold more than a stack).
@@ -27,6 +31,8 @@ pub const BIG_CLICK: &str = "alice_dolls_native:big_click";
 
 /// To every client: who wears which dolls on their back.
 pub const WORN: &str = "alice_dolls_native:worn";
+/// To a player: whether a phantom Satori lends them her sight (one byte).
+pub const SIGHT: &str = "alice_dolls_native:sight";
 /// From a client: the key that opens the storage doll on its player's back.
 pub const OPEN_BACK: &str = "alice_dolls_native:open_back";
 pub const TEND: &str = "alice_dolls_native:wa";

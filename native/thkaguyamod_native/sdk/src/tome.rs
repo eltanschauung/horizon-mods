@@ -6,7 +6,7 @@
 //! level (or two of VEXP first);
 //! cards above level 2 also cost health, a heart for each level past 2. Once a card is declared the
 //! book gives no other for 60 seconds; a card runs half its real time, and sneaking never charges. Danmaku enchantments on the book make the high cards likelier
-//! and every card cheaper.
+//! and every card cheaper. A card she copied from an enemy (`study`) comes before a random one.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -21,9 +21,13 @@ use crate::shot::{form, shot_full};
 use crate::vec::{V3, angle, v3};
 
 pub const ITEM: &str = "lunatic:patchouli_grimoire";
+/// Alice's Grimoire: the same danmaku. Her sneaking use is Alice Dolls' (a phantom doll).
+pub const ALICE_ITEM: &str = "lunatic:alice_grimoire";
 pub const FIRE_TAG: &str = "thkaguyamod.tome_fire";
 pub const CARD_TAG: &str = "thkaguyamod.tome_card";
 const PE_LEVEL_TAG: &str = "gensokyo_flight.pe_level.";
+/// What her heart holds when full.
+const PE_MAX_TAG: &str = "gensokyo_flight.pe_max.";
 const PE_COST_TAG: &str = "gensokyo_flight.pe_cost.";
 const ENCHANTS: [&str; 4] =
     ["alice_dolls_native:speedy", "alice_dolls_native:enders_ender", "alice_dolls_native:impeding", "alice_dolls_native:powerful"];
@@ -73,7 +77,7 @@ fn roll() -> f32 {
 
 fn book(host: &mut dyn ServerHost, p: &Caster) -> Option<ItemStack> {
     let stack = (ItemPlace::PlayerHand { player: p.uuid, hand: Hand::Main }).stack(host)?;
-    (stack.item().id(host) == ITEM).then_some(stack)
+    ([ITEM, ALICE_ITEM].contains(&stack.item().id(host).as_str()) && !crate::endure::spent(host, &stack)).then_some(stack)
 }
 
 fn enchant_levels(host: &dyn ServerHost, stack: &ItemStack) -> u32 {
@@ -116,11 +120,16 @@ fn card_of(level: i32, roll: f32) -> Option<&'static GenInfo> {
     pool.get(((roll * pool.len() as f32) as usize).min(pool.len() - 1)).copied()
 }
 
-fn pe_now(host: &dyn ServerHost, me: u32) -> i32 {
-    host.entity(me)
-        .and_then(|e| e.tags(host))
-        .and_then(|t| t.iter().find_map(|t| t.strip_prefix(PE_LEVEL_TAG).and_then(|n| n.parse().ok())))
-        .unwrap_or(0)
+fn pe_tag(host: &dyn ServerHost, me: u32, tag: &str) -> Option<i32> {
+    host.entity(me)?.tags(host)?.iter().find_map(|t| t.strip_prefix(tag).and_then(|n| n.parse().ok()))
+}
+
+pub(crate) fn pe_now(host: &dyn ServerHost, me: u32) -> i32 {
+    pe_tag(host, me, PE_LEVEL_TAG).unwrap_or(0)
+}
+
+pub(crate) fn pe_full(host: &dyn ServerHost, me: u32) -> f32 {
+    pe_tag(host, me, PE_MAX_TAG).unwrap_or(60) as f32
 }
 
 fn fire(host: &mut dyn ServerHost, p: &Caster, steps: u32) {
@@ -140,18 +149,29 @@ fn fire(host: &mut dyn ServerHost, p: &Caster, steps: u32) {
         }
     });
     sound(host, p, "minecraft:entity.evoker.cast_spell", 1.6);
+    crate::endure::wear(host, p, Hand::Main);
 }
 
 fn card(host: &mut dyn ServerHost, p: &Caster, stack: &ItemStack) {
+    if stack.item().id(host) != ITEM {
+        return;
+    }
     let me = p.entity_id as u32;
-    let creative = p.game_mode == 1;
+    let creative = p.free || p.game_mode == 1;
     let since = LAST_CARD.lock().ok().and_then(|l| l.get(&p.uuid).map(|t| t.elapsed()));
-    if let Some(since) = since.filter(|s| *s < CARD_COOLDOWN) {
+    if let Some(since) = since.filter(|s| !p.rested && *s < CARD_COOLDOWN) {
         let left = (CARD_COOLDOWN - since).as_secs() + 1;
         host.action_bar(p.uuid, Text::literal(format!("The grimoire's next card is ready in {left} s")));
         return;
     }
     let levels = enchant_levels(host, stack);
+    if let Some(copy) = crate::study::held(host, p) {
+        if crate::study::cast(host, p, copy, cheaper(levels)) {
+            LAST_CARD.lock().ok().map(|mut l| l.insert(p.uuid, std::time::Instant::now()));
+            crate::endure::wear(host, p, Hand::Main);
+        }
+        return;
+    }
     let need = pick_level(roll(), levels);
     let Some(info) = card_of(need, roll()) else { return };
     let cut = cheaper(levels);
@@ -198,6 +218,7 @@ fn card(host: &mut dyn ServerHost, p: &Caster, stack: &ItemStack) {
     let hearts = if health > 0.0 { format!(", {:.1} hearts", health / 2.0) } else { String::new() };
     host.action_bar(p.uuid, Text::literal(format!("{} (level {}, weakened): {:.1} PE, 1 level or 2 VEXP{hearts}", info.name, info.need, pe as f32 / 10.0)));
     sound(host, p, "minecraft:entity.illusioner.cast_spell", 1.0);
+    crate::endure::wear(host, p, Hand::Main);
 }
 
 /// Each tick: the book's charge, and what was asked of it.

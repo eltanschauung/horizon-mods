@@ -1,6 +1,6 @@
 id = "justenoughitems"
 name = "Just Enough Items"
-version = "1.3.1"
+version = "1.4.0"
 description = "JEI is an item and recipe viewing mod for Minecraft, built from the ground up for stability and performance. A port of Just Enough Items by mezz: every item beside container screens, recipes and uses (R/U) with every mod's recipes, bookmarks, \"+\" into the crafting grid and JEI's config screen."
 authors = ["mezz", "DeportedToHell"]
 license = "MIT"

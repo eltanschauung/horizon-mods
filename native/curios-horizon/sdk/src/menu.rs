@@ -121,7 +121,8 @@ pub fn open(host: &mut dyn ServerHost, player: PlayerRef) {
             entity: marker,
             slot,
         })
-        .collect();
+        .collect::<Vec<_>>();
+    crate::throw::backed(uuid, window, places.clone());
     if player.back_mod_menu_slots(host, window, places).is_err() {
         host.close_menu(uuid);
         close(host, uuid, Some(window));

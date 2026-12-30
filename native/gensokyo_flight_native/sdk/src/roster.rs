@@ -99,7 +99,7 @@ pub enum Special {
     Danmaku,
     /// Kappa Tech's FE costs less.
     Fe,
-    /// More VEXP.
+    /// VEXP goes further in heart flight, and a broom is faster.
     Vexp,
     /// Alice's own: her dolls' PE and FE last longer.
     Puppeteer,
@@ -169,6 +169,7 @@ pub enum Perk {
     Mokou,
     Momiji,
     Shion,
+    Meiling,
 }
 
 impl Perk {
@@ -180,6 +181,7 @@ impl Perk {
             Some("lunatic:fujiwara_no_mokou") => Perk::Mokou,
             Some("lunatic:inubashiri_momiji") => Perk::Momiji,
             Some("lunatic:yorigami_shion") => Perk::Shion,
+            Some("lunatic:hong_meiling") => Perk::Meiling,
             _ => Perk::None,
         }
     }
@@ -200,6 +202,7 @@ impl Perk {
             4 => Perk::Mokou,
             5 => Perk::Momiji,
             6 => Perk::Shion,
+            7 => Perk::Meiling,
             _ => Perk::None,
         }
     }
@@ -233,7 +236,7 @@ pub const ROSTER: [(&str, f32, Kind, f32, Special); 47] = [
     ("lunatic:daiyousei", 1.05, Fairy, 14.0, Special::None),
     ("lunatic:cirno", 1.05, Fairy, 12.0, Special::None),
     ("lunatic:hong_meiling", 0.90, Capacity, 30.0, Redline),
-    ("lunatic:koakuma", 1.00, Balanced, 18.0, Vexp),
+    ("lunatic:koakuma", 1.10, Balanced, 18.0, Vexp),
     ("lunatic:patchouli_knowledge", 0.80, SuperHeavy, 60.0, Range),
     ("lunatic:izayoi_sakuya", 1.15, Swift, 20.0, Special::None),
     ("lunatic:remilia_scarlet", 1.15, Steady, 28.0, Special::None),

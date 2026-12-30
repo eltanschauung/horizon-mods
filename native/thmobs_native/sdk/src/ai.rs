@@ -404,7 +404,7 @@ pub fn tick_level(
         let Some(health) = living.health(host) else {
             continue;
         };
-        if health <= 0.0 {
+        if health <= 0.0 || mob.ai_paused(host) == Some(true) {
             continue;
         }
         let [yaw, pitch] = entity.rotation(host).unwrap_or_default();

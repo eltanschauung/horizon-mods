@@ -18,12 +18,21 @@ pub(crate) struct Caster {
     pub sneaking: bool,
     pub xp_level: i32,
     pub xp_progress: f32,
+    /// `/lunatic cost off`: nothing costs anything.
+    pub free: bool,
+    /// `/lunatic recharge off`: nothing has to recharge.
+    pub rested: bool,
 }
+
+/// Lunatic's tags for them.
+pub(crate) const FREE_TAG: &str = "lunatic.no_cost";
+const RESTED_TAG: &str = "lunatic.no_recharge";
 
 fn caster(host: &dyn ServerHost, player: PlayerRef) -> Option<Caster> {
     let entity = player.entity();
     let [yaw, pitch] = entity.rotation(host)?;
     let xp = player.experience(host)?;
+    let tags = entity.tags(host).unwrap_or_default();
     let game_mode = match player.game_mode(host)? {
         GameMode::Creative => 1,
         GameMode::Spectator => 3,
@@ -43,6 +52,8 @@ fn caster(host: &dyn ServerHost, player: PlayerRef) -> Option<Caster> {
         sneaking: player.is_secondary_use_active(host) == Some(true),
         xp_level: xp.level,
         xp_progress: xp.progress,
+        free: tags.iter().any(|t| t == FREE_TAG),
+        rested: tags.iter().any(|t| t == RESTED_TAG),
     })
 }
 
@@ -232,6 +243,8 @@ pub(crate) const ITEMS: &[&str] = &[
     "thkaguyamod:grilled_lamprey",
     "thkaguyamod:grimoire_book",
     "thkaguyamod:hakurei_gohei",
+    "thkaguyamod:kogasa_parasol",
+    "thkaguyamod:ran_shikigami_card",
     "thkaguyamod:reisen_gun",
     "thkaguyamod:gap_pearl",
     "thkaguyamod:hakurouken",
@@ -332,6 +345,8 @@ pub(crate) const ITEMS: &[&str] = &[
     "thkaguyamod:silver_knife_green",
     "thkaguyamod:silver_knife_red",
     "thkaguyamod:silver_knife_white",
+    "thkaguyamod:throwing_knives",
+    "thkaguyamod:murasa_anchor",
     "thkaguyamod:small_power_item",
     "thkaguyamod:small_shot",
     "thkaguyamod:small_star_shot",
@@ -452,4 +467,7 @@ pub(crate) const ITEMS: &[&str] = &[
     "thkaguyamod:youkai_book",
     "thkaguyamod:yuuka_parasol",
     "thkaguyamod:yuyuko_fan",
+    "thkaguyamod:suwako_iron_ring",
+    "thkaguyamod:tenshi_keystone_drill",
+    "thkaguyamod:iku_ribbon",
 ];

@@ -19,27 +19,29 @@ pub struct Rest {
     pub until: i64,
 }
 
-static REST: AttachmentType<Rest> = AttachmentType {
+/// [`Rest`]'s three, as plain numbers: each mod has a `Rest` of its own, and the game keeps a value
+/// as one type for them all.
+static REST: AttachmentType<(u32, i64, i64)> = AttachmentType {
     namespace: "kappa_tech",
     name: "vexp_rest",
-    default: Rest::default,
+    default: || (0, 0, 0),
     codec: Some(AttachmentCodec { encode, decode }),
     copy_on_death: true,
     sync: false,
 };
 
-fn encode(r: &Rest) -> Result<Compound, AttachmentError> {
+fn encode((spent, since, until): &(u32, i64, i64)) -> Result<Compound, AttachmentError> {
     Ok([
-        ("spent".into(), Tag::Int(i32::try_from(r.spent).unwrap_or(i32::MAX))),
-        ("since".into(), Tag::Long(r.since)),
-        ("until".into(), Tag::Long(r.until)),
+        ("spent".into(), Tag::Int(i32::try_from(*spent).unwrap_or(i32::MAX))),
+        ("since".into(), Tag::Long(*since)),
+        ("until".into(), Tag::Long(*until)),
     ]
     .into())
 }
 
-fn decode(data: &Compound) -> Result<Rest, AttachmentError> {
+fn decode(data: &Compound) -> Result<(u32, i64, i64), AttachmentError> {
     match (data.get(&"spent".into()), data.get(&"since".into()), data.get(&"until".into())) {
-        (Some(Tag::Int(s)), Some(Tag::Long(a)), Some(Tag::Long(u))) => Ok(Rest { spent: (*s).max(0) as u32, since: *a, until: *u }),
+        (Some(Tag::Int(s)), Some(Tag::Long(a)), Some(Tag::Long(u))) => Ok(((*s).max(0) as u32, *a, *u)),
         _ => Err(AttachmentError::Decode),
     }
 }
@@ -53,7 +55,8 @@ pub fn allow(r: Rest, now: i64, tenths: u32, flying: bool) -> (bool, Rest) {
         return (false, r);
     }
     let mut r = if now - r.since >= WINDOW_SECS { Rest { spent: 0, since: now, until: 0 } } else { r };
-    if r.spent + tenths > CAP_TENTHS {
+    // One price above the cap may be paid by a minute that has paid nothing yet.
+    if r.spent > 0 && r.spent + tenths > CAP_TENTHS {
         return (false, Rest { spent: 0, since: now, until: now + REST_SECS });
     }
     r.spent += tenths;
@@ -73,10 +76,11 @@ fn flying(host: &dyn ServerHost, player: u128) -> bool {
 /// Counts `tenths` against `player`'s minute: whether VEXP may pay them (false while resting).
 pub fn may_spend(host: &mut dyn ServerHost, player: u128, tenths: u32) -> bool {
     let holder = Holder::Player(player);
-    let r = REST.get_existing(host, holder).ok().flatten().unwrap_or_default();
+    let (spent, since, until) = REST.get_existing(host, holder).ok().flatten().unwrap_or_default();
+    let r = Rest { spent, since, until };
     let (ok, next) = allow(r, now(), tenths, flying(host, player));
     if next != r {
-        let _ = REST.set(host, holder, next);
+        let _ = REST.set(host, holder, (next.spent, next.since, next.until));
     }
     ok
 }
@@ -102,5 +106,7 @@ mod rest_tests {
         assert!(allow(r, 1041, 10, false).0);
         let (_, fresh) = allow(Rest { spent: 90, since: 0, until: 0 }, 100, 10, false);
         assert_eq!(fresh.spent, 10);
+        let (ok, dear) = allow(Rest::default(), 1000, 160, false);
+        assert!(ok && !allow(dear, 1010, 1, false).0 && allow(dear, 1060, 160, false).0);
     }
 }

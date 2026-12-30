@@ -73,6 +73,11 @@ pub fn interact(game: &mut Game<'_>, conn: u32, id: i32, hand: Hand) -> Option<b
     recipient_pos[1] += recipient.eye_height() + 0.2;
     let level = game.entity_level(sender_player.entity());
 
+    // Lunatic's Eirin heals whoever she hugs, every time. Not a whole number: Lunatic tells it
+    // from a potion's healing, which harms Yoshika, by that.
+    let healer = game.character_for(sender.uuid).is_some_and(|c| c.id == "lunatic:yagokoro_eirin");
+    let healed = recipient_player.uuid();
+
     for (player, target, position, title) in [
         (sender_player, sender_target, sender_pos, sender_line),
         (
@@ -111,7 +116,12 @@ pub fn interact(game: &mut Game<'_>, conn: u32, id: i32, hand: Hand) -> Option<b
                 7,
             );
         }
-        if regenerate {
+        if healer && player.uuid() == healed {
+            game.for_player(target, |game| {
+                game.apply_effect_action(horizon_client::effects::EffectAction::Heal(5.001));
+                game.add_player_effect(EffectInstance::new("regeneration", 80, 2))
+            });
+        } else if regenerate {
             game.for_player(target, |game| {
                 game.add_player_effect(EffectInstance::new("regeneration", 80, 0))
             });

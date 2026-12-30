@@ -1,6 +1,6 @@
 //! Yukari's Gap Pearl. Only Yukari (Lunatic tags her `gensokyo_flight.perk.yukari`) can throw
 //! it, or anyone in creative. A gap flies straight where she looks, far: a mob in the way swaps
-//! places with her, otherwise she lands where it hits. Free, on a short recharge; an awake heart
+//! places with her, otherwise she lands where it hits. Free, on a recharge that shows on the item; an awake heart
 //! reaches further and recharges sooner. She starts with it, soulbound (Lunatic).
 
 use std::collections::HashMap;
@@ -15,8 +15,8 @@ const AWAKE_TAG: &str = "gensokyo_flight.heart_awake";
 pub const RANGE: f64 = 96.0;
 pub const AWAKE_RANGE: f64 = 128.0;
 /// The recharge, in milliseconds.
-pub const RECHARGE: u64 = 5000;
-pub const AWAKE_RECHARGE: u64 = 4000;
+pub const RECHARGE: u64 = 10_000;
+pub const AWAKE_RECHARGE: u64 = 8000;
 /// What the pearl never swaps with.
 const NO_SWAP: [&str; 3] = ["minecraft:ender_dragon", "minecraft:armor_stand", "minecraft:player"];
 
@@ -55,15 +55,21 @@ pub fn throw(host: &mut dyn ServerHost, p: &Caster, me: u32) {
     }
     let awake = tags.iter().any(|t| t == AWAKE_TAG);
     let now = std::time::Instant::now();
-    if let Some(left) = READY.lock().ok().and_then(|r| r.get(&p.uuid).copied()).filter(|t| *t > now) {
+    if let Some(left) = READY.lock().ok().and_then(|r| r.get(&p.uuid).copied()).filter(|t| !p.rested && *t > now) {
         if crate::items::cooled(p.uuid, "gap_pearl_wait", std::time::Duration::from_millis(500)) {
             tell(host, p, &format!("Gap Pearl recharging: {}s", (left - now).as_secs() + 1));
         }
         return;
     }
     let text = gap(host, me, if awake { AWAKE_RANGE } else { RANGE });
-    if text.is_some() && p.game_mode != 1 {
-        let wait = std::time::Duration::from_millis(if awake { AWAKE_RECHARGE } else { RECHARGE });
+    // In creative too; only `/lunatic recharge off` spares it.
+    if text.is_some() && !p.rested {
+        let ms = if awake { AWAKE_RECHARGE } else { RECHARGE };
+        let wait = std::time::Duration::from_millis(ms);
+        // Lunatic shows it on the item.
+        if let Some(e) = host.entity(me) {
+            let _ = e.add_tag(host, &format!("lunatic.pearl_thrown.{}", ms / 50));
+        }
         READY.lock().ok().map(|mut r| r.insert(p.uuid, now + wait));
     }
     tell(host, p, &text.unwrap_or_else(|| "Nothing in reach".into()));

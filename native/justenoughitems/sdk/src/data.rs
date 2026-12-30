@@ -127,6 +127,9 @@ fn item_id(host: &dyn ClientHost, id: &str) -> Option<ItemKey> {
 
 /// A native category's recipes are at most this wide (their lines are cut to it).
 pub const MAX_NATIVE_WIDTH: f32 = 220.0;
+/// The room a recipe's chart takes under its text: the bars, a gap over them and the heights under them.
+pub const CHART_HEIGHT: f32 = 50.0;
+pub const CHART_WIDTH: f32 = 160.0;
 
 struct Builder<'a> {
     host: &'a dyn ClientHost,
@@ -355,9 +358,19 @@ pub fn build(host: &dyn ClientHost, signature: Signature) -> Data {
     let enchantments = host.enchantments();
     let mut list = Vec::new();
     let mut listed = HashSet::new();
+    // What mods ask recipe viewers to leave out (the tag JEI reads on NeoForge and Fabric).
+    let tags = host.tags();
+    let hidden: HashSet<String> = Identifier::parse("c:hidden_from_recipe_viewers")
+        .ok()
+        .and_then(|i| tags.key(&i))
+        .and_then(|k| tags.items(k))
+        .into_iter()
+        .flatten()
+        .map(|i| i.id(host))
+        .collect();
     for key in host.item_keys() {
         let id = key.id(host);
-        if id == "minecraft:air" {
+        if id == "minecraft:air" || hidden.contains(&id) {
             continue;
         }
         let ids: Vec<u32> = match variants(host, &id, &potions, &enchantments) {
@@ -412,6 +425,7 @@ pub fn build(host: &dyn ClientHost, signature: Signature) -> Data {
     let taken: Vec<String> = published.iter().map(|c| c.id.clone()).collect();
     let mut categories: Vec<(CategorySpec, bool)> = published.into_iter().map(|c| (c, true)).collect();
     categories.extend(fallback::categories(host, &custom, &taken));
+    categories.push((crate::ores::category(ru, &glue::has_mod), false));
     let mut native_catalysts = Vec::new();
     let natives = native_recipes(&mut b, ru, &categories, &mut out, &mut native_catalysts);
 
@@ -905,6 +919,7 @@ fn native_recipes(
                 .map(|l| b.host.text_width(&mod_api::Text::literal(l.clone())).unwrap_or(0) as f32)
                 .fold(0.0f32, f32::max);
             let (w, h) = layout.size(outputs.len(), r.notes.len(), widest.min(MAX_NATIVE_WIDTH));
+            let (w, h) = if r.chart.is_some() { (w.max(CHART_WIDTH), h + CHART_HEIGHT) } else { (w, h) };
             width = width.max(w);
             height = height.max(h);
             out.push(Recipe {
@@ -916,6 +931,7 @@ fn native_recipes(
                 output_lines,
                 lines: r.notes.clone(),
                 decorations: r.decorations.clone(),
+                chart: r.chart.clone(),
                 width: pattern_width,
                 book_id: -1,
                 ..Recipe::default()

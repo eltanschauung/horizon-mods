@@ -21,7 +21,7 @@ pub(crate) const HOVER: f32 = 0.45;
 pub(crate) const CLIMB: f32 = 0.42;
 pub(crate) const SLOW_FALL: f32 = -0.1;
 pub(crate) const QUICK_BOOST: f32 = 3.2;
-pub(crate) const ASSAULT: f32 = 1.1;
+pub(crate) const ASSAULT: f32 = 1.1 * 1.25;
 /// An A or D press in an assault boost: one quick sideways burst, as a Shift dash to the side but
 /// half as strong, over in a few ticks (about SIDE_DODGE / (1 - SIDE_FADE) blocks), a little forward.
 /// Held keys do nothing more; a new press waits for the recharge.

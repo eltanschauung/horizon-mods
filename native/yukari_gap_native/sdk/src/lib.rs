@@ -226,6 +226,7 @@ fn with_store<R>(host: &dyn ServerHost, f: impl FnOnce(&mut Store) -> (R, bool))
     let (_, store) = guard.as_mut()?;
     let (result, changed) = f(store);
     if changed {
+        store.settle();
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
@@ -384,7 +385,12 @@ fn owner_tag(owner: u128) -> String {
     format!("alice_dolls.owner.{owner:032x}")
 }
 /// The Yukari Doll each player last opened the travel screen at, instead of a gap.
-static PORTABLE: LazyLock<Mutex<HashMap<u128, u32>>> = LazyLock::new(Default::default);
+/// With it, whether that screen listed every gap (see [`ALL_TAG`]).
+static PORTABLE: LazyLock<Mutex<HashMap<u128, (u32, bool)>>> = LazyLock::new(Default::default);
+
+/// Another mod puts this on a player whose next travel screen from a Yukari Doll is to list every
+/// gap of the world, and take them to any: it goes as that screen opens.
+const ALL_TAG: &str = "yukari_gap.open_all";
 
 /// Whether Yukari Doll `id` is within reach of `player`.
 fn doll_near(host: &dyn Host, player: &Traveler, id: u32) -> bool {
@@ -407,26 +413,55 @@ fn doll_near(host: &dyn Host, player: &Traveler, id: u32) -> bool {
 fn from_doll(host: &mut dyn ServerHost, uuid: u128, id: u32) {
     let Some(player) = host.player(uuid) else { return };
     let Some(e) = host.entity(id) else { return };
+    let Some(traveler) = Traveler::read(host, player) else { return };
+    let me = player.entity();
+    if me.tags(host).is_some_and(|t| t.iter().any(|t| t == ALL_TAG)) {
+        me.remove_tag(host, ALL_TAG);
+        // She comes along when she is there; opened from afar, they go alone.
+        let with = e.name(host).as_deref() == Some(YUKARI_DOLL) && doll_near(host, &traveler, id);
+        show_portable(host, &traveler, if with { id } else { me.id() }, true);
+        return;
+    }
     if e.name(host).as_deref() != Some(YUKARI_DOLL) {
         return;
     }
-    let Some(traveler) = Traveler::read(host, player) else { return };
     if !e.tags(host).is_some_and(|t| t.contains(&owner_tag(traveler.uuid))) || !doll_near(host, &traveler, id) {
         return;
     }
-    show_portable(host, &traveler, id);
+    show_portable(host, &traveler, id, false);
 }
 
-/// Sends `player` the travel screen from their Yukari Doll `id`: every gap they may go to.
-fn show_portable(host: &mut dyn ServerHost, player: &Traveler, id: u32) {
+/// On a player whose own magic opens the travel screen where they stand (Lunatic's Yukari): no gap
+/// and no doll needed.
+const HERE_TAG: &str = "yukari_gap.open_here";
+
+fn open_here(host: &mut dyn ServerHost) {
+    for player in host.players().server_players() {
+        let e = player.entity();
+        if !e.tags(host).is_some_and(|t| t.iter().any(|t| t == HERE_TAG)) {
+            continue;
+        }
+        e.remove_tag(host, HERE_TAG);
+        let Some(traveler) = Traveler::read(host, player).filter(|p| p.health > 0.0 && !p.spectator) else { continue };
+        show_portable(host, &traveler, e.id(), false);
+    }
+}
+
+/// Sends `player` the travel screen from their Yukari Doll `id`: every gap they may go to, or
+/// with `all` every gap there is.
+fn show_portable(host: &mut dyn ServerHost, player: &Traveler, id: u32, all: bool) {
     let from = host
         .entity(id)
         .and_then(|entity| entity.position(host))
         .unwrap_or(player.position);
     let eased = u32::from(vexp::levels(host, player.uuid) > 0) + u32::from(yukari_on_back(host, player.uuid));
     let entries = with_store(host, |s| {
-        let list = s
-            .destinations(player.uuid, None)
+        let mut seen = s.destinations(player.uuid, None);
+        if all {
+            seen = s.gaps.iter().map(|g| (g, Sight::Open)).collect();
+            seen.sort_by_key(|(g, _)| g.name.to_lowercase());
+        }
+        let list = seen
             .into_iter()
             .map(|(g, sight)| travel_entry(g, sight, from, player.creative, eased))
             .collect::<Vec<_>>();
@@ -437,7 +472,7 @@ fn show_portable(host: &mut dyn ServerHost, player: &Traveler, id: u32) {
         opened.remove(&player.uuid);
     }
     if let Ok(mut p) = PORTABLE.lock() {
-        p.insert(player.uuid, id);
+        p.insert(player.uuid, (id, all));
     }
     player.handle.play_sound(
         host,
@@ -558,6 +593,12 @@ fn share(host: &mut dyn ServerHost, uuid: u128, s: store::Share) {
     if !near(&player, &s.key) {
         return;
     }
+    share_now(host, &player, s);
+}
+
+/// [`share`], from wherever they are.
+fn share_now(host: &mut dyn ServerHost, player: &Traveler, s: store::Share) {
+    let uuid = player.uuid;
     // A name from the server's own list, when they are online.
     let name = player_named(host, s.player).map_or(s.name.clone(), |p| p.name);
     let result = with_store(host, |st| match st.find_mut(&s.key) {
@@ -566,17 +607,25 @@ fn share(host: &mut dyn ServerHost, uuid: u128, s: store::Share) {
         Some(g) => {
             let changed = g.share(s.player, &name, s.on);
             let found = g.known.contains(&s.player);
-            (Ok((g.name.clone(), found)), changed)
+            let named = g.name.clone();
+            let asked = st.asks.iter().any(|a| a.player == s.player && a.key == s.key);
+            (Ok((named, found, asked)), changed)
         }
     });
     match result {
-        Some(Ok((gap, found))) if s.on => {
+        Some(Ok((gap, found, asked))) if s.on => {
             action_bar(host, uuid, Text::literal(format!("{name} can use {gap}")));
             action_bar(
                 host,
                 s.player,
                 Text::literal(format!("{} shared the gap {gap} with you", player.name)),
             );
+            if asked && found
+                && let Some(to) = host.player(s.player)
+            {
+                let line = format!("{} shared the gap {gap} with you, as you asked", player.name);
+                let _ = to.tell(host, Text::literal(line));
+            }
             if let Some(to) = host.player(s.player).filter(|_| !found) {
                 let (dimension, [x, y, z]) = &s.key;
                 let place = ui::dimension_label(dimension);
@@ -589,7 +638,7 @@ fn share(host: &mut dyn ServerHost, uuid: u128, s: store::Share) {
                 );
             }
         }
-        Some(Ok((gap, _))) => {
+        Some(Ok((gap, ..))) => {
             action_bar(
                 host,
                 uuid,
@@ -698,6 +747,70 @@ fn toggle_global(host: &mut dyn ServerHost, uuid: u128, key: &Key) {
         None => "Only its owner can make this gap a Giga Gap".to_owned(),
     };
     action_bar(host, uuid, Text::literal(text));
+}
+
+/// `player` asks the owner of the locked `gap` to share it: told now, or once they join.
+fn ask_owner(host: &mut dyn ServerHost, player: &Traveler, gap: &Gap) {
+    let key = gap.key();
+    let new = with_store(host, |s| {
+        let new = s.ask(&key, player.uuid, &player.name);
+        (new, new)
+    });
+    let text = if new != Some(true) {
+        format!("You have already asked to use {}", gap.name)
+    } else if host.player(gap.owner).is_some() {
+        format!("Asked the owner of {} to share it with you", gap.name)
+    } else {
+        format!("The owner of {} will be asked when they join", gap.name)
+    };
+    action_bar(host, player.uuid, Text::literal(text));
+    tell_asks(host, gap.owner);
+}
+
+/// Tells `owner` of each request they haven't been told of, once: a click writes the command that
+/// shares the gap into their chat bar, for them to send.
+fn tell_asks(host: &mut dyn ServerHost, owner: u128) {
+    let Some(to) = host.player(owner) else { return };
+    let waiting = with_store(host, |s| (s.untold(owner), false)).unwrap_or_default();
+    for (ask, gap) in waiting {
+        let command = store::share_command(&ask.name, &gap);
+        let mut style = mod_api::text::TextStyle::default();
+        style.color = Some("light_purple".into());
+        style.hover = Some(mod_api::text::TextHover::Text(Box::new(Text::literal(command.clone()))));
+        style.click = Some(mod_api::text::TextClick::SuggestCommand(command));
+        let line = format!("{} asks to use your locked gap {gap}. Click here, then press Enter, to share it", ask.name);
+        if to.tell(host, Text::literal(line).with_style(style)).unwrap_or(false) {
+            with_store(host, |s| ((), s.told(&ask.key, ask.player)));
+        }
+    }
+}
+
+/// `/gap share <player> <gap>`: `owner` shares their gap of that name with someone who asked for
+/// it, or anyone online.
+fn share_by_name(host: &mut dyn ServerHost, owner: u128, who: &str, gap: &str) {
+    let Some(player) = player_named(host, owner) else { return };
+    let found = with_store(host, |s| {
+        let gap = s.owned_named(owner, gap).map(|g| {
+            let key = g.key();
+            let asked = s.asks.iter().find(|a| a.key == key && a.name.eq_ignore_ascii_case(who));
+            (key.clone(), asked.map(|a| (a.player, a.name.clone())))
+        });
+        (gap, false)
+    })
+    .flatten();
+    let Some((key, asked)) = found else {
+        let _ = player.handle.tell(host, Text::literal(format!("You have no gap named {gap}")));
+        return;
+    };
+    let to = asked.or_else(|| {
+        let all = host.players().server_players();
+        all.into_iter().find_map(|p| Some((p.uuid(), p.name(host).filter(|n| n.eq_ignore_ascii_case(who))?)))
+    });
+    let Some((uuid, name)) = to.filter(|(uuid, _)| *uuid != owner) else {
+        let _ = player.handle.tell(host, Text::literal(format!("{who} isn't online and hasn't asked for {gap}")));
+        return;
+    };
+    share_now(host, &player, store::Share { key, player: uuid, name, on: true });
 }
 
 /// Sends `player` the travel screen for the gap at `origin`.
@@ -849,7 +962,9 @@ fn travel(host: &mut dyn ServerHost, uuid: u128, to: &Key) {
     } else {
         PORTABLE.lock().ok().and_then(|p| p.get(&uuid).copied())
     };
-    let doll = doll.filter(|&id| doll_near(host, &player, id));
+    let doll = doll.filter(|&(id, _)| doll_near(host, &player, id));
+    let all = doll.is_some_and(|(_, all)| all);
+    let doll = doll.map(|(id, _)| id);
     let from = if let Some(pos) = source {
         store::block_origin(pos)
     } else if let Some(pos) = doll
@@ -864,7 +979,7 @@ fn travel(host: &mut dyn ServerHost, uuid: u128, to: &Key) {
         action_bar(host, uuid, Text::literal("That gap is gone"));
         return;
     };
-    if !gap.usable_by(uuid) {
+    if !all && !gap.usable_by(uuid) {
         let why = if gap.locked && !gap.is_shared_with(uuid) {
             "is locked"
         } else {
@@ -917,7 +1032,10 @@ fn travel(host: &mut dyn ServerHost, uuid: u128, to: &Key) {
     if let Some(id) = doll {
         PORTABLE.lock().ok().map(|mut p| p.remove(&uuid));
         let beside = [at[0] + f64::from(dx), at[1], at[2] + f64::from(dz)];
-        if let Some(entity) = host.entity(id) {
+        // The traveler themself, who opened it where they stood, is there already.
+        if id != player.entity.id()
+            && let Some(entity) = host.entity(id)
+        {
             entity.teleport_to_level(host, &gap.dimension, beside, None);
         }
     }
@@ -1164,6 +1282,35 @@ impl Hooks for Mod {
             );
     }
 
+    fn register_commands(&self, _: &mut dyn ServerHost, event: &mut mod_api::RegisterCommandsEvent<'_>) {
+        event.commands.push(mod_api::Command::new("gap share <player:word> <gap:text>"));
+    }
+
+    fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut mod_api::RunModCommandEvent<'_>) -> Flow {
+        let c = event.command;
+        let mut path = c.literals.iter().map(|l| l.trim_start_matches('/'));
+        if path.next() != Some("gap") || path.next() != Some("share") {
+            return Flow::Continue;
+        }
+        let text = |name: &str| {
+            c.arguments.iter().find(|a| a.name == name).and_then(|a| match &a.value {
+                mod_api::CommandArgumentValue::String(s) => Some(s.clone()),
+                _ => None,
+            })
+        };
+        if let mod_api::CommandSource::Player { player, .. } = event.source
+            && let (Some(who), Some(gap)) = (text("player"), text("gap"))
+        {
+            share_by_name(host, player.uuid(), &who, &gap);
+        }
+        Flow::Cancel
+    }
+
+    /// Someone asked for a gap of theirs while they were away.
+    fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut mod_api::PlayerLoggedInEvent<'_>) {
+        tell_asks(host, event.player);
+    }
+
     fn entity_place(&self, host: &mut dyn ServerHost, event: &mut EntityPlaceEvent) -> Flow {
         if event.state.block().id(host) != GAP {
             return Flow::Continue;
@@ -1298,7 +1445,7 @@ impl Hooks for Mod {
     }
 
     /// Right-click a gap to find it and choose where to go. Its owner, sneaking, renames it,
-    /// locks it or shares it; with a Yukari umbrella, makes it global or not.
+    /// locks it or shares it; anyone else, sneaking, asks for a locked one; with a Yukari umbrella, makes it global or not.
     /// Its owner clicked their Yukari Doll with an empty hand: the travel screen, from her.
     fn entity_interact(
         &self,
@@ -1428,11 +1575,12 @@ impl Hooks for Mod {
         } else if player.sneaking && owner {
             ask_name(host, player.uuid, &gap);
         } else if gap.locked && !gap.usable_by(player.uuid) {
-            action_bar(
-                host,
-                player.uuid,
-                Text::literal(format!("{} is locked by its owner", gap.name)),
-            );
+            if player.sneaking {
+                ask_owner(host, &player, &gap);
+            } else {
+                let text = format!("{} is locked: sneak and right-click it to ask its owner", gap.name);
+                action_bar(host, player.uuid, Text::literal(text));
+            }
         } else {
             if newly_found {
                 action_bar(
@@ -1617,6 +1765,7 @@ impl Hooks for Mod {
             if ARRIVALS.lock().is_ok_and(|arrivals| !arrivals.is_empty()) {
                 finish_arrivals(host);
             }
+            open_here(host);
         }
     }
 

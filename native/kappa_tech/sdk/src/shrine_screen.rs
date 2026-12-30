@@ -65,6 +65,8 @@ pub struct View {
     /// Whether it stands in its owner's Faith Altar.
     pub source: bool,
     pub faith: u64,
+    /// How much the pool holds.
+    pub cap: u64,
     /// How many joined shrines the owner pays for from here.
     pub upkeep: u32,
     pub tiles: Vec<Tile>,
@@ -92,6 +94,7 @@ pub fn encode_view(v: &View) -> Vec<u8> {
     put_pos(&mut out, v.pos);
     out.push(u8::from(v.source));
     out.extend_from_slice(&v.faith.to_le_bytes());
+    out.extend_from_slice(&v.cap.to_le_bytes());
     out.extend_from_slice(&v.upkeep.to_le_bytes());
     for t in v.tiles.iter().take(MAX_TILES) {
         out.push(t.kind.code() | u8::from(t.on) << 4 | u8::from(t.up) << 5);
@@ -101,7 +104,7 @@ pub fn encode_view(v: &View) -> Vec<u8> {
 }
 
 pub fn decode_view(b: &[u8]) -> Option<View> {
-    let tiles = b.get(25..)?;
+    let tiles = b.get(33..)?;
     if tiles.len() % 13 != 0 {
         return None;
     }
@@ -109,7 +112,8 @@ pub fn decode_view(b: &[u8]) -> Option<View> {
         pos: read_pos(b)?,
         source: b[12] != 0,
         faith: u64::from_le_bytes(b[13..21].try_into().ok()?),
-        upkeep: u32::from_le_bytes(b[21..25].try_into().ok()?),
+        cap: u64::from_le_bytes(b[21..29].try_into().ok()?),
+        upkeep: u32::from_le_bytes(b[29..33].try_into().ok()?),
         tiles: tiles
             .chunks_exact(13)
             .take(MAX_TILES)
@@ -245,7 +249,7 @@ pub fn draw(host: &dyn ClientHost, d: &mut dyn DrawContext, rect: [f32; 4], mous
     centred(d, "Faith Shrine", [o[0], o[1] + 6.0, W, 10.0], GOLD);
     d.fill([o[0] + PAD, o[1] + 20.0, wide, 1.0], EDGE);
     item(host, d, crate::shrine::FAITH_POINT, o[0] + PAD, o[1] + 25.0, 16.0);
-    d.text(&format!("Your faith: {} {UNIT}", grouped(v.faith)), [o[0] + PAD + 20.0, o[1] + 25.0], WHITE, false);
+    d.text(&format!("Your faith: {} / {} {UNIT}", grouped(v.faith), grouped(v.cap)), [o[0] + PAD + 20.0, o[1] + 25.0], WHITE, false);
     let joined = v.tiles.iter().any(|t| t.kind == Kind::Shrine && t.on);
     let (line, colour) = match (v.source, joined) {
         (true, _) => ("In your Faith Altar: it sends to the shrines you join", GREEN),
@@ -315,6 +319,7 @@ mod tests {
         let v = View {
             pos: [1, -60, 3],
             source: true,
+            cap: 100_300,
             faith: 12_345,
             upkeep: 2,
             tiles: vec![tile(Kind::Shrine, true, false), tile(Kind::Controller, false, true), tile(Kind::Connector, true, true)],

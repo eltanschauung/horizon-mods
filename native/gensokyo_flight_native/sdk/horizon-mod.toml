@@ -1,6 +1,6 @@
 id = "gensokyo_flight_native"
 name = "Gensokyo Flight"
-version = "0.4.40"
+version = "0.4.47"
 description = "Fly in Gensokyo: Ctrl takes you up, your heart's PE and food pay, your Lunatic character sets your speed and heart, Shift is focus."
 license = "MIT"
 authors = ["mxpbxb"]
@@ -42,3 +42,34 @@ cancellable = true
 target = "horizon_client::game::magic::Game::magic_pay"
 helper = "src/mixins/spell-pay.rs"
 bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "cost", ty = "Cost", value = "cost" }]
+
+[[native.mixin]]
+id = "wolf-shield-clicks"
+kind = "HEAD"
+target = "horizon_client::game::remote::interaction_actions::Game::remote_continue_attack"
+helper = "src/mixins/wolf-clicks.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "wolf-shield-stride"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::remote::Game::tick_local_player"
+selector = "self.sync_player_body()"
+ordinal = 0
+require = 1
+helper = "src/mixins/wolf-stride.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "wolf-shield-replayed"
+kind = "HEAD"
+target = "horizon_client::game::prediction::Game::guest_replay"
+helper = "src/mixins/wolf-replayed.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "conn", ty = "u32", value = "conn" }]
+
+[[native.mixin]]
+id = "wolf-shield-stride-check"
+kind = "RETURN"
+target = "horizon_client::game::lan_actions::GuestPlay::using"
+helper = "src/mixins/wolf-stride-check.rs"
+bindings = [{ name = "value", ty = "Option<(usize, u32)>", value = "$value" }]

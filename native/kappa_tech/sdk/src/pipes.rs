@@ -31,7 +31,7 @@ use mod_api::{
     ServerHost, move_energy, move_resources,
 };
 
-use crate::machines::{BOILER, ENERGY_PIPE, TURBINE, FURNACE_HEAT, GAS_PIPE, ITEM_PIPE, Kind, WRENCH};
+use crate::machines::{BOILER, ENERGY_PIPE, TURBINE, FURNACE_HEAT, GAS_PIPE, ITEM_PIPE, Kind};
 
 /// What one energy pipe network moves from one block in a tick, with no upgrade.
 pub const ENERGY_RATE: u32 = 6_400;
@@ -1220,9 +1220,11 @@ pub fn upgrade_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>)
 /// A right-click with the Kappa Wrench on a pipe: the end clicked goes on to its next mode, or
 /// with nothing there, what its network reaches. `None` when the hand holds no wrench.
 pub fn wrench_click(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -> Option<()> {
-    if click.stack?.item().id(host) != WRENCH {
+    let id = click.stack?.item().id(host);
+    if !crate::machines::is_wrench(&id) {
         return None;
     }
+    crate::wrench::note_use(click.player);
     let player = host.player(click.player)?;
     let level = player.level(host)?;
     if !crate::fresh_click(click.player) {

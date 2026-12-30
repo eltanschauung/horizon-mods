@@ -13,6 +13,10 @@ const SAID: &str = "That doesn't work in Gensokyo";
 const WELCOME: &str = "gensokyo_flight.welcome";
 const WELCOMED: [&str; 2] = ["alice_dolls", "alice_dolls_native"];
 
+/// Nitori's Upgraded Kappa Wrench is her danmaku too: that may be fired there. It opens and sets
+/// nothing of a block's.
+const DANMAKU: &str = "kappa_tech:upgraded_kappa_wrench";
+
 fn welcomed(id: &str) -> bool {
     id.split_once(':').is_some_and(|(ns, _)| WELCOMED.contains(&ns))
 }
@@ -47,7 +51,8 @@ fn refuse(host: &mut dyn ServerHost, player: u128) {
 
 pub fn right_click_item(host: HostSide<'_>, event: &mut RightClickItemEvent<'_>) -> Flow {
     let HostSide::Server(host) = host else { return Flow::Continue };
-    if !kept_from(host, event.click.player, &event.click.stack.item().id(host)) || !in_gensokyo(host, event.click.player) {
+    let id = event.click.stack.item().id(host);
+    if id == DANMAKU || !kept_from(host, event.click.player, &id) || !in_gensokyo(host, event.click.player) {
         return Flow::Continue;
     }
     refuse(host, event.click.player);

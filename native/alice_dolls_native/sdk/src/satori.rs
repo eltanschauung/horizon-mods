@@ -2,8 +2,8 @@
 //!
 //! Her item used on nothing opens her screen (`satori_ui`), as does the open-back key while she rides
 //! her owner's head or is worn on their back. From it she looks for a structure (no farther than
-//! `STRUCTURE_REACH`) or a biome (as far as `BIOME_REACH`), a little each tick, and gives up rather
-//! than make the server lag. On her owner's head she also tells where another player is (unless
+//! `STRUCTURE_REACH`), giving up rather than make the server lag, or a biome (as far as
+//! `BIOME_REACH`), a little each tick (`walk`). On her owner's head she also tells where another player is (unless
 //! their third eye is closed), and, when they punch a block crouching, who placed it and who last
 //! opened it and took from it. On their back she shows them who is near (on their screen alone,
 //! `satori_ui::outline`).
@@ -12,11 +12,11 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use mod_api::{BiomeSearch, Compound, ServerHost, StructureSearch, Tag, Text};
+use mod_api::{Compound, ServerHost, StructureSearch, Tag, Text};
 
 use crate::net::{self, SatoriAct, SatoriView};
 use crate::players::DollPlayerAccess;
-use crate::{goals, known, worn};
+use crate::{goals, known, walk, worn};
 
 pub(crate) const ITEM: &str = "alice_dolls:satori_doll";
 /// Koishi's: a player wearing it can't be read.
@@ -27,23 +27,16 @@ pub(crate) const STRUCTURE_REACH: i32 = 320;
 /// The placement-cell rings she searches for a structure, one search a tick, wider each time.
 const RINGS: [i32; 10] = [0, 1, 2, 3, 4, 6, 8, 12, 16, 20];
 /// The farthest she looks for a biome, in blocks.
-pub(crate) const BIOME_REACH: i32 = 8192;
-/// A biome search is a square of tiles round her owner, each this far from its middle to its side.
-const TILE: i32 = 512;
-const BIOME_STEP: i32 = 32;
-const BIOME_HEIGHT_STEP: i32 = 64;
-/// How long her biome search may take of one tick.
-const BUDGET: Duration = Duration::from_millis(8);
+pub(crate) const BIOME_REACH: i32 = walk::REACH;
 /// One search taking this long: she stops.
 const TOO_SLOW: Duration = Duration::from_millis(50);
 /// The server's ticks taking this long on average, in milliseconds: she stops (or doesn't start).
 const LAGGING_MS: f64 = 45.0;
 const NAME: &str = "Satori Doll";
 
-#[derive(Debug)]
 enum Job {
     Structure { id: String, dim: String, origin: [i32; 3], ring: usize },
-    Biome { id: String, dim: String, origin: [i32; 3], ring: i32, tile: usize, best: Option<([i32; 3], i64)> },
+    Biome { id: String, dim: String, origin: [i32; 3], walk: walk::Walk },
 }
 
 #[derive(Default)]
@@ -56,6 +49,9 @@ struct State {
     open: HashSet<u128>,
     /// When each player was last told about a block they punched.
     answered: HashMap<u128, Instant>,
+    /// Punched blocks CoreProtect Horizon was asked about: who asked, the tag, what Satori herself
+    /// knows, and the tick to say that if no answer took the tag.
+    looks: Vec<(u128, String, Vec<String>, u64)>,
     /// Who placed each block (by dimension and position), and when (Unix seconds).
     placed: HashMap<(String, [i32; 3]), (String, u64)>,
     /// Who last opened each container, and who last took something out of it.
@@ -95,7 +91,7 @@ fn with_her(player: u128) -> bool {
 }
 
 fn on_back(player: u128) -> bool {
-    worn::wears(player, goals::SATORI)
+    worn::wears(player, goals::SATORI) || crate::summons::sight(player)
 }
 
 // ---- From the hooks and packets ----
@@ -229,7 +225,7 @@ fn handle(host: &mut dyn ServerHost, player: u128, a: SatoriAct) {
 /// A new search, put in `jobs` (it takes the place of the one running).
 fn start_into(host: &mut dyn ServerHost, jobs: &mut HashMap<u128, Job>, player: u128, id: String, structure: bool) {
     let Some((dim, origin)) = where_is(host, player) else { return };
-    if lagging(host) {
+    if structure && lagging(host) {
         tell(host, player, "The server is lagging, so I won't look now.");
         return;
     }
@@ -239,7 +235,7 @@ fn start_into(host: &mut dyn ServerHost, jobs: &mut HashMap<u128, Job>, player: 
         Job::Structure { id, dim, origin, ring: 0 }
     } else {
         tell(host, player, &format!("Looking for {what}..."));
-        Job::Biome { id, dim, origin, ring: 0, tile: 0, best: None }
+        Job::Biome { walk: walk::Walk::new(&id, origin), id, dim, origin }
     };
     if jobs.insert(player, job).is_some() {
         tell(host, player, "(I stopped my last search.)");
@@ -281,32 +277,17 @@ fn read_mind(host: &mut dyn ServerHost, player: u128, target: u128) {
 
 // ---- The searches ----
 
-/// The tiles of ring `k` round the middle one, as steps of a tile across.
-fn ring_tiles(k: i32) -> Vec<(i32, i32)> {
-    if k == 0 {
-        return vec![(0, 0)];
-    }
-    let mut out = Vec::with_capacity(8 * k as usize);
-    for i in -k..=k {
-        out.push((i, -k));
-        out.push((i, k));
-    }
-    for j in -k + 1..k {
-        out.push((-k, j));
-        out.push((k, j));
-    }
-    out
-}
-
 /// What a job has come to.
 enum Step {
     Going,
     Done(String),
 }
 
-fn found_biome(what: &str, origin: [i32; 3], pos: [i32; 3], d: i64) -> String {
+/// The height is told of a biome under the ground alone (`under`).
+fn found_biome(what: &str, origin: [i32; 3], pos: [i32; 3], d: i64, under: bool) -> String {
     let [x, y, z] = pos;
-    format!("The nearest {what} is at {x}, {y}, {z}: {} blocks {}.", (d as f64).sqrt().round(), direction(origin, pos))
+    let at = if under { format!("{x}, {y}, {z}") } else { format!("{x}, {z}") };
+    format!("The nearest {what} is at {at}: {} blocks {}.", (d as f64).sqrt().round(), direction(origin, pos))
 }
 
 fn step(host: &mut dyn ServerHost, job: &mut Job) -> Step {
@@ -338,50 +319,19 @@ fn step(host: &mut dyn ServerHost, job: &mut Job) -> Step {
             }
             Step::Going
         }
-        Job::Biome { id, dim, origin, ring, tile, best } => {
+        Job::Biome { id, dim, origin, walk } => {
             let Some(level) = host.level(dim) else { return Step::Done("I can't see that world.".into()) };
-            let what = pretty(id);
-            let started = Instant::now();
-            while started.elapsed() < BUDGET {
-                let tiles = ring_tiles(*ring);
-                if let Some(&(i, j)) = tiles.get(*tile) {
-                    let middle = [origin[0] + 2 * TILE * i, origin[1], origin[2] + 2 * TILE * j];
-                    let one = Instant::now();
-                    let found = level.find_closest_biome(&*host, id, BiomeSearch::new(middle, TILE, BIOME_STEP, BIOME_HEIGHT_STEP));
-                    if one.elapsed() > TOO_SLOW {
-                        return Step::Done(format!("Looking for {what} was making the server lag, so I stopped."));
-                    }
-                    if let Some(f) = found {
-                        let d = flat_distance(*origin, f.position);
-                        if best.is_none_or(|(_, b)| d < b) {
-                            *best = Some((f.position, d));
-                        }
-                    }
-                    *tile += 1;
-                    continue;
-                }
-                // A ring done: the next can hold nothing nearer than its inner edge.
-                let inner = i64::from((2 * *ring + 1) * TILE);
-                if let Some((pos, d)) = *best
-                    && d <= inner * inner
-                {
-                    return Step::Done(found_biome(&what, *origin, pos, d));
-                }
-                *ring += 1;
-                *tile = 0;
-                if (2 * *ring - 1) * TILE > BIOME_REACH {
-                    return Step::Done(match *best {
-                        Some((pos, d)) => found_biome(&what, *origin, pos, d),
-                        None => format!("There's no {what} within {BIOME_REACH} blocks."),
-                    });
-                }
+            match walk.step(&*host, level, id) {
+                walk::Step::Going => Step::Going,
+                walk::Step::Found(at) => Step::Done(found_biome(&pretty(id), *origin, at, flat_distance(*origin, at), walk.under())),
+                walk::Step::Nothing => Step::Done(format!("There's no {} within {} blocks.", pretty(id), walk.reach())),
             }
-            Step::Going
         }
     }
 }
 
 pub(crate) fn server_tick(host: &mut dyn ServerHost) {
+    answer_looks(host);
     let (acts, asked, opened, mut jobs) = {
         let mut st = state();
         st.ticks += 1;
@@ -414,12 +364,14 @@ pub(crate) fn server_tick(host: &mut dyn ServerHost) {
         }
     }
     if !jobs.is_empty() {
-        if lagging(host) {
-            for (player, _) in jobs.drain() {
-                tell(host, player, "The server is lagging, so I stopped looking.");
-            }
-        } else {
+        {
             let mut done = Vec::new();
+            // A structure is one big search a tick; a biome's pieces shrink by themselves.
+            if lagging(host) {
+                let stop = "The server is lagging, so I stopped looking.";
+                done.extend(jobs.iter().filter(|(_, j)| matches!(j, Job::Structure { .. })).map(|(p, _)| (*p, Some(stop.to_owned()))));
+                jobs.retain(|_, j| matches!(j, Job::Biome { .. }));
+            }
             for (player, job) in jobs.iter_mut() {
                 if host.player(*player).is_none() {
                     done.push((*player, None));
@@ -535,8 +487,33 @@ pub(crate) fn container_closed(host: &mut dyn ServerHost, player: u128, name: &s
     }
 }
 
-/// A block punched: if they crouch with her on their head, what she knows of it. True when she
-/// answered (the punch goes no further).
+/// CoreProtect Horizon takes this tag, with the block after it (`x.y.z`), off a player and tells them
+/// all it has logged there, as far back as its log goes.
+const LOOK_TAG: &str = "coreprotect_horizon.look.";
+/// Ticks it has to take the tag before Satori says what she knows herself.
+const LOOK_WAIT: u64 = 3;
+
+fn answer_looks(host: &mut dyn ServerHost) {
+    let due: Vec<(u128, String, Vec<String>, u64)> = {
+        let mut st = state();
+        let now = st.ticks;
+        let (due, wait) = std::mem::take(&mut st.looks).into_iter().partition(|l| l.3 <= now);
+        st.looks = wait;
+        due
+    };
+    for (player, tag, lines, _) in due {
+        let Some(p) = host.player(player) else { continue };
+        if p.entity().tags(host).unwrap_or_default().contains(&tag) {
+            let _ = p.entity().remove_tag(host, &tag);
+            for l in lines {
+                tell(host, player, &l);
+            }
+        }
+    }
+}
+
+/// A block punched: if they crouch with her on their head or back, what CoreProtect Horizon has of it,
+/// or without that what she knows herself. True when she answered (the punch goes no further).
 pub(crate) fn punched(host: &mut dyn ServerHost, player: u128, dim: &str, pos: [i32; 3], block: &str) -> bool {
     if !with_her(player) {
         return false;
@@ -563,8 +540,12 @@ pub(crate) fn punched(host: &mut dyn ServerHost, player: u128, dim: &str, pos: [
         }
         lines
     };
-    for l in lines {
-        tell(host, player, &l);
+    let tag = format!("{LOOK_TAG}{}.{}.{}", pos[0], pos[1], pos[2]);
+    if let Some(p) = host.player(player) {
+        let _ = p.entity().add_tag(host, &tag);
+        let mut st = state();
+        let at = st.ticks + LOOK_WAIT;
+        st.looks.push((player, tag, lines, at));
     }
     true
 }
@@ -645,18 +626,6 @@ mod tests {
         assert_eq!(ago(100, 110), "just now");
         assert_eq!(ago(0, 3 * 3600), "3 hours ago");
         assert_eq!(ago(0, 86_400), "1 day ago");
-    }
-
-    #[test]
-    fn biome_rings_cover_each_tile_once() {
-        let mut seen = HashSet::new();
-        for k in 0..4 {
-            for t in ring_tiles(k) {
-                assert!(seen.insert(t), "{t:?}");
-                assert_eq!(t.0.abs().max(t.1.abs()), k);
-            }
-        }
-        assert_eq!(seen.len(), 49);
     }
 
     #[test]

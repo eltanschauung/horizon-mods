@@ -1,5 +1,5 @@
 {
-  "biomes": "#c:is_overworld",
+  "biomes": "#mvs:overworld_but_dry",
   "horizon:enhanced_terrain_adaptation": {
     "bottom": "none",
     "kernel_distance": 0,

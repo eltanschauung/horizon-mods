@@ -27,14 +27,16 @@ pub struct Boost {
     /// How many times faster they fly.
     pub speed: f64,
     pub ender: bool,
+    /// How many times harder they hit: Junko's charge.
+    pub power: f32,
 }
 
 impl Boost {
-    pub const NONE: Boost = Boost { speed: 1.0, ender: false };
+    pub const NONE: Boost = Boost { speed: 1.0, ender: false, power: 1.0 };
 
     pub fn of_levels(gohei: bool, speedy: u32, enders_ender: u32) -> Boost {
         let cap = if gohei { 2 } else { 1 };
-        Boost { speed: f64::from(speedy.min(cap) + 1), ender: enders_ender > 0 }
+        Boost { speed: f64::from(speedy.min(cap) + 1), ender: enders_ender > 0, power: 1.0 }
     }
 
     /// `shot`, as fired with these.
@@ -46,6 +48,7 @@ impl Boost {
             shot.accel *= self.speed;
         }
         shot.ender |= self.ender;
+        shot.damage *= self.power;
     }
 }
 
@@ -76,12 +79,18 @@ fn set(boost: Boost) -> Scope {
 pub fn scope(host: &mut dyn ServerHost, p: &Caster, item: &str) -> Scope {
     let stack = [Hand::Main, Hand::Off].into_iter().find_map(|hand| {
         let stack = (ItemPlace::PlayerHand { player: p.uuid, hand }).stack(host)?;
-        (stack.item().id(host) == item).then_some(stack)
+        (crate::moved::id(host, &stack) == item).then_some(stack)
     });
     let boost = stack.map_or(Boost::NONE, |stack| {
         Boost::of_levels(GOHEIS.contains(&item), level(host, &stack, SPEEDY), level(host, &stack, ENDERS_ENDER))
     });
     set(boost)
+}
+
+/// While it lives, what is fired also hits `power` times as hard.
+pub fn empower(power: f32) -> Scope {
+    let was = current();
+    set(Boost { power: was.power * power, ..was })
 }
 
 /// The level of the enchantment `id` on `stack`.

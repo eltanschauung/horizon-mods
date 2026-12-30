@@ -99,6 +99,8 @@ struct State {
     undo: HashMap<u128, (bool, Vec<usize>)>,
     /// The tick a player last got an inspector answer, so a click with both hands answers once.
     answered: HashMap<u128, u64>,
+    /// The block each player last looked at with Satori, and how many of its changes they were told.
+    looked: HashMap<u128, (String, [i32; 3], usize)>,
     ticks: u64,
 }
 
@@ -321,6 +323,60 @@ fn history(st: &mut State, who: u128, dim: &str, pos: [i32; 3], containers: bool
     out[0] = head;
     st.pages.insert(who, lines);
     out
+}
+
+/// Alice Dolls' Satori asks here: her owner punched a block, `x.y.z` after this on their tags. They are
+/// told all that is logged there, newest first, however old; punching it again goes on to older ones.
+const LOOK_TAG: &str = "coreprotect_horizon.look.";
+/// Changes told at a punch.
+const LOOK_LINES: usize = 10;
+
+fn look_pos(tag: &str) -> Option<[i32; 3]> {
+    let mut parts = tag.strip_prefix(LOOK_TAG)?.split('.').map(|n| n.parse().ok());
+    let pos = [parts.next()??, parts.next()??, parts.next()??];
+    parts.next().is_none().then_some(pos)
+}
+
+/// Which lines come at this punch, of `all`, when `told` were told by the punches before: the first
+/// and the one past the last. After the oldest it starts again.
+fn look_span(all: usize, told: usize) -> (usize, usize) {
+    let from = if told >= all { 0 } else { told };
+    (from, (from + LOOK_LINES).min(all))
+}
+
+fn look(st: &mut State, who: u128, dim: &str, pos: [i32; 3]) -> Vec<String> {
+    let Some(log) = &st.log else { return vec!["The log is not open yet.".into()] };
+    let Some(dim_id) = log.id_of(dim) else { return vec!["Satori: nothing was ever logged here.".into()] };
+    let t = now();
+    let found: Vec<&Entry> = log.entries.iter().rev().filter(|e| e.pos == pos && e.dim == dim_id).collect();
+    if found.is_empty() {
+        return vec!["Satori: nothing was ever logged here.".into()];
+    }
+    let told = st.looked.get(&who).filter(|l| l.0 == dim && l.1 == pos).map_or(0, |l| l.2);
+    let (from, to) = look_span(found.len(), told);
+    let mut out = vec![format!("Satori: {} {} {}, changes {}-{to} of {}", pos[0], pos[1], pos[2], from + 1, found.len())];
+    out.extend(found[from..to].iter().map(|e| describe(log, e, t, false)));
+    if to < found.len() {
+        out.push("Punch it again for older ones.".into());
+    }
+    st.looked.insert(who, (dim.to_owned(), pos, to));
+    out
+}
+
+fn answer_looks(host: &mut dyn ServerHost) {
+    for p in host.players().server_players() {
+        let tags = p.entity().tags(host).unwrap_or_default();
+        for tag in tags.iter().filter(|t| t.starts_with(LOOK_TAG)) {
+            let _ = p.entity().remove_tag(host, tag);
+            let (Some(pos), Some(dim)) = (look_pos(tag), p.dimension(host).map(|d| d.to_string())) else { continue };
+            let lines = {
+                let mut st = state();
+                st.ensure_log(host);
+                look(&mut st, p.uuid(), &dim, pos)
+            };
+            tell(host, p.uuid(), &lines);
+        }
+    }
 }
 
 fn tell(host: &mut dyn ServerHost, player: u128, lines: &[String]) {
@@ -862,6 +918,7 @@ impl Hooks for Mod {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd { .. }) {
             return;
         }
+        answer_looks(host);
         let mut st = state();
         st.ticks += 1;
         st.ensure_log(host);
@@ -890,5 +947,32 @@ impl Hooks for Mod {
             log.flush();
         }
         *st = State::default();
+    }
+}
+
+#[cfg(test)]
+mod look_tests {
+    use super::*;
+
+    #[test]
+    fn satoris_punches_go_back_to_the_first_change() {
+        assert_eq!(look_pos("coreprotect_horizon.look.-12.64.3"), Some([-12, 64, 3]));
+        assert_eq!(look_pos("coreprotect_horizon.look.1.2"), None);
+        assert_eq!(look_span(25, 0), (0, 10));
+        assert_eq!(look_span(25, 10), (10, 20));
+        assert_eq!(look_span(25, 20), (20, 25));
+        assert_eq!(look_span(25, 25), (0, 10));
+        let mut st = State { log: Some(Log::new()), ..State::default() };
+        let log = st.log.as_mut().unwrap();
+        let (user, dim, new) = (log.intern("Ann"), log.intern("minecraft:overworld"), log.intern("minecraft:stone"));
+        for time in 1..=12 {
+            log.push(Entry { time, user, dim, pos: [1, 2, 3], action: Action::Place, old: 0, new, nbt: 0, slot: 0, rolled: false });
+        }
+        let first = look(&mut st, 7, "minecraft:overworld", [1, 2, 3]);
+        assert_eq!(first.len(), 12);
+        let older = look(&mut st, 7, "minecraft:overworld", [1, 2, 3]);
+        assert_eq!(older.len(), 3);
+        assert!(older[0].contains("11-12 of 12"));
+        assert_eq!(look(&mut st, 7, "minecraft:overworld", [9, 9, 9]).len(), 1);
     }
 }

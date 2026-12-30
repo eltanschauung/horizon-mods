@@ -21,6 +21,14 @@ categories = ["utility"]
 tags = ["server", "admin", "logging", "rollback", "anti-grief"]
 
 [[versions]]
+version = "0.1.1"
+published = "2026-12-30"
+game = "26.3"
+file = "coreprotect_horizon-0.1.1.hmod"
+sha256 = "128d2baa6df2ece936930501ca2cc9b74e09b9eee1534e92ddc4cccbe5abaa0a"
+changelog = "Tells other mods a block's whole history (Alice Dolls' Satori)."
+
+[[versions]]
 version = "0.1.0"
 published = "2026-12-23"
 game = "26.3"

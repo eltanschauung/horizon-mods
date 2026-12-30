@@ -20,6 +20,14 @@ categories = ["storage", "equipment"]
 tags = ["backpacks", "storage"]
 
 [[versions]]
+version = "0.1.7"
+published = "2026-12-30"
+game = "26.3"
+file = "horizon_backpacks-0.1.7.hmod"
+sha256 = "f945a86e76741c11bd11b668b25fe30555265bda66212ff61439d9ab5d992a16"
+changelog = "Items can be thrown out of the open backpack. Letty has two more rows. A worn doll's own menu opens before the backpack; sneak for the backpack."
+
+[[versions]]
 version = "0.1.4"
 published = "2026-12-29"
 game = "26.3"

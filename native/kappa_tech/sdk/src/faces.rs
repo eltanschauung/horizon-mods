@@ -663,7 +663,7 @@ fn held(host: &mut dyn ServerHost, player: u128) -> String {
     for hand in [Hand::Off, Hand::Main] {
         if let Some(stack) = (ItemPlace::PlayerHand { player, hand }).stack(host) {
             let id = stack.item().id(host);
-            if id != crate::machines::WRENCH {
+            if !crate::machines::is_wrench(&id) {
                 return id;
             }
         }

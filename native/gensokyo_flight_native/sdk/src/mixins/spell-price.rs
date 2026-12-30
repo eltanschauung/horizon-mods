@@ -6,6 +6,9 @@ fn flight_spell_price(game: &Game<'_>, spell: &Spell) -> std::ops::ControlFlow<O
     if spell.kind == Kind::Giant && mod_gensokyo_flight_native::spells::caster_flying() {
         return std::ops::ControlFlow::Break(Some("You can't do that while flying".into()));
     }
+    if spell.kind == Kind::Giant && mod_gensokyo_flight_native::spells::caster_lacks_level() {
+        return std::ops::ControlFlow::Break(Some("Needs a level of experience, or 2 of VEXP".into()));
+    }
     let points = match spell.price() {
         Cost::Levels(n) | Cost::Hunger(n) => n,
     };

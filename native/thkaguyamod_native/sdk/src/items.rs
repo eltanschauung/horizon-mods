@@ -30,12 +30,13 @@ pub(crate) mod color {
     pub const YELLOW: u8 = 3;
     pub const PURPLE: u8 = 4;
     pub const AQUA: u8 = 5;
+    pub const ORANGE: u8 = 6;
     pub const WHITE: u8 = 7;
 }
 
 /// One of `item` gone from the player's hand, unless they are in creative.
 fn spend(host: &mut dyn ServerHost, p: &Caster, item: &str) {
-    if p.game_mode != 1 {
+    if p.game_mode != 1 && !p.free {
         host.spend_item(p.uuid, item, 1);
     }
 }
@@ -60,7 +61,7 @@ fn mob_effect(host: &mut dyn ServerHost, target: u32, id: &str, amplifier: i8, d
 
 /// The living things within `reach` of the player other than them, their dolls and other players:
 /// what a bomb or a stopped clock takes in.
-fn around(host: &mut dyn ServerHost, p: &Caster, reach: f64) -> Vec<u32> {
+pub(crate) fn around(host: &mut dyn ServerHost, p: &Caster, reach: f64) -> Vec<u32> {
     let me = p.entity_id as u32;
     let at = V3::from_array(p.position);
     bodies(host, &p.dimension)
@@ -99,7 +100,7 @@ struct State {
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
 
 fn short(item: &str) -> Option<&str> {
-    item.strip_prefix(NS)
+    item.strip_prefix(NS).or_else(|| crate::moved::name(item))
 }
 
 fn effect(id: &str, amplifier: u8, duration: i32) -> EffectSpec<'_> {
@@ -135,6 +136,11 @@ pub(crate) fn cooled(player: u128, what: &'static str, gap: Duration) -> bool {
     }
     s.ready.insert((player, what), now + gap);
     true
+}
+
+/// As [`cooled`], for what recharges: at once with recharges off, but for a held key's repeats.
+fn recharged(p: &Caster, what: &'static str, gap: Duration) -> bool {
+    if p.rested { cooled(p.uuid, "no_recharge", Duration::from_millis(500)) } else { cooled(p.uuid, what, gap) }
 }
 
 fn float(t: Option<&Tag>) -> Option<f64> {
@@ -214,6 +220,7 @@ pub fn hurt_enemy(host: &mut dyn ServerHost, item: &str, target: u32, kind: &str
     };
     let me = p.entity_id as u32;
     match name {
+        "tenshi_keystone_drill" => crate::tenshi::stabbed(host, &p),
         // Sets what it cuts alight for three to five seconds.
         "laevateinn" => {
             let ticks = 60 + crate::roll(41) as i16;
@@ -361,6 +368,15 @@ pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
             }
             Flow::Cancel
         }
+        // Nue's trident: a shot from each point.
+        "nue_trident" => {
+            crate::nue::trident(host, &p, from, look, me);
+            Flow::Cancel
+        }
+        // Sakuya's knives: drawn back like a trident, thrown as it is let go (`release`). The attack key throws four (`sakuya`).
+        "throwing_knives" => {
+            if crate::sakuya::ready(host, &p) { Flow::Continue } else { Flow::Cancel }
+        }
         // Reisen's gun: quick bullets in a line, straight where she looks. Only Reisen fires it.
         "reisen_gun" => {
             crate::gun::fire(host, &p, from, look, me);
@@ -493,26 +509,51 @@ pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
         }
         // A fan of ghostly butterflies.
         "yuyuko_fan" => {
-            if cooled(p.uuid, "yuyuko", Duration::from_millis(1000)) {
-                fire_now(&p.dimension, me, |f| {
-                    f.wide(
-                        from,
-                        look,
-                        0.0,
-                        9999,
-                        0.5,
-                        0.9,
-                        0.02,
-                        V3::ZERO,
-                        shot(form::BUTTERFLY, color::PURPLE, 0, 60, 0),
-                        7,
-                        70.0,
-                        0.3,
-                        0.0,
-                    );
-                });
-                sound(host, &p, "minecraft:entity.allay.item_thrown", 0.7);
+            crate::yuyuko::fan(host, &p, from, look, me);
+            Flow::Cancel
+        }
+        "suwako_iron_ring" => {
+            crate::suwako::shoot(host, &p);
+            Flow::Cancel
+        }
+        // Thrown at the ground, or else held out (`tenshi`).
+        "tenshi_keystone_drill" if crate::tenshi::used(host, &p) => Flow::Cancel,
+        "iku_ribbon" => {
+            crate::iku::wind(host, &p);
+            Flow::Cancel
+        }
+        "ran_shikigami_card" => {
+            crate::ran::great(host, &p);
+            Flow::Cancel
+        }
+        // One orb, and a scan where it strikes.
+        "third_eye" => {
+            crate::scan::shoot(host, &p, from, look);
+            Flow::Cancel
+        }
+        // Rain off her umbrella.
+        "kogasa_parasol" => {
+            if !cooled(p.uuid, "kogasa", Duration::from_millis(900)) {
+                return Flow::Cancel;
             }
+            if p.game_mode != 1 && !crate::gun::pay(host, &p, 0.05) {
+                if cooled(p.uuid, "kogasa_xp", Duration::from_secs(2)) {
+                    host.action_bar(p.uuid, mod_api::Text::literal("Needs experience or VEXP"));
+                }
+                return Flow::Cancel;
+            }
+            fire_now(&p.dimension, me, |f| {
+                let drop = shot_full(form::OVAL, color::BLUE, 0.4, 4.0, 0, 60, 0);
+                f.wide(from, look, 0.0, 9999, 0.7, 1.1, 0.03, V3::ZERO, drop, 7, 48.0, 0.3, 0.0);
+                let spray = shot_full(form::SMALL, color::AQUA, 0.25, 3.0, 3, 60, 0);
+                f.wide(from, look, 0.0, 9999, 0.6, 1.0, 0.03, V3::ZERO, spray, 6, 40.0, 0.3, 0.0);
+            });
+            sound(host, &p, "minecraft:entity.player.splash", 1.6);
+            Flow::Cancel
+        }
+        // Murasa's anchor: use pulls her to it. The attack key throws it (`murasa`).
+        "murasa_anchor" => {
+            crate::murasa::rappel(host, &p);
             Flow::Cancel
         }
         // Squirts of water.
@@ -537,7 +578,7 @@ pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
         }
         // Kaguya's mallet: for a while, bigger and stronger.
         "miracle_mallet" => {
-            if cooled(p.uuid, "mallet", Duration::from_secs(30)) {
+            if recharged(&p, "mallet", Duration::from_secs(30)) {
                 host.apply_effect(p.uuid, &effect("minecraft:strength", 1, 400));
                 host.apply_effect(p.uuid, &effect("minecraft:resistance", 0, 400));
                 sound(host, &p, "minecraft:block.amethyst_block.chime", 0.6);
@@ -546,7 +587,7 @@ pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
         }
         // Time stops for everything around but its holder.
         "sakuya_stopwatch" => {
-            if cooled(p.uuid, "stopwatch", Duration::from_secs(20)) {
+            if recharged(&p, "stopwatch", Duration::from_secs(20)) {
                 for id in around(host, &p, 16.0) {
                     mob_effect(host, id, "minecraft:slowness", 9, 100);
                 }
@@ -557,7 +598,7 @@ pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
         }
         // Suika's gourd never runs dry.
         "ibuki_gourd" => {
-            if cooled(p.uuid, "gourd", Duration::from_secs(10)) {
+            if recharged(&p, "gourd", Duration::from_secs(10)) {
                 host.apply_effect(p.uuid, &effect("minecraft:strength", 1, 1200));
                 host.apply_effect(p.uuid, &effect("minecraft:nausea", 0, 100));
                 sound(host, &p, "minecraft:entity.generic.drink", 0.8);
@@ -565,7 +606,7 @@ pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
             Flow::Cancel
         }
         "illness_charm" => {
-            if cooled(p.uuid, "charm", Duration::from_secs(30)) {
+            if recharged(&p, "charm", Duration::from_secs(30)) {
                 host.apply_effect(p.uuid, &effect("minecraft:regeneration", 1, 200));
                 sound(host, &p, "minecraft:block.amethyst_block.resonate", 1.2);
             }
@@ -579,6 +620,8 @@ pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
                 _ => (2, 2400),
             };
             host.apply_effect(p.uuid, &effect("minecraft:strength", amp, ticks));
+            // Reimu's orbs too: two blows' worth, five, or all they can gather.
+            crate::orbs::empower(p.uuid, [2, 5, 10][amp as usize]);
             if name == "full_power_item" {
                 host.apply_effect(p.uuid, &effect("minecraft:speed", 1, ticks));
                 host.apply_effect(p.uuid, &effect("minecraft:haste", 1, ticks));
@@ -637,6 +680,13 @@ pub fn release(host: &mut dyn ServerHost, item: &str, entity: Option<i32>, time_
     let Some(name) = short(item) else {
         return false;
     };
+    if name == "throwing_knives" {
+        let p = entity.and_then(|id| host.casters().into_iter().find(|p| p.entity_id == id)).or_else(|| host.acting_caster());
+        if let Some(p) = p.filter(|_| CHARGE_TICKS - time_left >= crate::sakuya::DRAWN) {
+            crate::sakuya::throw(host, &p, false, CHARGE_TICKS - time_left);
+        }
+        return true;
+    }
     if !matches!(
         name,
         "hakurouken" | "roukanken" | "tengu_fan" | "nuclear_control_rod" | "mini_hakkero"
@@ -649,6 +699,17 @@ pub fn release(host: &mut dyn ServerHost, item: &str, entity: Option<i32>, time_
         .and_then(|id| host.casters().into_iter().find(|p| p.entity_id == id))
         .or_else(|| host.acting_caster());
     let _enchants = server.as_ref().map(|p| crate::enchants::scope(host, p, item));
+    // Junko charges danmaku further than anyone.
+    let full = match name {
+        "tengu_fan" => 24,
+        "bloodthirsty_yin_yang_orb" => 30,
+        "hourai_jeweled_branch" => 40,
+        _ => 60,
+    };
+    let _charge = server
+        .as_ref()
+        .filter(|p| crate::junko::is(host, p))
+        .map(|_| crate::enchants::empower(1.0 + crate::junko::CHARGE_BONUS * held.min(full) as f32 / full as f32));
     let look = server
         .as_ref()
         .map_or(v3(0.0, 0.0, 1.0), |p| actor(p).look());
@@ -669,10 +730,11 @@ pub fn release(host: &mut dyn ServerHost, item: &str, entity: Option<i32>, time_
         "hakurouken" if held >= 3 => {
             kick(host, flat * 1.5 + v3(0.0, 0.15, 0.0));
         }
-        // Youmu's long sword: a longer charge, a longer dash.
-        "roukanken" if held >= 3 => {
-            let far = f64::from(held.min(20)) * 0.15;
-            kick(host, flat * far + v3(0.0, 0.2, 0.0));
+        // Youmu's long sword: danmaku let go at once, and a longer dash the longer it was held.
+        "roukanken" => {
+            if let Some(far) = server.as_ref().and_then(|p| crate::youmu::let_go(host, p, held)) {
+                kick(host, flat * far + v3(0.0, 0.2, 0.0));
+            }
         }
         // A gust, as strong as it was drawn back.
         "tengu_fan" => {
@@ -772,10 +834,21 @@ pub fn eaten(host: &mut dyn ServerHost, item: &str, uuid: u128) {
     }
 }
 
-/// A tick of a carried stack: the Onbashira and the Mochi Hammer weigh down whoever holds them;
+/// What holding an item does to them, and the effect's level above the first.
+fn weight(item: &str) -> Option<(&'static str, u8)> {
+    Some(match item {
+        "murasa_anchor" => ("minecraft:slowness", 1),
+        "onbashira" | "mochi_hammer" | "tenshi_keystone_drill" => ("minecraft:slowness", 0),
+        "yuuka_parasol" => ("minecraft:slow_falling", 0),
+        _ => return None,
+    })
+}
+
+/// A tick of a carried stack: the Onbashira, the Mochi Hammer, Tenshi's drill and Murasa's anchor weigh down whoever holds them;
 /// Yuuka's Parasol lets them float down.
 pub fn carried(host: &mut dyn ServerHost, slot: i32, selected: bool) {
     crate::gun::recharge(host, slot);
+    crate::sakuya::reload(host, slot);
     if !selected {
         return;
     }
@@ -787,23 +860,24 @@ pub fn carried(host: &mut dyn ServerHost, slot: i32, selected: bool) {
         slot,
     })
     .stack(host)
-    .map(|s| s.item().id(host)) else {
+    .map(|s| crate::moved::id(host, &s)) else {
         return;
     };
-    if item == crate::gun::GUN {
+    if item == crate::gun::GUN || item == crate::sakuya::KNIVES {
         return;
     }
-    let what = match short(&item) {
-        Some("onbashira" | "mochi_hammer") => "minecraft:slowness",
-        Some("yuuka_parasol") => "minecraft:slow_falling",
-        _ => return,
+    let Some((what, level)) = short(&item).and_then(weight) else {
+        return;
     };
+    // The water bears some of the anchor's weight.
+    let wet = item == crate::murasa::ANCHOR && player.entity().is_in_water(host) == Some(true);
+    let level = if wet { 0 } else { level };
     if let Some(p) = host.acting_caster() {
         host.apply_effect(
             p.uuid,
             &EffectSpec {
                 particles: true,
-                ..effect(what, 0, 10)
+                ..effect(what, level, 10)
             },
         );
     }
@@ -897,6 +971,14 @@ pub fn tick(host: &mut dyn ServerHost, dimension: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_anchor_weighs_more_than_the_hammer() {
+        assert_eq!(weight("murasa_anchor"), Some(("minecraft:slowness", 1)));
+        assert_eq!(weight("mochi_hammer"), Some(("minecraft:slowness", 0)));
+        assert_eq!(weight("tenshi_keystone_drill"), Some(("minecraft:slowness", 0)));
+        assert_eq!(weight("suwako_iron_ring"), None);
+    }
 
     #[test]
     fn undead_are_known_by_kind() {

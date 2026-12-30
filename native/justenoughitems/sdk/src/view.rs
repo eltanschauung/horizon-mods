@@ -764,6 +764,43 @@ fn native_layout(r: &Recipe) -> jei::NativeLayout {
     }
 }
 
+/// A chart in a slot's colours: one bar a pixel, the lowest height on the left, the heights
+/// under it and a line at 0. Under the pointer, the height and how much there is beside the best.
+fn chart(ctx: &Context<'_>, g: &mut Gfx<'_>, c: &crate::api::Chart, r: Rect) -> Option<Tip> {
+    let [x, y, w, h] = r;
+    fill(g, r, 0xff37_3737);
+    fill(g, [x + 1.0, y + 1.0, w - 1.0, h - 1.0], WHITE);
+    let [ix, iy, iw, ih] = [x + 1.0, y + 1.0, w - 2.0, h - 2.0];
+    fill(g, [ix, iy, iw, ih], 0xff8b_8b8b);
+    let n = c.values.len();
+    let most = c.values.iter().copied().fold(0.0f32, f32::max).max(f32::MIN_POSITIVE);
+    let columns = iw.max(1.0) as usize;
+    let at = |column: usize| (column * n / columns).min(n - 1);
+    let zero = usize::try_from(-c.from).ok().filter(|z| *z > 0 && *z < n).map(|z| ix + (z * columns / n) as f32);
+    for column in 0..columns {
+        let to = at(column + 1).max(at(column) + 1);
+        let v = c.values[at(column)..to].iter().copied().fold(0.0f32, f32::max);
+        let bar = if v > 0.0 { (v / most * (ih - 2.0)).round().max(1.0) } else { 0.0 };
+        fill(g, [ix + column as f32, iy + ih - bar, 1.0, bar], GOLD);
+    }
+    if let Some(zx) = zero {
+        fill(g, [zx, iy, 1.0, ih], 0x6000_0000);
+        text(g, "0", zx - 2.0, y + h + 2.0, GREY, false);
+    }
+    let (first, last) = (c.from.to_string(), (c.from + n as i32).to_string());
+    text(g, &first, x, y + h + 2.0, GREY, false);
+    let lw = width(g, &last);
+    text(g, &last, x + w - lw, y + h + 2.0, GREY, false);
+    if !inside(ctx.cursor, [ix, iy, iw, ih]) {
+        return None;
+    }
+    let i = at((ctx.cursor.0 - ix).max(0.0) as usize);
+    let share = (c.values[i] / most * 100.0).round();
+    fill(g, [ctx.cursor.0.floor(), iy, 1.0, ih], 0x80ff_ffff);
+    let of = if ctx.ru { "от лучшей высоты" } else { "of the best height" };
+    Some(Tip::text(vec![(format!("Y {}", c.from + i as i32), WHITE), (format!("{share}% {of}"), GREY)]))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_recipe(
     ctx: &Context<'_>,
@@ -984,6 +1021,12 @@ fn draw_recipe(
             }
             for (i, line) in r.lines.iter().enumerate() {
                 text(g, &fit(g, line, w), x, y + layout.lines_y + 10.0 * i as f32, GREY, false);
+            }
+            if let Some(c) = &r.chart {
+                let top = y + layout.lines_y + 10.0 * r.lines.len() as f32 + 3.0;
+                if let Some(t) = chart(ctx, g, c, [x, top, w, crate::data::CHART_HEIGHT - 14.0]) {
+                    tip = Some(t);
+                }
             }
         }
     }

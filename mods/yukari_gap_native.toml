@@ -30,6 +30,14 @@ categories = ["transportation", "utility"]
 tags = ["teleport", "waypoints", "touhou", "multiplayer"]
 
 [[versions]]
+version = "0.16.0"
+published = "2026-12-30"
+game = "26.3"
+file = "yukari_gap_native-0.16.0.hmod"
+sha256 = "ed8723272394044a0a913b395ad5e5141c8df5ad6f114c02cd09d904186d9bd4"
+changelog = "Knock on a locked gap to ask its owner for a way through, and /gap share. Its travel screen opens on another mod's request, for Alice Dolls."
+
+[[versions]]
 version = "0.14.0"
 published = "2026-12-22"
 game = "26.3"

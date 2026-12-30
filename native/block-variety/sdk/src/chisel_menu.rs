@@ -38,7 +38,7 @@ const INVENTORY: [i32; 37] = {
 /// Who has the chisel's menu open: player -> (window, what the client was last told).
 static OPEN: LazyLock<Mutex<HashMap<u128, (i32, Option<(String, u32)>)>>> = LazyLock::new(Default::default);
 
-fn inside(host: &mut dyn ServerHost, player: u128) -> Option<mod_api::Capability<dyn mod_api::ResourceHandler<ItemResource>>> {
+pub(crate) fn inside(host: &mut dyn ServerHost, player: u128) -> Option<mod_api::Capability<dyn mod_api::ResourceHandler<ItemResource>>> {
     let place = ItemPlace::PlayerHand { player, hand: Hand::Main };
     if place.stack(host)?.item().id(host) != crate::CHISEL {
         return None;
@@ -97,7 +97,9 @@ pub fn open(host: &mut dyn ServerHost, player: PlayerRef) -> Result<(), String> 
         Ok(None) => return Err("another mod stopped the menu".into()),
         Err(e) => return Err(format!("the server refused to open it ({e:?})")),
     };
-    if let Err(e) = player.back_mod_menu_slots(host, window, vec![MenuSlotPlace::HeldItem { hand: Hand::Main, slot: 0 }]) {
+    let places = vec![MenuSlotPlace::HeldItem { hand: Hand::Main, slot: 0 }];
+    crate::throw::backed(uuid, window, places.clone());
+    if let Err(e) = player.back_mod_menu_slots(host, window, places) {
         host.close_menu(uuid);
         return Err(format!("the chisel's slot could not join the menu ({e:?})"));
     }
@@ -157,11 +159,16 @@ pub fn is_open(player: u128) -> bool {
     OPEN.lock().is_ok_and(|o| o.contains_key(&player))
 }
 
+/// Whether `window` is `player`'s open chisel menu.
+pub fn is_window(player: u128, window: i32) -> bool {
+    OPEN.lock().is_ok_and(|o| o.get(&player).is_some_and(|(w, _)| *w == window))
+}
+
 /// What of a stack Ctrl-click leaves alone: one with a name, or with things in it.
-const KEEPS: [&str; 5] =
+pub(crate) const KEEPS: [&str; 5] =
     ["minecraft:custom_name", "minecraft:container", "minecraft:bundle_contents", "minecraft:block_entity_data", "minecraft:lock"];
 
-fn has_own(stack: &ItemStack, id: &str) -> bool {
+pub(crate) fn has_own(stack: &ItemStack, id: &str) -> bool {
     stack.components().is_some_and(|c| c.as_nbt().keys().any(|k| k.to_string().is_ok_and(|k| k == id)))
 }
 

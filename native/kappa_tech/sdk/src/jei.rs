@@ -1,4 +1,4 @@
-//! The Metallurgic Infuser's recipes in Just Enough Items (and REI or EMI for Horizon), when it is
+//! The Metallurgic Infuser's recipes and the Faith Energy Point in Just Enough Items (and REI or EMI for Horizon), when it is
 //! installed: handed over through JEI's own call for a mod's categories, as Arcadian Dream hands
 //! over its rituals. Nothing here touches the recipes the server sends, so no other mod's recipes
 //! can go missing from JEI because of it.
@@ -7,9 +7,9 @@ use mod_api::ClientHost;
 use mod_api::serde_json::{Value, json};
 
 #[cfg(any(feature = "justenoughitems", test))]
-use crate::infuser;
+use crate::{infuser, shrine};
 
-/// Hands JEI the infuser's category (at client setup and on a resource reload).
+/// Hands JEI the categories (at client setup and on a resource reload).
 pub fn publish(_host: &dyn ClientHost) {
     mod_api::if_installed!(_host, justenoughitems, {
         justenoughitems::recipe_categories("kappa_tech", &categories());
@@ -50,6 +50,21 @@ fn categories() -> Value {
             "icon": infuser::INFUSER,
             "catalysts": [infuser::INFUSER],
             "recipes": recipes,
+        }, {
+            "id": "kappa_tech:faith_altar",
+            "title": "Faith Altar",
+            "icon": shrine::FAITH_POINT,
+            "catalysts": [shrine::TORII, shrine::SHRINE],
+            "recipes": [{
+                "id": "kappa_tech:faith_altar/faith_point",
+                "inputs": [[shrine::MAX_DOLL_POINT]],
+                "outputs": [{ "item": shrine::FAITH_POINT, "count": 1 }],
+                "notes": [
+                    format!("Faith: {} {}", crate::shrine_net::POINT_COST, shrine::UNIT),
+                    "Right-click your Faith Altar or Faith Shrine with it",
+                    format!("Also given for each {} {} over your pool's cap", shrine::grouped(shrine::REFUND_EACH), shrine::UNIT),
+                ],
+            }],
         }]
     })
 }
@@ -70,6 +85,10 @@ mod tests {
         assert_eq!(r["inputs"][1], json!(["minecraft:diamond", "minecraft:diamond_block"]));
         assert_eq!(r["outputs"][0]["item"], infuser::UPGRADED_ALLOY);
         assert_eq!(r["notes"][0], "Infuse: 20 Diamond");
+        let point = &c["categories"][1]["recipes"][0];
+        assert_eq!(point["inputs"], json!([[shrine::MAX_DOLL_POINT]]));
+        assert_eq!(point["outputs"][0]["item"], shrine::FAITH_POINT);
+        assert_eq!(point["notes"][0], "Faith: 100 ☆E");
         assert_eq!(r["notes"][2], "Energy: 4000 FE (20 FE/t for 200 ticks)");
     }
 }

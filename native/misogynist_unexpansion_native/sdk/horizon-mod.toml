@@ -1,6 +1,6 @@
 id = "misogynist_unexpansion_native"
 name = "Minecraft Misogynist Unexpansion"
-version = "0.21.3+sdk.1"
+version = "0.21.5+sdk.1"
 description = "Restores classic mob variants and sounds and adds survival rules for crafting, farming and exploration."
 authors = ["mxpbxb"]
 api = "0.2"
@@ -164,3 +164,13 @@ cancellable = true
 target = "horizon_client::game::enchant_effects::Game::post_piercing_attack"
 helper = "src/mixins/lunge_cooldown.rs"
 bindings = [{ name = "game", ty = "&crate::game::Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "trident-thrust"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::hand::Game::try_swing_hand"
+selector = "self.swing.start_if_able(hand, animation, duration)"
+ordinal = 0
+require = 1
+helper = "src/mixins/trident_thrust.rs"
+bindings = [{ name = "started", ty = "bool", value = "$value" }, { name = "hand", ty = "Hand", value = "hand" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
