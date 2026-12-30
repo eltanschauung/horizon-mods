@@ -17,14 +17,6 @@
     {
       "id": "biomesoplenty:wetland",
       "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:genbu_ravine",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:misty_lake",
-      "required": false
     }
   ]
 }

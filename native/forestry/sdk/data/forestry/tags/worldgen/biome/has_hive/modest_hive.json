@@ -7,14 +7,6 @@
     "minecraft:wooded_badlands",
     "minecraft:eroded_badlands",
     {
-      "id": "#minecraft:is_savanna",
-      "required": false
-    },
-    {
-      "id": "#minecraft:is_badlands",
-      "required": false
-    },
-    {
       "id": "biomesoplenty:cold_desert",
       "required": false
     },

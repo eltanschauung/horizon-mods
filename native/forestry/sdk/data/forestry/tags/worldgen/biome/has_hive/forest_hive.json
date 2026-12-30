@@ -10,10 +10,6 @@
     "minecraft:old_growth_spruce_taiga",
     "minecraft:windswept_forest",
     {
-      "id": "#minecraft:is_forest",
-      "required": false
-    },
-    {
       "id": "biomesoplenty:coniferous_forest",
       "required": false
     },
@@ -83,46 +79,6 @@
     },
     {
       "id": "biomesoplenty:spider_nest",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:magical_forest",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:sakura_forest",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:sanctuary",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:secret_heaven_cliff",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:tengu_settlement",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:untrodden_valley",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:youkai_mountain_foothills",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:youkai_mountain_summit",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:muenzuka",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:myouren_temple_barrens",
       "required": false
     }
   ]

@@ -64,26 +64,6 @@
     {
       "id": "biomesoplenty:orchard",
       "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:hill_of_the_nameless",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:plain_of_the_past",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:sunflower_plains",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:sakura_forest",
-      "required": false
-    },
-    {
-      "id": "horizon_gensokyo_legacy:misty_lake_shore",
-      "required": false
     }
   ]
 }
