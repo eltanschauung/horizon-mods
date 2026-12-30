@@ -198,11 +198,6 @@ fn nearby_players(host: &dyn ServerHost, level: LevelRef) -> Vec<PlayerRef> {
         .collect()
 }
 
-pub fn pack_members(host: &mut dyn ServerHost, entity: EntityRef) -> Vec<u128> {
-    FAIRY.get_existing(host, Holder::Entity(entity.id())).ok().flatten()
-        .map_or_else(Vec::new, |fairy| fairy.pack)
-}
-
 pub fn aggro(id: u32) {
     if let Ok(mut hurt) = HURT.lock()
         && hurt.len() < 4096
@@ -247,9 +242,6 @@ pub fn apply_pack_alerts(host: &mut dyn ServerHost, level: LevelRef) {
             aggro(alert.victim);
             continue;
         };
-        if let Some(victim) = host.entity(alert.victim) {
-            victim.remove_tag(host, crate::flower_gift::PACIFIED);
-        }
         if fairy.pack.is_empty() {
             aggro(alert.victim);
             continue;
@@ -258,7 +250,6 @@ pub fn apply_pack_alerts(host: &mut dyn ServerHost, level: LevelRef) {
             let Some(member) = host.entity_by_uuid(EntityUuid(uuid)) else {
                 continue;
             };
-            member.remove_tag(host, crate::flower_gift::PACIFIED);
             let holder = Holder::Entity(member.id());
             if let Ok(Some(mut fairy)) = FAIRY.get_existing(host, holder) {
                 fairy.anger = 600;
@@ -366,9 +357,6 @@ pub fn tick(host: &mut dyn ServerHost, entity: EntityRef, kind: &str) -> Option<
 
     data.anger = data.anger.saturating_sub(1);
     data.cooldown = data.cooldown.saturating_sub(1);
-    if crate::flower_gift::is_pacified(host, entity) {
-        data.anger = 0;
-    }
     if data.anger == 0 {
         data.pack_target = None;
     }
