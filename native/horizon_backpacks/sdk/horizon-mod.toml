@@ -1,6 +1,6 @@
 id = "horizon_backpacks"
 name = "Backpacks"
-version = "0.1.4"
+version = "0.1.7"
 description = "A simple backpack: 54 slots, in your hand or worn on your back with Curios Horizon."
 license = "MIT"
 authors = ["mxpbxb"]

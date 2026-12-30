@@ -16,6 +16,8 @@ use mod_api::*;
 use std::sync::Arc;
 
 mod chisel_menu;
+mod throw;
+mod chisel_put;
 mod chisel_ui;
 mod copper;
 mod frames;
@@ -271,6 +273,25 @@ impl IPayloadHandler for Choose {
     }
 }
 
+/// A shift-click on a stack of the inventory in the chisel's menu.
+struct Put;
+impl IPayloadHandler for Put {
+    fn handle(
+        &self,
+        bytes: PayloadBytes,
+        ctx: &mut dyn IPayloadContext,
+    ) -> Result<(), PayloadHandleError> {
+        if let Some(slot) = chisel_put::decode(&bytes.0)
+            && let Ok(player) = ctx.player()
+            && let Ok(host) = ctx.server_host()
+            && chisel_menu::is_open(player.uuid())
+        {
+            chisel_put::shift(host, player, slot);
+        }
+        Ok(())
+    }
+}
+
 struct Held;
 impl IPayloadHandler for Held {
     fn handle(
@@ -327,6 +348,7 @@ impl Hooks for Mod {
             .registrar("1")
             .optional()
             .play_to_server(PayloadId(chisel_ui::CHOOSE.into()), Arc::new(Choose))
+            .play_to_server(PayloadId(chisel_put::PUT.into()), Arc::new(Put))
             .play_to_client(PayloadId(chisel_ui::HELD.into()), Some(Arc::new(Held)));
         // The chisel keeps one stack, its menu's slot.
         let chisel = r.item_key(CHISEL);
@@ -463,7 +485,15 @@ impl Hooks for Mod {
         chisel_menu::closed(event.player);
     }
 
+    /// The drop key or a click outside in a menu of ours: the stack is thrown.
+    fn menu_clicked(&self, host: &mut dyn ServerHost, event: &mut mod_api::MenuClickedEvent) {
+        if !chisel_put::clicked(host, event) {
+            throw::clicked(host, event);
+        }
+    }
+
     fn menu_closed(&self, host: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
+        throw::closed(event.uuid, event.window);
         let ours = chisel_menu::is_open(event.uuid);
         chisel_menu::closed(event.uuid);
         if ours
@@ -503,10 +533,18 @@ impl Hooks for Mod {
         if chisel_menu::ours(event.screen.menu)
             && chisel_menu::pressed(event.screen.rect, event.screen.mouse, event.button, ctrl)
         {
-            Flow::Cancel
-        } else {
-            Flow::Continue
+            return Flow::Cancel;
         }
+        // Shift-click on the inventory: the chisel's own, so it works whatever is in the slot.
+        if chisel_menu::ours(event.screen.menu)
+            && event.modifiers & 1 != 0
+            && matches!(event.button, 0 | 1)
+            && let Some(slot) = chisel_put::inventory_slot(event.screen.rect, event.screen.mouse)
+        {
+            chisel_ui::send(chisel_put::PUT, slot.to_string().into_bytes());
+            return Flow::Cancel;
+        }
+        Flow::Continue
     }
 
     fn screen_mouse_button_released_pre(&self, _: &dyn ClientHost, event: &mut ScreenMouseButtonReleasedPreEvent<'_>) -> Flow {

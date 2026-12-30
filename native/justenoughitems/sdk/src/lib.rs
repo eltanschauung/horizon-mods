@@ -8,6 +8,7 @@
 //!   the labels, with no game types (`cargo test`).
 //! - `data`: the game's items and recipes read into that model; `fallback` reads a
 //!   recipe type no mod describes from its JSON; `api` keeps what other mods hand over.
+//! - `ores`: where the ores generate, a category of JEI's own.
 //! - `glue`: the state, the mouse and keys, and what changes the game.
 //! - `view` and `gfx`: drawing. `sprites`: JEI's textures in the game's GUI atlas.
 //! - `config` and `options`: JEI's config screen and where it opens.
@@ -25,6 +26,8 @@
 //! });
 //! ```
 pub mod api;
+pub mod ores;
+mod ores_table;
 pub mod runtime;
 pub mod stacks;
 

@@ -3,12 +3,13 @@
 //! Right-click the compass for the biome screen: every biome of the world, vanilla's and the mods',
 //! in a list that scrolls, with a search field and sorting by name or by mod. Pick one and the
 //! server looks for the nearest of it from where you stand (the game's own biome search, as
-//! `/locate biome`). The compass then points at it, as a lodestone compass points at its
+//! `/locate biome`, a little each tick: `walk`). The compass then points at it, as a lodestone compass points at its
 //! lodestone, and while you hold it the line over the hotbar gives the biome, its coordinates, how
 //! far it is and which way to turn. Without the screen (a client that can't open it) a chest menu
 //! of the biomes, paged, does the same.
 
 mod ui;
+mod walk;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -112,11 +113,26 @@ fn pretty(id: &str) -> String {
         .join(" ")
 }
 
+/// A biome's name, as the game's language names it (`biome.<mod>.<path>`), else the id's words.
+fn biome_text(id: &str) -> Text {
+    Text::new(mod_api::text::TextContent::Translatable {
+        key: biome_key(id),
+        fallback: Some(pretty(id)),
+        arguments: Vec::new(),
+    })
+}
+
+/// `horizon_gensokyo_legacy:misty_lake` -> `biome.horizon_gensokyo_legacy.misty_lake`.
+pub fn biome_key(id: &str) -> String {
+    format!("biome.{}", id.replacen(':', ".", 1))
+}
+
 /// The mod a biome comes from, by its namespace: `biomesoplenty:crag` -> "Biomes O' Plenty".
 fn source(id: &str) -> String {
     match id.split(':').next().unwrap_or("") {
         "minecraft" => "Minecraft".to_owned(),
         "biomesoplenty" => "Biomes O' Plenty".to_owned(),
+        "horizon_gensokyo_legacy" | "gensokyolegacy" => "Gensokyo Legacy".to_owned(),
         "terralith" => "Terralith".to_owned(),
         "byg" => "Oh The Biomes You'll Go".to_owned(),
         "regions_unexplored" => "Regions Unexplored".to_owned(),
@@ -128,6 +144,26 @@ fn source(id: &str) -> String {
 fn icon(id: &str) -> &'static str {
     let p = id.split(':').nth(1).unwrap_or(id);
     let has = |w: &str| p.contains(w);
+    if id.starts_with("horizon_gensokyo_legacy:") {
+        let gensokyo = [
+            ("magical_forest", "minecraft:red_mushroom"),
+            ("muenzuka", "minecraft:podzol"),
+            ("sanctuary", "minecraft:white_tulip"),
+            ("tengu", "minecraft:spruce_planks"),
+            ("summit", "minecraft:snow_block"),
+            ("youkai_mountain", "minecraft:stone"),
+            ("secret_heaven", "minecraft:calcite"),
+            ("genbu_ravine", "minecraft:moss_block"),
+            ("untrodden_valley", "minecraft:fern"),
+            ("plain_of_the_past", "minecraft:short_grass"),
+            ("hill_of_the_nameless", "minecraft:lily_of_the_valley"),
+            ("myouren", "minecraft:coarse_dirt"),
+            ("sunflower", "minecraft:sunflower"),
+        ];
+        if let Some((_, item)) = gensokyo.iter().find(|(w, _)| has(w)) {
+            return item;
+        }
+    }
     if has("warm_ocean") || has("coral") {
         return "minecraft:brain_coral_block";
     }
@@ -325,6 +361,8 @@ struct Session {
 static SESSIONS: LazyLock<Mutex<HashMap<u128, Session>>> = LazyLock::new(Default::default);
 static PENDING: Mutex<VecDeque<(u128, Hand, String)>> = Mutex::new(VecDeque::new());
 static SEARCH: Mutex<Option<Search>> = Mutex::new(None);
+/// The search going on, a little each tick.
+static WALK: Mutex<Option<(Search, walk::Walk)>> = Mutex::new(None);
 static RESULT: Mutex<Option<(Search, Option<Found>)>> = Mutex::new(None);
 
 #[derive(Debug)]
@@ -379,6 +417,53 @@ pub fn nearby_saved_biome(
         }
     }
     nearest
+}
+
+/// Whose search is going on.
+fn walking() -> Option<u128> {
+    WALK.lock().ok()?.as_ref().map(|(search, _)| search.uuid)
+}
+
+/// A tick of the search going on, or the start of the one `prepare_search` left: loaded chunks
+/// first, then the generator.
+fn run_search(host: &mut dyn ServerHost) {
+    let going = WALK.lock().ok().and_then(|mut w| w.take());
+    let Some((search, mut walk)) = going.or_else(|| {
+        let search = take_search()?;
+        let walk = walk::Walk::new(&search.biome, search.at);
+        let (dimension, biome, origin) = search.target();
+        let near = host.level(dimension).and_then(|level| nearby_saved_biome(host, level, biome, origin));
+        if let Some([x, y, z]) = near {
+            finish_search(search, Some((x, Some(y), z)));
+            return None;
+        }
+        Some((search, walk))
+    }) else {
+        return;
+    };
+    let Some(player) = host.player(search.uuid) else {
+        clear_search(search.uuid);
+        return;
+    };
+    let before = walk.looked();
+    let step = host.level(&search.dimension).map_or(walk::Step::Nothing, |level| walk.step(host, level, &search.biome));
+    match step {
+        walk::Step::Found([x, y, z]) => finish_search(search, Some((x, walk.under().then_some(y), z))),
+        walk::Step::Nothing => finish_search(search, None),
+        walk::Step::Going => {
+            if walk.looked() != before {
+                let _ = player.action_bar(
+                    host,
+                    Text::literal("Searching for ")
+                        .append(biome_text(&search.biome))
+                        .append(Text::literal(format!("... {} blocks out", walk.looked()))),
+                );
+            }
+            if let Ok(mut w) = WALK.lock() {
+                *w = Some((search, walk));
+            }
+        }
+    }
 }
 
 pub fn take_search() -> Option<Search> {
@@ -580,6 +665,10 @@ fn clear_search(uuid: u128) {
 }
 
 fn prepare_search(host: &mut dyn ServerHost) {
+    // One at a time.
+    if walking().is_some() {
+        return;
+    }
     let pending = PENDING.lock().ok().and_then(|mut queue| queue.pop_front());
     let Some((uuid, hand, biome)) = pending else {
         return;
@@ -598,7 +687,9 @@ fn prepare_search(host: &mut dyn ServerHost) {
     };
     let _ = player.action_bar(
         host,
-        Text::literal(format!("Searching for {}...", pretty(&biome))),
+        Text::literal("Searching for ")
+            .append(biome_text(&biome))
+            .append(Text::literal("...")),
     );
     if let Ok(mut search) = SEARCH.lock() {
         *search = Some(Search {
@@ -624,10 +715,9 @@ fn write_result(host: &mut dyn ServerHost, search: Search, found: Option<Found>)
     let Some(found) = found else {
         let _ = player.tell(
             host,
-            Text::literal(format!(
-                "Nature's Compass: no {} found nearby",
-                pretty(&search.biome)
-            )),
+            Text::literal("Nature's Compass: no ")
+                .append(biome_text(&search.biome))
+                .append(Text::literal(format!(" within {} blocks", walk::Walk::new(&search.biome, search.at).reach()))),
         );
         return;
     };
@@ -660,19 +750,25 @@ fn write_result(host: &mut dyn ServerHost, search: Search, found: Option<Found>)
         let d = (f64::from(found.x) - f64::from(x)).hypot(f64::from(found.z) - f64::from(z));
         let _ = player.tell(
             host,
-            Text::literal(format!(
-                "Nature's Compass: {} found at {}, {} ({} blocks away)",
-                pretty(&found.biome),
-                found.x,
-                found.z,
-                d.round() as i64,
-            )),
+            Text::literal("Nature's Compass: ")
+                .append(biome_text(&found.biome))
+                .append(Text::literal(format!(
+                    " found at {}, {} ({} blocks away)",
+                    found.x,
+                    found.z,
+                    d.round() as i64,
+                ))),
         );
     }
 }
 
 fn hud(host: &mut dyn ServerHost) {
+    // Who is searching reads how far it is.
+    let busy = walking();
     for player in host.players().server_players() {
+        if busy == Some(player.uuid()) {
+            continue;
+        }
         let Some(f) = held(host, player, Hand::Main)
             .or_else(|| held(host, player, Hand::Off))
             .as_ref()
@@ -688,21 +784,22 @@ fn hud(host: &mut dyn ServerHost) {
             continue;
         };
         let d = (f64::from(f.x) + 0.5 - position[0]).hypot(f64::from(f.z) + 0.5 - position[2]);
+        let name = biome_text(&f.biome);
         let line = if dimension.to_string() != f.dimension {
-            format!("{}: in another dimension", pretty(&f.biome))
+            name.append(Text::literal(": in another dimension"))
         } else if d < 8.0 {
-            format!("{}: you are here ({}, {})", pretty(&f.biome), f.x, f.z)
+            name.append(Text::literal(format!(": you are here ({}, {})", f.x, f.z)))
         } else {
-            format!(
-                "{} {}  {}, {}  ({} blocks)",
-                arrow(position, yaw, &f),
-                pretty(&f.biome),
-                f.x,
-                f.z,
-                d.round() as i64
-            )
+            Text::literal(format!("{} ", arrow(position, yaw, &f)))
+                .append(name)
+                .append(Text::literal(format!(
+                    "  {}, {}  ({} blocks)",
+                    f.x,
+                    f.z,
+                    d.round() as i64
+                )))
         };
-        let _ = player.action_bar(host, Text::literal(line));
+        let _ = player.action_bar(host, line);
     }
 }
 
@@ -740,7 +837,11 @@ impl IPayloadHandler for OpenHandler {
             return Ok(());
         };
         if let Ok(mut ui) = UI.lock() {
-            *ui = Ui::Open(ui::Screen::new(biomes, current));
+            let names = biomes
+                .iter()
+                .filter_map(|b| Some((b.clone(), host.translate(&biome_key(b))?)))
+                .collect();
+            *ui = Ui::Open(ui::Screen::new(biomes, current).with_names(names));
         }
         if host.mod_screen() != Some(MOD_ID)
             && !host.mod_screen_open(MOD_ID)
@@ -971,6 +1072,9 @@ impl Hooks for Mod {
             pending.clear();
         }
         let _ = take_search();
+        if let Ok(mut walk) = WALK.lock() {
+            *walk = None;
+        }
         if let Ok(mut result) = RESULT.lock() {
             *result = None;
         }
@@ -1000,6 +1104,7 @@ impl Hooks for Mod {
             open(host, uuid, hand);
         }
         prepare_search(host);
+        run_search(host);
         if event.context.tick.get() % 10 == 0 {
             hud(host);
         }
@@ -1046,6 +1151,45 @@ mod tests {
             at: [-1234, 88, 5678],
         };
         assert_eq!(search.target(), ("minecraft:overworld", "biomesoplenty:maple_woods", [-1234, 88, 5678]));
+    }
+
+    #[test]
+    fn gensokyo_biomes_read_well_and_name_their_mod() {
+        assert_eq!(source("horizon_gensokyo_legacy:misty_lake"), "Gensokyo Legacy");
+        assert_eq!(biome_key("horizon_gensokyo_legacy:magical_forest"), "biome.horizon_gensokyo_legacy.magical_forest");
+        assert_eq!(pretty("horizon_gensokyo_legacy:bamboo_forest_of_the_lost"), "Bamboo Forest Of The Lost");
+        assert_eq!(icon("horizon_gensokyo_legacy:sakura_forest"), "minecraft:cherry_sapling");
+        assert_eq!(icon("horizon_gensokyo_legacy:magical_forest"), "minecraft:red_mushroom");
+    }
+
+    /// Every biome Gensokyo Legacy places in the Overworld (its `biome_placement` pool) is one the
+    /// compass lists and can name, and each pass of the search fits the API's sample budget.
+    #[test]
+    fn every_placed_gensokyo_biome_is_listed() {
+        let placement: &str = include_str!("../tests/gensokyo_overworld_placement.json");
+        let mut placed: Vec<String> = placement
+            .split("\"biome\": \"")
+            .skip(1)
+            .filter_map(|s| s.split('"').next())
+            .map(str::to_owned)
+            .collect();
+        placed.sort();
+        placed.dedup();
+        assert_eq!(placed.len(), 17, "{placed:?}");
+        let lang: &str = include_str!("../tests/gensokyo_en_us.json");
+        for b in &placed {
+            assert!(b.starts_with("horizon_gensokyo_legacy:"), "{b}");
+            assert!(lang.contains(&format!("\"{}\"", biome_key(b))), "no name for {b}");
+            assert_eq!(source(b), "Gensokyo Legacy");
+        }
+        let mut list = placed.clone();
+        list.extend(VANILLA.iter().map(|b| format!("minecraft:{b}")));
+        list.sort_by_key(|b| pretty(b).to_lowercase());
+        let screen = ui::Screen::new(list, None);
+        let shown: Vec<_> = screen.shown().into_iter().cloned().collect();
+        for b in &placed {
+            assert!(shown.contains(b), "{b} not listed");
+        }
     }
 
     #[test]

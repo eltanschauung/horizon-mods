@@ -165,11 +165,11 @@ impl mod_api::Hooks for Mod {
         r.block_energy(&key, centrifuge::buffer());
         r.block_container(&key, centrifuge::container());
         // The hives, added to their biomes' vegetation.
-        for (hive, biomes) in worldgen::HIVE_FEATURES {
+        for hive in worldgen::HIVE_FEATURES {
             let _ = r.declare_biome_modifier(
                 hive,
                 mod_api::BiomeModifier {
-                    biomes: biomes.iter().map(|b| (*b).to_owned()).collect(),
+                    biomes: vec![format!("#forestry:has_hive/{hive}")],
                     operation: mod_api::BiomeModifierOperation::AddFeatures {
                         features: vec![format!("forestry:{hive}")],
                         step: "vegetal_decoration".into(),
@@ -281,7 +281,7 @@ mod tests {
     fn every_hive_grows_somewhere() {
         for h in hives::HIVES {
             let id = h.block.trim_start_matches("forestry:");
-            assert!(worldgen::HIVE_FEATURES.iter().any(|(f, b)| *f == id && !b.is_empty()), "{id}");
+            assert!(worldgen::HIVE_FEATURES.contains(&id), "{id}");
         }
     }
 }

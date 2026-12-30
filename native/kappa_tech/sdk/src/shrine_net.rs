@@ -12,7 +12,7 @@
 //!   racks are kept loaded, at most [`MAX_CHUNKS`] a source.
 //!
 //! Only its owner (who set it down) opens its screen (`shrine_screen`). A Max Doll Point used on
-//! a shrine or a Faith Altar becomes a ☆E Point for [`POINT_COST`] ☆E (`shrine.rs`).
+//! a shrine or a Faith Altar becomes a Faith Energy Point for [`POINT_COST`] ☆E (`shrine.rs`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex, OnceLock};
@@ -27,7 +27,7 @@ pub const SHRINE: &str = crate::shrine::SHRINE;
 pub const REACH: i32 = 50;
 /// How long 1 ☆E keeps a joined shrine.
 pub const UPKEEP_SECONDS: u64 = 120;
-/// What making a ☆E Point costs.
+/// What making a Faith Energy Point costs.
 pub const POINT_COST: u64 = 100;
 /// The most controllers and connectors one shrine links to.
 pub const MAX_HEADS: usize = 8;
@@ -106,6 +106,11 @@ fn with_nets<R>(host: &dyn ServerHost, f: impl FnOnce(&mut Vec<Net>) -> (R, bool
         crate::write(&path, &encode(nets));
     }
     Some(result)
+}
+
+/// How many of `owner`'s shrines stand where `near` (dimension, place) says.
+pub fn count(host: &dyn ServerHost, owner: u128, near: impl Fn(&str, Pos) -> bool) -> usize {
+    with_nets(host, |n| (n.iter().filter(|n| n.owner == owner && near(&n.dim, n.pos)).count(), false)).unwrap_or(0)
 }
 
 fn all(host: &dyn ServerHost) -> Vec<Net> {
@@ -380,6 +385,9 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
         bar(host, me, format!("Faith Shrine of {name}"));
         return Some(());
     }
+    if click.stack.is_none() && player.is_secondary_use_active(host) == Some(true) && crate::shrine::refund(host, me) {
+        return Some(());
+    }
     if let Ok(mut v) = VIEWERS.lock() {
         v.insert(me, (dim, click.pos));
     }
@@ -417,7 +425,7 @@ fn view(host: &mut dyn ServerHost, me: u128, dim: &str, pos: Pos) -> Option<View
             tiles.push(Tile { kind: Kind::Controller, pos: *h, on: true, up: false });
         }
     }
-    Some(View { pos, source, faith: energies::of(host, me).faith, upkeep: nets.iter().filter(|f| joins(f, net) && !f.heads.is_empty()).count() as u32, tiles })
+    Some(View { pos, source, faith: energies::of(host, me).faith, cap: crate::shrine::pool_cap(host, me), upkeep: nets.iter().filter(|f| joins(f, net) && !f.heads.is_empty()).count() as u32, tiles })
 }
 
 fn show(host: &mut dyn ServerHost, me: u128) {
@@ -516,7 +524,8 @@ pub fn item_lines() -> Vec<String> {
         "§7to your other shrines, however far".to_owned(),
         format!("§7Links Universal Controllers and Connectors within {REACH} blocks"),
         format!("§8Each far shrine: 1 ☆E every {} minutes", UPKEEP_SECONDS / 60),
-        format!("§8Use a Max Doll Point on it: a ☆E Point for {POINT_COST} ☆E"),
+        format!("§8Near your Faith Altar ({REACH} blocks): your pool holds {} ☆E more", crate::shrine::SHRINE_ROOM),
+        format!("§8Use a Max Doll Point on it: a Faith Energy Point for {POINT_COST} ☆E"),
     ]
 }
 

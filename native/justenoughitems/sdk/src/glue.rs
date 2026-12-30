@@ -238,6 +238,11 @@ fn installed_mod(ns: &str) -> Option<(String, String)> {
         .map(|(_, id, name)| (id.clone(), name.clone()))
 }
 
+/// Whether the mod with this id is installed.
+pub fn has_mod(id: &str) -> bool {
+    MOD_NAMES.lock().is_ok_and(|v| v.iter().any(|(_, mod_id, _)| mod_id == id))
+}
+
 /// A namespace's mod name, else the namespace in words.
 pub fn mod_name(ns: &str) -> String {
     if ns == "minecraft" {

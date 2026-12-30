@@ -27,6 +27,70 @@
     {
       "type": "minecraft:single",
       "resource": "thkaguyamod:entity/shot/big"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "minecraft:entity/bee/bee"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "minecraft:entity/silverfish/silverfish"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "minecraft:entity/endermite/endermite"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/monarch"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/blue_morpho"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/cabbage_white"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/emerald_peacock"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/postman"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/citrus_swallow"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/speckled_wood"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/gozora_azure"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/atlas_moth"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/brimstone_moth"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/firefly"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/cicada"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "thkaguyamod:entity/bug/fire_beetle"
     }
   ]
 }

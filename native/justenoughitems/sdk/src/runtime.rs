@@ -476,6 +476,7 @@ pub struct Recipe {
     /// A native category's: each output slot's own lines, in its tooltip.
     pub output_lines: Vec<Vec<String>>,
     pub decorations: Vec<crate::api::Decoration>,
+    pub chart: Option<crate::api::Chart>,
 }
 
 impl Recipe {

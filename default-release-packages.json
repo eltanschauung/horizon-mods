@@ -36,8 +36,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/alice_dolls-0.22.7/alice_dolls-0.22.7.hmod",
-    "sha256": "dc5ba8a8587bc8eecea7451c019a0cb1faa902a888092d650107ace83ab79e17"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/alice_dolls-0.22.10/alice_dolls-0.22.10.hmod",
+    "sha256": "04967242134843e0491db33ac780cc8b1748ed8f27139009b9a3f124252ac748"
   },
   {
     "kind": "native",
@@ -51,8 +51,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.9.10/block_variety_native-0.9.10.hmod",
-    "sha256": "d00246b17d1288750008a2c1d133021ef87f6e6b6ad3b4b19a6cea0072d8a365"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/block_variety_native-0.9.12/block_variety_native-0.9.12.hmod",
+    "sha256": "85b99d2a91ed9777fe497a3f3b091d73aa500c228df6525d6b02998a786654c2"
   },
   {
     "kind": "native",
@@ -61,13 +61,18 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/structure_addon-0.4.2/structure_addon-0.4.2.hmod",
-    "sha256": "77f5dd3862efb638560bc06eb820e2219ce0b2f608d8354e7536b9567832a9dd"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/structure_addon-0.5.1/structure_addon-0.5.1.hmod",
+    "sha256": "219240e7eedf2e070f60e875a18c580bac28682f30f2d72485201508762444f5"
+  },
+  {
+    "kind": "native",
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/structure_addon_native-0.1.0/structure_addon_native-0.1.0.hmod",
+    "sha256": "31bcae81fd192edaf62507a89109f5ed70d13d8bbf66b65ef8a367991c71d6d4"
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.13.20/thkaguyamod-0.13.20.hmod",
-    "sha256": "c934286ed9feba342e73a6e3b9bd4b5880d7fac10d44b688c95c05519f04d18b"
+    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.13.25/thkaguyamod-0.13.25.hmod",
+    "sha256": "12c1647bae0a7530c2ac298552cb5ee9a5e547d47b05f9f923df5d1ffb951126"
   },
   {
     "kind": "native",
@@ -86,8 +91,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.21.3/misogynist_unexpansion_native-0.21.3.hmod",
-    "sha256": "369e2b7b2b5823df5871c88f5f44ed94d826d0fc70878b53ce584293f4f82ae4"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/misogynist_unexpansion_native-0.21.5/misogynist_unexpansion_native-0.21.5.hmod",
+    "sha256": "2b46c637cbf4f31c73bcbd5ee0cbc2da2e308e7655a8242c1fbea03ec83c9d3a"
   },
   {
     "kind": "content",
@@ -96,18 +101,18 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.28.0/kappa_tech-0.28.0.hmod",
-    "sha256": "ed1850731e1d0ba07e60a6461974f937a1309bcaa486ea302427272604a1f53b"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.29.0/kappa_tech-0.29.0.hmod",
+    "sha256": "adca1955330413cbe86333f859733e1c843523b1746288bcb77802b0779e5a19"
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/forestry-0.1.1/forestry-0.1.1.hmod",
-    "sha256": "0ddcc132628b24934be650c5da7ec43b897fa66624b9e6303b3879cac1f0030c"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/forestry-0.1.2/forestry-0.1.2.hmod",
+    "sha256": "36786e937c6e3009e06900f1ae031ab599133b369f182f01f8567010c34258a1"
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/horizon_backpacks-0.1.4/horizon_backpacks-0.1.4.hmod",
-    "sha256": "de984100ef9a4ec0ec707fc978b341730ac47be4bd51b49ce4c3429185b3b164"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/horizon_backpacks-0.1.7/horizon_backpacks-0.1.7.hmod",
+    "sha256": "f945a86e76741c11bd11b668b25fe30555265bda66212ff61439d9ab5d992a16"
   },
   {
     "kind": "native",
@@ -116,13 +121,13 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/coreprotect_horizon-0.1.0/coreprotect_horizon-0.1.0.hmod",
-    "sha256": "0e712ae5c787fc66a9682002fa5cb8015a9948774aae378168a39b8694338f55"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/coreprotect_horizon-0.1.1/coreprotect_horizon-0.1.1.hmod",
+    "sha256": "128d2baa6df2ece936930501ca2cc9b74e09b9eee1534e92ddc4cccbe5abaa0a"
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/gensokyo_flight_native-0.4.40/gensokyo_flight_native-0.4.40.hmod",
-    "sha256": "dac94169c6c8447d33896a4c2783c7ece477670afe6f6353ab52290bb3085d87"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/gensokyo_flight_native-0.4.47/gensokyo_flight_native-0.4.47.hmod",
+    "sha256": "1c8424503a394e322da9f0e3d318650dd743681f0c0d98aa86cc7b24a01a6ced"
   },
   {
     "kind": "native",

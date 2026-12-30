@@ -20,6 +20,14 @@ categories = ["movement", "magic"]
 tags = ["touhou", "flight", "lunatic"]
 
 [[versions]]
+version = "0.4.47"
+published = "2026-12-30"
+game = "26.3"
+file = "gensokyo_flight_native-0.4.47.hmod"
+sha256 = "1c8424503a394e322da9f0e3d318650dd743681f0c0d98aa86cc7b24a01a6ced"
+changelog = "The danmaku casters of Lunatic and Touhou Items charge with an awake heart; melee weapons no longer do. Hearts give neither FE nor VEXP. Wolf Shield: strike behind it, walk at full speed with an awake heart, and ram, for PE. Rabbits' charged leap, Fairy Mist, and PE for Ran's card, Kogasa's Parasol, Suwako's ring, Tenshi's drill and Iku's ribbon."
+
+[[versions]]
 version = "0.4.40"
 published = "2026-12-29"
 game = "26.3"

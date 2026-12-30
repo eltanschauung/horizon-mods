@@ -3,6 +3,8 @@
 //! the cards that summon things come with the parts of the engine they need.
 
 use crate::pattern::{Fire, gravity, rotate_default};
+use crate::items::color;
+use crate::rt::{cross, jnorm};
 use crate::shot::{SIZE, form, shot, shot_full, special};
 use crate::vec::{V3, angle, angle_to, v3, vec_from_angle};
 
@@ -82,9 +84,11 @@ pub enum Card {
     YasakaNoKamikaze,
     EternalMeek,
     HoukaKenran,
+    /// Junko's own (`junko::CARD`).
+    MurderousLilies,
 }
 
-pub const CARDS: [Card; 9] = [
+pub const CARDS: [Card; 10] = [
     Card::KashoNoEimin,
     Card::MeteonicShower,
     Card::NamiToTubuNoKyoukai,
@@ -94,6 +98,7 @@ pub const CARDS: [Card; 9] = [
     Card::YasakaNoKamikaze,
     Card::EternalMeek,
     Card::HoukaKenran,
+    Card::MurderousLilies,
 ];
 
 #[allow(dead_code)]
@@ -123,12 +128,13 @@ impl Card {
             Card::YasakaNoKamikaze => (18, "spell_card_yasaka_no_kamikaze", "Yasaka_no_Kamikaze", "Great Miracle \"Yasaka's Divine Wind\"", 3, 270),
             Card::EternalMeek => (24, "spell_card_eternal_meek", "EternalMeek", "Conjuring \"Eternal Meek\"", 2, 50),
             Card::HoukaKenran => (29, "spell_card_houka_kenran", "HoukaKenran", "Flower Sign \"Gorgeous Sweet Flower\"", 2, 170),
+            Card::MurderousLilies => (0, "junko_spell_card", "", "\"Murderous Lilies\"", 0, 50),
         };
         Info { number, item, icon, name, need_level, end }
     }
 
     pub fn by_item(item: &str) -> Option<Card> {
-        let name = item.strip_prefix("thkaguyamod:")?;
+        let name = item.strip_prefix("thkaguyamod:").or_else(|| item.strip_prefix("lunatic:"))?;
         CARDS.into_iter().find(|c| c.info().item == name)
     }
 
@@ -245,6 +251,34 @@ impl Card {
                     let a = if c.target_alive { c.at_target() } else { c.user.look() };
                     let s = shot_full(form::KNIFE, 1, SIZE[28], 3.0, 3, 60, 0);
                     fire.random_ring(c.pos_user_toward(a, 0.7), a, 0.0, 9999, 1.5, 1.5, 0.0, V3::ZERO, s, 3, 0.1, 50.0);
+                }
+            }
+            Card::MurderousLilies => {
+                // Lilies of six petals open one after another and go for the target, each a little
+                // turned from the last; between them a ring runs out about her.
+                if t >= 5 && t % 14 == 5 {
+                    let a = jnorm(if c.target_alive { c.at_target() } else { c.user.look() });
+                    let right = jnorm(cross(a, v3(0.0, 1.0, 0.0)));
+                    let right = if right.length() < 0.5 { v3(1.0, 0.0, 0.0) } else { right };
+                    let up = cross(right, a);
+                    for i in 0..48 {
+                        let round = f64::from(i) / 48.0 * std::f64::consts::TAU;
+                        let petal = (round * 3.0).cos().abs();
+                        let (sin, cos) = (round + f64::from(t) * 0.05).sin_cos();
+                        let way = jnorm(a + (right * cos + up * sin) * (0.05 + 0.42 * petal));
+                        let (look, tint) = if petal > 0.75 { (form::BUTTERFLY, color::WHITE) } else { (form::RICE, color::PURPLE) };
+                        let s = shot_full(look, tint, 0.35, 9.0, 3, 70, 0);
+                        fire.shot(c.pos_user_toward(way, 0.8), way, 0.0, 0.3, 1.1, 0.04, V3::ZERO, s);
+                    }
+                    let s = shot_full(form::BIG_LIGHT, color::WHITE, 0.6, 14.0, 3, 70, 0);
+                    fire.shot(c.pos_user_toward(a, 0.8), a, 0.0, 0.3, 1.1, 0.04, V3::ZERO, s);
+                }
+                if t % 14 == 12 {
+                    let s = shot_full(form::CRYSTAL, color::PURPLE, SIZE[11], 8.0, 0, 40, 0);
+                    for i in 0..20 {
+                        let way = angle(i as f32 * 18.0 + t as f32 * 3.0, 0.0);
+                        fire.shot(c.pos_user(), way, 0.0, 0.6, 0.6, 0.0, V3::ZERO, s);
+                    }
                 }
             }
             Card::HoukaKenran => {

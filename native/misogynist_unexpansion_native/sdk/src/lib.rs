@@ -50,6 +50,8 @@ mod config;
 mod enchant;
 mod farming;
 mod ground;
+mod homes;
+mod nautilus;
 mod retired;
 mod villagers;
 mod water;
@@ -220,6 +222,7 @@ fn more_tropical_fish(v: &mut Value) {
 impl Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
         combat::register(r);
+        r.entity_part(homes::DROWNED, homes::DrownedGoals);
         let egg = r.item_key(villagers::ITEM);
         r.item_part(egg, villagers::CarriedVillager);
         for id in ["minecraft:turtle_scute", "minecraft:turtle_egg"] {
@@ -255,6 +258,13 @@ impl Hooks for Mod {
     }
 
     fn entity_interact(&self, host: HostSide<'_>, event: &mut EntityInteractEvent<'_>) -> Option<InteractionResult> {
+        let item = event.stack.map(|s| match &host {
+            HostSide::Client(host) => s.item().id(*host),
+            HostSide::Server(host) => s.item().id(*host),
+        });
+        if nautilus::ignores(event.kind, item.as_deref()) {
+            return Some(InteractionResult::Consume);
+        }
         let HostSide::Server(host) = host else { return None };
         villagers::interact_entity(host, event)
     }
@@ -278,6 +288,7 @@ impl Hooks for Mod {
         event.files.extend(farming::recipes());
         event.files.extend(ground::recipes());
         event.files.extend(retired::files());
+        event.files.extend(nautilus::files());
     }
 
     /// Fish scales and fish eggs by name, wherever the name shows: the hotbar, a tooltip, a
@@ -365,6 +376,7 @@ impl Hooks for Mod {
             _ => {}
         }
         retired::replace_pigstep(event.table);
+        nautilus::drop_armor(event.table);
     }
 
     /// A removed mob never joins: not spawned, not loaded. A cow, pig or chicken that joins is set
@@ -380,7 +392,7 @@ impl Hooks for Mod {
         if removes {
             return Flow::Cancel;
         }
-        if has_variant(event.kind)
+        if (has_variant(event.kind) || event.kind == nautilus::KIND)
             && let Ok(mut v) = TO_REVERT.lock()
         {
             v.push((event.entity, event.kind.to_string()));
@@ -394,6 +406,9 @@ impl Hooks for Mod {
         let n = SCAN.fetch_add(1, Ordering::Relaxed);
         if n % 10 == 0 {
             babies::scan(host, level);
+        }
+        if n % 10 == 3 {
+            homes::scan(host, level, n % 20 == 3);
         }
         if n % 20 == 7 {
             binding::scan(host, level);
@@ -425,6 +440,9 @@ impl Hooks for Mod {
         let ids: Vec<(u32, String)> = TO_REVERT.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default();
         for (id, kind) in ids {
             revert_look(host, id, &kind);
+            if kind == nautilus::KIND && let Some(e) = host.entity(id) {
+                nautilus::plain(host, e);
+            }
         }
     }
 

@@ -28,6 +28,13 @@ pub const ENERGY_PIPE: &str = "kappa_tech:kappa_energy_pipe";
 pub const ITEM_PIPE: &str = "kappa_tech:kappa_item_pipe";
 pub const GAS_PIPE: &str = "kappa_tech:kappa_gas_pipe";
 pub const WRENCH: &str = "kappa_tech:kappa_wrench";
+/// Nitori's (`wrench.rs`): does all the wrench does, and more.
+pub const UPGRADED_WRENCH: &str = "kappa_tech:upgraded_kappa_wrench";
+
+pub fn is_wrench(id: &str) -> bool {
+    id == WRENCH || id == UPGRADED_WRENCH
+}
+
 pub const CHARGER: &str = "kappa_tech:doll_charger";
 pub const TURBINE: &str = "kappa_tech:moisture_turbine";
 

@@ -30,6 +30,14 @@ categories = ["adventure", "equipment"]
 tags = ["touhou", "weapons", "danmaku", "spell-cards"]
 
 [[versions]]
+version = "0.14.26"
+published = "2026-12-30"
+game = "26.3"
+file = "thkaguyamod_native-0.14.26.hmod"
+sha256 = "92f4e33230c407d23cb233c4494ac34347f6e7cf9c79710c15cf73e8a47c60f6"
+changelog = "Character weapons and spells for Chen, Wriggle, Kogasa, Ran, Suwako, Tenshi, Iku, Youmu, Murasa, Meiling, Seija, Junko, Reimu, Marisa, Patchouli and more. Reisen's gun has a scope on the attack key, and the Zoom mod's key sees further for her and Patchouli. The open 3rd Eye fires a scanning orb. Two Swords parries. Spell cards are stronger for their own characters. Needs the matching Lunatic, Gensokyo Flight and assets 0.13.25."
+
+[[versions]]
 version = "0.14.20"
 published = "2026-12-27"
 game = "26.3"

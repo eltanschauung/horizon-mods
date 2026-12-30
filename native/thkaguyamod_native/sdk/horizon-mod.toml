@@ -1,6 +1,6 @@
 id = "thkaguyamod_native"
 name = "Touhou Items"
-version = "0.14.20"
+version = "0.14.26"
 description = "Touhou spell cards, danmaku, character weapons and Giga Torches."
 authors = ["kuro-anco", "mxpbxb"]
 api = "0.2"
@@ -11,6 +11,62 @@ capabilities = ["registries"]
 game = "26.3"
 horizon = "1db5e591ac6d5dad91bd32cc7050ce58fddbaa31"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.mixin]]
+id = "turned-over"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::Game::render_frame"
+helper = "src/mixins/turned.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "turned-over-view"
+kind = "RETURN"
+target = "horizon_client::game::native_hooks::Game::native_shake_matrix"
+helper = "src/mixins/rolled.rs"
+bindings = [{ name = "value", ty = "glam::Mat4", value = "$value" }]
+
+[[native.mixin]]
+id = "longer-zoom"
+kind = "RETURN"
+target = "horizon_client::game::extras::Game::zoom_turn_scale"
+helper = "src/mixins/longer-zoom.rs"
+bindings = [{ name = "value", ty = "f64", value = "$value" }]
+
+[[native.mixin]]
+id = "turned-over-look"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::pointer_capture::Game::look_turn"
+helper = "src/mixins/rolled-look.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }, { name = "x", ty = "f64", value = "x" }, { name = "y", ty = "f64", value = "y" }]
+
+[[native.mixin]]
+id = "fooled-eyes-items"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::item_draw::Game::resolve_item_in_hand"
+helper = "src/mixins/seems.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "stack", ty = "&ItemStack", value = "stack" },
+    { name = "display", ty = "DisplayContext", value = "display" },
+    { name = "owner", ty = "Option<&OwnerState>", value = "owner" },
+    { name = "seed", ty = "i32", value = "seed" },
+    { name = "hand", ty = "CitHand", value = "hand" },
+]
+
+[[native.mixin]]
+id = "fooled-eyes-names"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::stations::Game::stack_hover_name"
+helper = "src/mixins/named.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "self" },
+  { name = "stack", ty = "&ItemStack", value = "stack" },
+]
 
 [[native.mixin]]
 id = "eye-off-the-locator-bar"
@@ -54,3 +110,40 @@ kind = "HEAD"
 target = "horizon_client::game::lan_waypoints::Game::lan_update_waypoints"
 helper = "src/mixins/eye_after.rs"
 bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "stopped-time-danmaku"
+kind = "HEAD"
+cancellable = true
+priority = 100
+target = "horizon_client_lib::projectiles::Projectile::native_tick_override"
+helper = "src/mixins/hangs.rs"
+bindings = [{ name = "shot", ty = "&mut Projectile", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "left-fist"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::frame_geometry::Game::hand_geometry"
+selector = "hand == Hand::Off || self.own_invisible()"
+ordinal = 0
+require = 1
+helper = "src/mixins/left-fist.rs"
+bindings = [{ name = "hidden", ty = "bool", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "both-fists"
+kind = "MODIFY_EXPRESSION_VALUE"
+target = "horizon_client::game::hand::Game::try_swing_hand"
+selector = "self.swing.start_if_able(hand, animation, duration)"
+ordinal = 0
+require = 1
+helper = "src/mixins/both-fists.rs"
+bindings = [{ name = "started", ty = "bool", value = "$value" }, { name = "hand", ty = "Hand", value = "hand" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "knives-left-lying"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::native_hooks::item_picked_up::Game::native_pickup_allowed"
+helper = "src/mixins/left-lying.rs"
+bindings = [{ name = "item", ty = "&ItemEntity", value = "&*item" }]

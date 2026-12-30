@@ -20,11 +20,14 @@ mod flower_spawn;
 mod mobs;
 mod model;
 mod models_gen;
+mod parry;
 mod pattern;
 mod player_hits;
 pub use player_hits::confirm_knockback;
 mod shot;
 mod spatial;
+mod steal;
+mod study;
 mod vec;
 mod voices;
 mod woodland_fairy;
@@ -92,15 +95,34 @@ struct Stop {
     left: i32,
 }
 
+/// On a player who has stopped the time, and how far round them it stands (Touhou Items' Time Stop).
+const HALTS_TAG: &str = "thkaguyamod.time_halts";
+const HALT_REACH: f64 = 16.0;
+
+/// Where time is stopped by a player.
+fn halts(host: &dyn ServerHost, players: &[PlayerView]) -> Vec<V3> {
+    let tagged = |id: i32| u32::try_from(id).ok().and_then(|id| host.entity(id)).and_then(|e| e.tags(host)).is_some_and(|t| t.iter().any(|t| t == HALTS_TAG));
+    players.iter().filter(|p| tagged(p.entity_id)).map(|p| V3::from_array(p.position)).collect()
+}
+
+/// Whether time is stopped for a mob: it neither moves nor attacks.
+fn paused(host: &dyn ServerHost, id: u32) -> bool {
+    host.entity(id).and_then(|e| host.mob(e)).and_then(|m| m.ai_paused(host)) == Some(true)
+}
+
 struct Server {
+    /// Shots hanging in time a player stopped, by id.
+    halted: HashSet<u32>,
     config: config::Loaded,
     shots: HashMap<String, Vec<Live>>,
     casts: HashMap<String, Vec<Cast>>,
     stops: HashMap<String, Vec<Stop>>,
     /// The classic bosses about, this tick.
     classic: HashSet<u32>,
-    /// The Great Dolls about, this tick: their danmaku does half its damage.
-    halved: HashSet<u32>,
+    /// The Great Dolls about, this tick: their danmaku is slower.
+    dolls: HashSet<u32>,
+    /// How many times its damage the danmaku of each that is about does, this tick.
+    harm: HashMap<u32, f32>,
     /// The boss bars shown: by player and boss, the dimension, the fill (in thousandths) and the name.
     bars: HashMap<(u128, u32), (String, i32, String)>,
     next_id: u32,
@@ -242,11 +264,13 @@ static SERVER: LazyLock<Mutex<Server>> = LazyLock::new(|| {
         .map_or(1, |d| d.as_nanos() as u64);
     Mutex::new(Server {
         config: config::Loaded::new(),
+        halted: HashSet::new(),
         shots: HashMap::new(),
         casts: HashMap::new(),
         stops: HashMap::new(),
         classic: HashSet::new(),
-        halved: HashSet::new(),
+        dolls: HashSet::new(),
+        harm: HashMap::new(),
         bars: HashMap::new(),
         next_id: 1,
         flower_spawns: HashMap::new(),
@@ -536,7 +560,7 @@ impl Server {
 
     fn add(&mut self, dimension: &str, mut s: Shot, owner: u32, batch: &mut Batch) {
         s.fancy = s.fancy || self.classic.contains(&owner);
-        if self.halved.contains(&owner) {
+        if self.dolls.contains(&owner) {
             slow(&mut s);
         }
         let s = self.give_id(s);
@@ -564,13 +588,15 @@ impl Server {
             return batch;
         }
         self.classic.clear();
-        self.halved.clear();
+        self.dolls.clear();
+        self.harm.clear();
         for &(id, spec) in mobs {
+            self.harm.insert(id, spec.harm());
             if spec.classic() {
                 self.classic.insert(id);
             }
             if spec.id == "yukari_great_doll" {
-                self.halved.insert(id);
+                self.dolls.insert(id);
             }
         }
         let dimension_players = players(host, dimension);
@@ -584,6 +610,8 @@ impl Server {
             .map(|p| V3::from_array(p.position) + v3(0.0, 0.9, 0.0))
             .collect::<Vec<_>>();
 
+        let students = study::students(host, dimension_players.iter().map(|p| p.entity_id));
+        let mut studied: HashMap<u32, Vec<String>> = HashMap::new();
         let arcadian = voices::arcadian_sounds(host);
         // What the mobs of this level fired, and the cards they declared.
         let fired: Vec<(u32, Shot, bool)> = ai::FIRED
@@ -606,7 +634,13 @@ impl Server {
                     scale_speed(&mut s, shot::FAST_SPECIES_SPEED);
                 }
             }
+            if students.contains_key(&owner) {
+                studied.entry(owner).or_default().extend(study::words(&s));
+            }
             self.add(dimension, s, owner, &mut batch);
+        }
+        for (mob, fired) in studied {
+            study::shots(host, &students[&mob], &fired);
         }
         let declared: Vec<(u32, u32)> = ai::CASTS
             .lock()
@@ -654,6 +688,12 @@ impl Server {
             let Some(user) = actor_of(host, cast.mob) else {
                 return false;
             };
+            if let Some(who) = students.get(&cast.mob) {
+                study::card(host, who, cast.card.info().number, cast.full);
+            }
+            if paused(host, cast.mob) {
+                return true;
+            }
             cast.pace += if cast.full { 1.0 } else { ai::PACE };
             if cast.pace < 1.0 {
                 return true;
@@ -807,13 +847,35 @@ impl Server {
                 })
                 .collect();
             let mut candidates = Vec::new();
+            let mut thieves = steal::thieves(host, player_ids.keys().copied());
+            let bombed = steal::bombed(host, player_ids.keys().copied());
+            let parriers = parry::parriers(host, player_ids.keys().copied());
+            let halts = halts(host, &dimension_players);
 
             let mut shots = self.shots.remove(dimension).unwrap_or_default();
             let mut kept = Vec::with_capacity(shots.len());
             let mut fresh = Vec::new();
             let drained: Vec<Live> = shots.drain(..).collect();
             for mut live in drained {
-                let scale = if self.halved.contains(&live.owner) { 0.5 } else { 1.0 };
+                if bombed.iter().any(|(id, at)| *id != live.owner && (live.shot.pos - *at).length() <= steal::WIPES) {
+                    batch.gone.push(live.shot.id);
+                    continue;
+                }
+                // In time stopped by a player (Touhou Items' Sakuya) it hangs, and hurts nobody.
+                if !halts.is_empty() && live.shot.anchor.is_none() && halts.iter().any(|at| (live.shot.pos - *at).length() <= HALT_REACH) {
+                    live.shot.prev = live.shot.pos;
+                    if self.halted.insert(live.shot.id) {
+                        let mut told = live.shot.clone();
+                        told.hold = 1200;
+                        batch.fired.push(told);
+                    }
+                    kept.push(live);
+                    continue;
+                }
+                if !self.halted.is_empty() && self.halted.remove(&live.shot.id) {
+                    batch.fired.push(live.shot.clone());
+                }
+                let scale = self.harm.get(&live.owner).copied().unwrap_or(1.0);
                 // In stopped time a shot that has flown two ticks hangs until the time runs again.
                 if live.shot.hold == 0 && live.shot.ticks >= 2 && live.shot.anchor.is_none() {
                     let at = live.shot.pos;
@@ -933,7 +995,7 @@ impl Server {
                         &mut self.rng,
                     )
                 };
-                let doll = self.halved.contains(&live.owner);
+                let doll = self.dolls.contains(&live.owner);
                 for mut child in burst {
                     child.fancy = live.shot.fancy;
                     child.speed_boost = live.shot.speed_boost;
@@ -1001,6 +1063,7 @@ impl Server {
                                 damage,
                                 owner_id,
                                 player_ids.contains_key(&id),
+                                scale > 1.0,
                             );
                         }
                     }
@@ -1033,6 +1096,19 @@ impl Server {
                         resend = true;
                     }
                 }
+                // What reaches a parrying Youmu goes back to who fired it, and is hers.
+                let s = &live.shot;
+                if !parriers.is_empty() && !hit && s.solid() && !passes && !s.is_laser()
+                    && let Some(by) = parry::by(&parriers, live.owner, s.prev, s.pos, s.hitbox_half_extent())
+                {
+                    let to = owner.map_or(s.pos - s.angle, |o| o.pos + v3(0.0, o.eye_height * 0.6, 0.0));
+                    parry::turn_back(&mut live.shot, to);
+                    parry::tell(host, by, live.owner);
+                    live.owner = by;
+                    batch.fired.push(live.shot.clone());
+                    kept.push(live);
+                    continue;
+                }
                 let s = &live.shot;
                 // A familiar's shot carries on; it doesn't hit; nor do the unseen ones, nor lasers here.
                 if !hit && s.solid() && !passes && !s.is_laser() && s.special != special::SPOILER {
@@ -1058,7 +1134,7 @@ impl Server {
                         .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
                     if let Some((id, distance)) = nearest {
                         player_hits::hurt(host, id, s.damage_for(false, difficulty) * scale,
-                            live.owner, player_ids.contains_key(&id));
+                            live.owner, player_ids.contains_key(&id), scale > 1.0);
                         // Arcadian Dream kunai are silent on entities, but audible on blocks.
                         if s.form != form::KUNAI && let Some(l) = level {
                             voices::danmaku_hit(arcadian, host, l, (s.prev + dir * distance).array());
@@ -1069,6 +1145,7 @@ impl Server {
                         hit = true;
                     }
 
+                    hit = hit || steal::takes(&mut thieves, s.prev, s.pos);
                 }
                 if hit {
                     batch.gone.push(live.shot.id);
@@ -1079,6 +1156,7 @@ impl Server {
                     kept.push(live);
                 }
             }
+            steal::tell(host, &thieves);
             kept.append(&mut fresh);
             *self.shots.entry(dimension.to_owned()).or_default() = kept;
         }
@@ -2930,7 +3008,8 @@ impl Hooks for Mod {
             server.casts.clear();
             server.stops.clear();
             server.classic.clear();
-            server.halved.clear();
+            server.dolls.clear();
+            server.harm.clear();
             server.bars.clear();
             server.flower_spawns.clear();
         }

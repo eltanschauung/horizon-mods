@@ -127,10 +127,22 @@ pub enum Sight {
     Name,
 }
 
+/// A player asking the owner of a locked gap to share it: one for each gap and player, until the
+/// gap is shared with them, unlocked or gone.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ask {
+    pub key: Key,
+    pub player: u128,
+    pub name: String,
+    /// Whether its owner has been told: once is enough.
+    pub told: bool,
+}
+
 /// Every gap of the world, kept in its folder (`yukari_gap/gaps.tsv`).
 #[derive(Debug, Default, PartialEq)]
 pub struct Store {
     pub gaps: Vec<Gap>,
+    pub asks: Vec<Ask>,
 }
 
 /// The longest a gap's name may be, in characters.
@@ -159,6 +171,43 @@ fn clean_player(name: &str) -> String {
 }
 
 impl Store {
+    /// `player` asks for the locked gap at `key`: false when they already have, or needn't.
+    pub fn ask(&mut self, key: &Key, player: u128, name: &str) -> bool {
+        let needed = self.find(key).is_some_and(|g| asked_for(g, player));
+        if !needed || self.asks.iter().any(|a| a.player == player && a.key == *key) {
+            return false;
+        }
+        self.asks.push(Ask { key: key.clone(), player, name: clean_player(name), told: false });
+        true
+    }
+
+    /// What `owner` has yet to be told of: who asks, and for which gap.
+    pub fn untold(&self, owner: u128) -> Vec<(Ask, String)> {
+        self.asks
+            .iter()
+            .filter(|a| !a.told)
+            .filter_map(|a| Some((a, self.find(&a.key)?)))
+            .filter(|(_, g)| g.owner == owner)
+            .map(|(a, g)| (a.clone(), g.name.clone()))
+            .collect()
+    }
+
+    pub fn told(&mut self, key: &Key, player: u128) -> bool {
+        let ask = self.asks.iter_mut().find(|a| a.player == player && a.key == *key);
+        ask.is_some_and(|a| !std::mem::replace(&mut a.told, true))
+    }
+
+    /// Drops the requests nothing is left to answer of.
+    pub fn settle(&mut self) {
+        let gaps = &self.gaps;
+        self.asks.retain(|a| gaps.iter().any(|g| g.key() == a.key && asked_for(g, a.player)));
+    }
+
+    /// `owner`'s own gap of that name, whatever its case.
+    pub fn owned_named(&self, owner: u128, name: &str) -> Option<&Gap> {
+        self.gaps.iter().find(|g| g.owner == owner && g.name.to_lowercase() == name.trim().to_lowercase())
+    }
+
     pub fn find(&self, key: &Key) -> Option<&Gap> {
         self.gaps.iter().find(|g| &g.key() == key)
     }
@@ -224,6 +273,9 @@ impl Store {
                 g.color
             );
         }
+        for a in &self.asks {
+            out += &format!("Q\t{}\t{:032x}\t{}\t{}\n", key_fields(&a.key), a.player, u8::from(a.told), a.name);
+        }
         out
     }
 
@@ -237,6 +289,23 @@ impl Store {
             let Some(pos) = f.get(2..5).and_then(parse_pos) else {
                 continue;
             };
+            if f[0] == "Q" {
+                if f.len() >= 8
+                    && let Ok(player) = u128::from_str_radix(f[5], 16)
+                {
+                    store.asks.push(Ask {
+                        key: (f[1].to_owned(), pos),
+                        player,
+                        name: clean_player(f[7]),
+                        told: f[6] == "1",
+                    });
+                }
+                continue;
+            }
+            // Every line of a gap goes on with the way it faces.
+            if f.len() < 6 {
+                continue;
+            }
             let base = |owner: u128, locked: bool, name: String| Gap {
                 dimension: f[1].to_owned(),
                 pos,
@@ -280,6 +349,15 @@ impl Store {
         }
         store
     }
+}
+
+fn asked_for(gap: &Gap, player: u128) -> bool {
+    gap.locked && gap.owner != 0 && gap.owner != player && !gap.is_shared_with(player)
+}
+
+/// The command that shares a gap: what the owner's request writes into their chat bar.
+pub fn share_command(player: &str, gap: &str) -> String {
+    format!("/gap share {player} {gap}")
 }
 
 fn parse_color(s: &str) -> Option<u32> {
@@ -545,6 +623,7 @@ mod tests {
         market.color = 0x194579;
         let store = Store {
             gaps: vec![home, market],
+            asks: Vec::new(),
         };
         assert_eq!(Store::decode(&store.encode()), store);
     }
@@ -581,6 +660,7 @@ mod tests {
     fn a_name_someone_has_gets_the_next_number() {
         let mut store = Store {
             gaps: vec![gap("Home", 0, 1, false)],
+            asks: Vec::new(),
         };
         assert_eq!(store.unique_name("Market", None), "Market");
         assert_eq!(store.unique_name("home", None), "home (2)");
@@ -603,6 +683,42 @@ mod tests {
         assert!(!g.discover(1), "the owner never needs to");
         assert!(g.usable_by(2));
         assert!(!g.usable_by(3));
+    }
+
+    #[test]
+    fn a_locked_gap_is_asked_for_once_until_it_is_answered() {
+        let mut store = Store { gaps: vec![gap("My Base", 0, 1, true), gap("Open", 9, 1, false)], asks: vec![] };
+        let (key, open) = (store.gaps[0].key(), store.gaps[1].key());
+        assert!(store.ask(&key, 2, "Bob_2"));
+        assert!(!store.ask(&key, 2, "Bob_2"), "one for each gap and player");
+        assert!(store.ask(&key, 3, "Carol"));
+        assert!(!store.ask(&key, 1, "Owner"), "it is theirs");
+        assert!(!store.ask(&open, 2, "Bob_2"), "it isn't locked");
+        assert_eq!(store.untold(1).len(), 2);
+        assert!(store.untold(2).is_empty());
+        assert!(store.told(&key, 2));
+        assert!(!store.told(&key, 2));
+        let mut store = Store::decode(&store.encode());
+        let left = store.untold(1);
+        assert_eq!((left.len(), left[0].0.name.as_str(), left[0].1.as_str()), (1, "Carol", "My Base"));
+        assert!(!store.ask(&key, 2, "Bob_2"), "told, but still not answered");
+        // Shared and taken back: they may ask again.
+        store.find_mut(&key).unwrap().share(2, "Bob_2", true);
+        store.settle();
+        assert_eq!(store.asks.len(), 1);
+        store.find_mut(&key).unwrap().share(2, "Bob_2", false);
+        assert!(store.ask(&key, 2, "Bob_2"));
+        store.find_mut(&key).unwrap().locked = false;
+        store.settle();
+        assert!(store.asks.is_empty());
+    }
+
+    #[test]
+    fn an_owner_shares_by_name() {
+        let store = Store { gaps: vec![gap("My Base", 0, 1, true), gap("Den", 9, 2, true)], asks: vec![] };
+        assert_eq!(store.owned_named(1, " my base").map(|g| g.pos[0]), Some(0));
+        assert!(store.owned_named(1, "Den").is_none());
+        assert_eq!(share_command("Bob_2", "My Base"), "/gap share Bob_2 My Base");
     }
 
     #[test]
@@ -655,6 +771,7 @@ mod tests {
                 theirs,
                 square,
             ],
+            asks: Vec::new(),
         };
         let names = |p| {
             store

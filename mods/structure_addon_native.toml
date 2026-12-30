@@ -1,0 +1,28 @@
+id = "structure_addon_native"
+kind = "native-mod"
+name = "Structure Add-on (command)"
+summary = "Look at a generated building and /structure clear takes it away and puts the ground back."
+description = """
+One command for operators. Look at a generated building, up to 160 blocks away, and run `/structure clear`: the building goes and the ground the world had there comes back, sand on sand and terracotta on terracotta. It works on buildings from [Structure Add-on](https://playhorizon.dev/mods/structure_addon), from other mods and from the game itself, one at a time, a chunk a tick.
+
+It clears everything inside the building's own boxes, chests and anything built there since too, and it can't be undone.
+
+Only the server needs it. In single player it needs cheats on.
+
+Native source mod: it runs with your account's permissions, and is pinned to one Horizon revision. No Minecraft code or assets are included."""
+authors = ["mxpbxb"]
+owners = ["mxpbxb"]
+owner_ids = [73505523]
+license = "GPL-3.0-only"
+source = "https://github.com/mxpbxb/structure-addon"
+icon = "icons/structure_addon.png"
+categories = ["utility"]
+tags = ["structures", "commands"]
+
+[[versions]]
+version = "0.1.0"
+published = "2026-12-30"
+game = "26.3"
+file = "structure_addon_native-0.1.0.hmod"
+sha256 = "31bcae81fd192edaf62507a89109f5ed70d13d8bbf66b65ef8a367991c71d6d4"
+changelog = "First release: /structure clear."

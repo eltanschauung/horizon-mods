@@ -14,7 +14,10 @@
 //! `kappa_tech/faith_altars.tsv`.
 //!
 //! **One pool a player.** All of a player's altars share one pool of ☆E, kept with their other
-//! energies (`energies.rs`), with no limit. The base rate, 1 ☆E a minute (worth about 400 FE;
+//! energies (`energies.rs`). It holds [`POOL_CAP`], and [`SHRINE_ROOM`] more for each of their
+//! Faith Shrines within reach of an altar of theirs ([`pool_cap`]). Whoever has more from before
+//! there was a cap sneaks and right-clicks their altar (or shrine) with an empty hand: each whole
+//! [`REFUND_EACH`] over it becomes a Faith Energy Point ([`refund`]). The base rate, 1 ☆E a minute (worth about 400 FE;
 //! nothing turns ☆E into FE), does not stack: a second altar adds nothing, and is only there to
 //! gather instead when the first isn't loaded. What is built round an altar later adds to the
 //! rate, and those additions do stack ([`bonus`]).
@@ -25,7 +28,7 @@
 //! Stop, leave, or run dry.
 //!
 //! **The Faith Shrine block** (Little Maid's shrine model in Touhou Items' textures) is `shrine_net`'s.
-//! It is crafted with a **☆E Point** ([`FAITH_POINT`]): a Max Doll Point used on your altar (or on a
+//! It is crafted with a **Faith Energy Point** ([`FAITH_POINT`]): a Max Doll Point used on your altar (or on a
 //! shrine), for 100 ☆E.
 //!
 //! **Build guide.** The altar is also a structure file, `kappa_faith_altar.nbt`, which the client
@@ -58,6 +61,15 @@ pub const GOHEI: &str = "thkaguyamod:hakurei_gohei";
 pub const UNIT: &str = "☆E";
 /// What a player's altars gather each minute between them, with nothing built round them yet.
 pub const BASE_PER_MINUTE: u64 = 1;
+/// What a player's pool holds.
+pub const POOL_CAP: u64 = 100_000;
+/// How much more it holds for each Faith Shrine near one of their altars.
+pub const SHRINE_ROOM: u64 = 300;
+/// How much ☆E over the cap comes back as one Faith Energy Point.
+pub const REFUND_EACH: u64 = 1_000;
+/// The most points one click gives: an inventory of them.
+const REFUND_MOST: u64 = 36 * POINT_STACK;
+const POINT_STACK: u64 = 16;
 /// What one ☆E is worth in FE, for comparison only: it never becomes FE.
 pub const FE_WORTH: u64 = 400;
 /// The slowest and fastest sending: ☆E every 5 ticks.
@@ -281,7 +293,8 @@ pub fn tick(host: &mut dyn ServerHost) {
         }
         let gain = per_minute(&bonuses);
         if gain > 0 {
-            energies::add_faith(host, owner, gain);
+            let cap = pool_cap(host, owner);
+            energies::add_faith(host, owner, gain, cap);
         }
         if let Some((level, pos)) = chime {
             let at = [f64::from(pos[0]), f64::from(pos[1]) + 1.0, f64::from(pos[2])];
@@ -302,13 +315,19 @@ pub fn send_tick(host: &mut dyn ServerHost) {
     let sends: Vec<(u128, (u128, u64))> = SENDS.lock().map(|s| s.iter().map(|(k, v)| (*k, *v)).collect()).unwrap_or_default();
     for (from, (to, rate)) in sends {
         let online = host.player(from).is_some();
-        let moved = if online { energies::move_faith(host, from, to, rate) } else { 0 };
+        let cap = pool_cap(host, to);
+        let moved = if online { energies::move_faith(host, from, to, rate, cap) } else { 0 };
         if moved == 0 {
             if let Ok(mut s) = SENDS.lock() {
                 s.remove(&from);
             }
             if online {
-                tell(host, from, "Your faith ran out: sending stopped.".to_owned());
+                let line = if energies::of(host, from).faith == 0 {
+                    "Your faith ran out: sending stopped.".to_owned()
+                } else {
+                    format!("{} can't hold more faith: sending stopped.", name_of(host, to))
+                };
+                tell(host, from, line);
             }
         }
     }
@@ -353,7 +372,10 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
             if a.owner == me && point {
                 make_point(host, me, click.hand, level, click.pos);
             } else if a.owner == me {
-                open(host, me);
+                let sneaks = click.stack.is_none() && player.is_secondary_use_active(host) == Some(true);
+                if !(sneaks && refund(host, me)) {
+                    open(host, me);
+                }
             } else {
                 let line = format!("Faith Altar of {}", name_of(host, a.owner));
                 action_bar(host, me, line);
@@ -381,12 +403,12 @@ pub fn click_block(host: &mut dyn ServerHost, click: &mod_api::BlockClick<'_>) -
     }
 }
 
-/// The Max Doll Point in `player`'s hand made a ☆E Point, for their faith.
+/// The Max Doll Point in `player`'s hand made a Faith Energy Point, for their faith.
 pub fn make_point(host: &mut dyn ServerHost, player: u128, hand: mod_api::Hand, level: LevelRef, pos: [i32; 3]) {
     let cost = crate::shrine_net::POINT_COST;
     let have = energies::of(host, player).faith;
     if have < cost {
-        action_bar(host, player, format!("A ☆E Point takes {cost} {UNIT}: you have {}", grouped(have)));
+        action_bar(host, player, format!("A Faith Energy Point takes {cost} {UNIT}: you have {}", grouped(have)));
         return;
     }
     let Some(made) = crate::stack_of(host, FAITH_POINT) else { return };
@@ -396,7 +418,56 @@ pub fn make_point(host: &mut dyn ServerHost, player: u128, hand: mod_api::Hand, 
     crate::drop_stack(host, level, pos, made);
     let at = pos.map(|v| f64::from(v) + 0.5);
     level.play_sound(host, "minecraft:block.amethyst_block.resonate", at, SoundSource::Blocks, 1.0, 1.3);
-    action_bar(host, player, format!("A ☆E Point, for {cost} {UNIT}"));
+    action_bar(host, player, format!("A Faith Energy Point, for {cost} {UNIT}"));
+}
+
+/// What a pool holds with `shrines` near its altars.
+fn cap_of(shrines: usize) -> u64 {
+    POOL_CAP + SHRINE_ROOM * shrines as u64
+}
+
+/// How far `pos` is from the altar's square at most, in blocks along any way.
+fn near_altar(a: &Altar, pos: [i32; 3]) -> bool {
+    let size = [8, 6, 8];
+    (0..3).all(|i| pos[i] >= a.origin[i] - crate::shrine_net::REACH && pos[i] < a.origin[i] + size[i] + crate::shrine_net::REACH)
+}
+
+/// How much ☆E `player`'s pool holds: more for each shrine of theirs near an altar of theirs.
+pub fn pool_cap(host: &dyn ServerHost, player: u128) -> u64 {
+    let altars = with_altars(host, |a| (a.iter().filter(|a| a.owner == player).cloned().collect::<Vec<_>>(), false)).unwrap_or_default();
+    if altars.is_empty() {
+        return POOL_CAP;
+    }
+    cap_of(crate::shrine_net::count(host, player, |dim, pos| altars.iter().any(|a| a.dim == dim && near_altar(a, pos))))
+}
+
+/// What `player` has over the cap given as Faith Energy Points; false when there is none to give.
+pub fn refund(host: &mut dyn ServerHost, player: u128) -> bool {
+    let cap = pool_cap(host, player);
+    let (Some(p), Some(_)) = (host.player(player), crate::stack_of(host, FAITH_POINT)) else { return false };
+    let points = energies::take_over(host, player, cap, REFUND_EACH, REFUND_MOST);
+    if points == 0 {
+        return false;
+    }
+    let mut left = points;
+    while left > 0 {
+        let n = left.min(POINT_STACK);
+        let given = crate::stack_of(host, FAITH_POINT).is_some_and(|mut s| s.set_count(n as u32).is_ok() && p.give_stack(host, s).is_ok());
+        if !given {
+            break;
+        }
+        left -= n;
+    }
+    // What couldn't be given is faith still.
+    if left > 0 {
+        energies::add_faith(host, player, left * REFUND_EACH, u64::MAX);
+    }
+    if left == points {
+        return false;
+    }
+    let got = points - left;
+    action_bar(host, player, format!("{} {UNIT} over your cap: {got} Faith Energy Points", grouped(got * REFUND_EACH)));
+    true
 }
 
 /// The owner of the formed altar whose square `pos` stands in, if any.
@@ -645,6 +716,7 @@ fn screen_view(host: &dyn ServerHost, me: u128, v: &Viewer) -> crate::altar_scre
     let sending = SENDS.lock().ok().and_then(|s| s.get(&me).copied()).map(|(to, r)| (r, name_of(host, to)));
     crate::altar_screen::View {
         faith: energies::of(host, me).faith,
+        cap: pool_cap(host, me),
         rate: v.rate,
         sending,
         picked: v.picked.filter(|p| players.iter().any(|(u, _)| u == p)),
@@ -905,6 +977,14 @@ mod tests {
         assert_eq!(per_minute(&[0]), 1);
         assert_eq!(per_minute(&[0, 0, 0]), 1);
         assert_eq!(per_minute(&[2, 3]), 6);
+    }
+
+    #[test]
+    fn shrines_near_an_altar_make_room() {
+        assert_eq!((cap_of(0), cap_of(1), cap_of(4)), (100_000, 100_300, 101_200));
+        let a = Altar { owner: 7, dim: "minecraft:overworld".into(), origin: [0, 64, 0], turn: 0 };
+        assert!(near_altar(&a, [4, 64, 4]) && near_altar(&a, [-50, 64, 57]));
+        assert!(!near_altar(&a, [-51, 64, 0]) && !near_altar(&a, [0, 64, 58]) && !near_altar(&a, [0, 120, 0]));
     }
 
     #[test]

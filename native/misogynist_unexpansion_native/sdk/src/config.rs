@@ -1,6 +1,6 @@
 //! `removed_mobs.cfg` in the mod's config folder: which of the listed mobs are taken out of the game.
 //! Only these mobs are listed, each `removed` or `kept`; everything else is always kept. Written with
-//! the defaults (all removed but the warden) when missing, and read again when it changes, within ten
+//! the defaults (all removed but the warden and the nautilus, a small fish now: `nautilus.rs`) when missing, and read again when it changes, within ten
 //! seconds. A file from before the warden was listed keeps him.
 
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ pub const MOBS: [&str; 33] = [
 ];
 
 /// The listed mobs kept until the file says otherwise.
-pub const KEPT: [&str; 1] = ["warden"];
+pub const KEPT: [&str; 2] = ["warden", "nautilus"];
 
 pub const FILE: &str = "removed_mobs.cfg";
 
@@ -114,10 +114,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_defaults_remove_every_listed_mob_but_the_warden_and_read_back() {
+    fn the_defaults_remove_every_listed_mob_but_two_and_read_back() {
         let c = Config::default();
-        assert!(MOBS.iter().filter(|m| **m != "warden").all(|m| c.removes(&format!("minecraft:{m}"))));
-        assert!(!c.removes("minecraft:warden"));
+        assert!(MOBS.iter().filter(|m| !KEPT.contains(m)).all(|m| c.removes(&format!("minecraft:{m}"))));
+        assert!(!c.removes("minecraft:warden") && !c.removes("minecraft:nautilus") && c.removes("minecraft:zombie_nautilus"));
         assert!(c.text().contains("
 warden = kept
 "));

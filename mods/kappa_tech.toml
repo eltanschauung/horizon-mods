@@ -32,6 +32,14 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.29.0"
+published = "2026-12-30"
+game = "26.3"
+file = "kappa_tech-0.29.0.hmod"
+sha256 = "adca1955330413cbe86333f859733e1c843523b1746288bcb77802b0779e5a19"
+changelog = "The Upgraded Kappa Wrench, made and fired only by a kappa. A player's Faith is capped at 100,000 with refunds, and shrines make room for more. The Faith Energy Point is in the guide and JEI."
+
+[[versions]]
 version = "0.28.0"
 published = "2026-12-29"
 game = "26.3"

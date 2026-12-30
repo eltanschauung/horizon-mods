@@ -27,6 +27,14 @@ categories = ["technology", "game-mechanics"]
 tags = ["forestry", "bees", "genetics", "breeding", "1.7.10"]
 
 [[versions]]
+version = "0.1.2"
+published = "2026-12-30"
+game = "26.3"
+file = "forestry-0.1.2.hmod"
+sha256 = "36786e937c6e3009e06900f1ae031ab599133b369f182f01f8567010c34258a1"
+changelog = "Hives four times as common, and in modded biomes too."
+
+[[versions]]
 version = "0.1.1"
 published = "2026-12-06"
 game = "26.3"

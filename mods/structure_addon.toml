@@ -11,7 +11,7 @@ A data-only mod that brings several old world-generation mods to Horizon:
 - **Generatormods:** building templates, Great Walls, walled cities with streets and cellular-automaton ruins, plus underground cities and dungeons.
 - **Wild Caves:** cave decoration, miner camps and big ore veins (but not its diamond veins).
 
-Surface structures are very rare, hundreds of chunks apart; underground ones are more common.
+Surface structures come about as often as villages do, in the game's mainland biomes and Biomes O' Plenty's. In deserts, badlands and wastelands sand walls and sandstone cities come twice as often, and the fancier towers stay out. [Structure Add-on (command)](https://playhorizon.dev/mods/structure_addon_native) adds `/structure clear`.
 
 Each source keeps its licence and credit: Ancient Structures (GPL-3.0, TheGoldenWorld), Generatormods (LGPL-3.0, Formivore and GotoLink), Recurrent Complex (MIT, Ivorius), Wild Caves (MIT, DevDyna), Underground Biomes Constructs (Exterminator Jeff and Zeno410; no licence stated). The port is GPL-3.0. No Minecraft code or assets are included."""
 authors = ["TheGoldenWorld", "Formivore", "GotoLink", "Ivorius", "DevDyna", "Exterminator Jeff", "Zeno410", "mxpbxb"]
@@ -22,6 +22,14 @@ source = "https://github.com/mxpbxb/structure-addon"
 icon = "icons/structure_addon.png"
 categories = ["worldgen", "adventure"]
 tags = ["structures", "dungeons", "caves", "stone"]
+
+[[versions]]
+version = "0.5.1"
+published = "2026-12-30"
+game = "26.3"
+file = "structure_addon-0.5.1.hmod"
+sha256 = "219240e7eedf2e070f60e875a18c580bac28682f30f2d72485201508762444f5"
+changelog = "Surface structures come about as often as villages, in Biomes O' Plenty's mainland biomes too. In deserts, badlands and wastelands sand walls and sandstone cities come twice as often, and the wizards' tower, the joker tower and the elven pond stay out."
 
 [[versions]]
 version = "0.4.2"

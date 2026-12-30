@@ -150,11 +150,11 @@ pub fn take_heart_fe(host: &dyn ServerHost, player: u128, cost: u64) -> bool {
     .unwrap_or(false)
 }
 
-/// Adds `gain` ☆E to `player`'s pool: what it holds after.
-pub fn add_faith(host: &dyn ServerHost, player: u128, gain: u64) -> u64 {
+/// Adds `gain` ☆E to `player`'s pool, up to `cap`: what it holds after. One already over keeps it.
+pub fn add_faith(host: &dyn ServerHost, player: u128, gain: u64, cap: u64) -> u64 {
     with_book(host, |b| {
         let e = b.players.entry(player).or_default();
-        e.faith = e.faith.saturating_add(gain);
+        e.faith = e.faith.saturating_add(gain).min(cap.max(e.faith));
         (e.faith, true)
     })
     .unwrap_or(0)
@@ -172,14 +172,31 @@ pub fn take_faith(host: &dyn ServerHost, player: u128, cost: u64) -> bool {
     .unwrap_or(false)
 }
 
-/// Moves up to `amount` ☆E from `from`'s pool to `to`'s: what moved.
-pub fn move_faith(host: &dyn ServerHost, from: u128, to: u128, amount: u64) -> u64 {
+/// How many whole `each`s of `faith` are over `cap`, at most `most`.
+fn over(faith: u64, cap: u64, each: u64, most: u64) -> u64 {
+    (faith.saturating_sub(cap) / each).min(most)
+}
+
+/// Takes what `player`'s pool holds over `cap`, in whole `each`s, at most `most` of them: how many.
+pub fn take_over(host: &dyn ServerHost, player: u128, cap: u64, each: u64, most: u64) -> u64 {
+    with_book(host, |b| {
+        let Some(e) = b.players.get_mut(&player) else { return (0, false) };
+        let n = over(e.faith, cap, each, most);
+        e.faith -= n * each;
+        (n, n > 0)
+    })
+    .unwrap_or(0)
+}
+
+/// Moves up to `amount` ☆E from `from`'s pool to `to`'s, which holds up to `cap`: what moved.
+pub fn move_faith(host: &dyn ServerHost, from: u128, to: u128, amount: u64, cap: u64) -> u64 {
     if from == to {
         return 0;
     }
     with_book(host, |b| {
         let have = b.players.get(&from).map_or(0, |e| e.faith);
-        let moved = amount.min(have);
+        let room = cap.saturating_sub(b.players.get(&to).map_or(0, |e| e.faith));
+        let moved = amount.min(have).min(room);
         if moved == 0 {
             return (0, false);
         }
@@ -239,6 +256,15 @@ pub fn draw_hud(host: &dyn ClientHost, draw: &mut dyn mod_api::DrawContext) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_whole_thousands_over_the_cap_are_taken() {
+        assert_eq!(over(99_999, 100_000, 1_000, 576), 0);
+        assert_eq!(over(100_999, 100_000, 1_000, 576), 0);
+        assert_eq!(over(103_500, 100_000, 1_000, 576), 3);
+        assert_eq!(over(103_500, 100_600, 1_000, 576), 2);
+        assert_eq!(over(5_000_000, 100_000, 1_000, 576), 576);
+    }
 
     #[test]
     fn the_book_is_kept() {

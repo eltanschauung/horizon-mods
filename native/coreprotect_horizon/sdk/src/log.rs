@@ -169,6 +169,11 @@ impl Log {
         id
     }
 
+    /// The id of a string the log has already, if it has it.
+    pub fn id_of(&self, text: &str) -> Option<u32> {
+        self.ids.get(text).copied()
+    }
+
     pub fn text(&self, id: u32) -> &str {
         self.strings.get(id as usize).map_or("", String::as_str)
     }

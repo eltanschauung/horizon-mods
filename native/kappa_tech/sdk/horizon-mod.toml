@@ -1,6 +1,6 @@
 id = "kappa_tech"
 name = "Kappa Tech Beta"
-version = "0.28.0"
+version = "0.29.0"
 description = "Touhou power and storage (beta): fairy-powered Kappa machines, Kappa Cells in three tiers, Solar and Wind Generators and a Metallurgic Infuser after Mekanism, Pipez's pipes, wrench and upgrades, Iron Chests' iron to netherite chests upgraded in place, a Kappa Terminal that searches, sorts and crafts from every chest its cables reach, with JEI. A soulbound heart named for who you are, and a Faith Shrine that gathers Faith Energy (☆E)."
 license = "MIT AND GPL-3.0-only"
 authors = ["mxpbxb"]
@@ -22,6 +22,26 @@ kind = "HEAD"
 target = "horizon_client::game::native_hooks::base::Game::native_player_tick_post"
 helper = "src/mixins/race.rs"
 bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "a-kappa-s-recipe"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game::native_prepare_item_craft"
+helper = "src/mixins/craft_lock.rs"
+bindings = [
+    { name = "player", ty = "u128", value = "player" },
+    { name = "result", ty = "&mut Option<ItemStack>", value = "&mut *result" },
+]
+
+[[native.mixin]]
+id = "a-kappa-s-recipe-alone"
+kind = "RETURN"
+target = "horizon_client::game::inventory_slots::Game::craft_recipe"
+helper = "src/mixins/craft_own.rs"
+bindings = [
+    { name = "found", ty = "Option<(String, ItemStack)>", value = "$value" },
+    { name = "game", ty = "&crate::game::Game<'_>", value = "self" },
+]
 
 [[native.mixin]]
 id = "vexp-keeps-a-broom-up"

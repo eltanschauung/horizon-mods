@@ -20,6 +20,14 @@ categories = ["utility"]
 tags = ["compass", "biomes", "exploration"]
 
 [[versions]]
+version = "1.9.7-horizon.5"
+published = "2026-12-30"
+game = "26.3"
+file = "naturescompass_native-1.9.7-horizon.5.hmod"
+sha256 = "f9aef87fc1e5ed6a17e510023155bad05ca11036e604cdcb0f5efb2e5e5ac37c"
+changelog = "Every registered biome is listed, and the search reaches 65,536 blocks, a little each tick."
+
+[[versions]]
 version = "1.9.7-horizon.2"
 published = "2026-11-14"
 game = "26.3"

@@ -673,6 +673,9 @@ pub struct World<'h> {
 }
 
 impl<'h> World<'h> {
+    fn pet_owner(&self, id: u32) -> Option<u128> {
+        self.host.living(self.host.entity(id)?)?.owner(&*self.host)
+    }
     pub fn new(
         host: &'h mut dyn ServerHost,
         dimension: &str,
@@ -736,7 +739,7 @@ impl<'h> World<'h> {
         let rot = r.rotation(host).unwrap_or([0.0; 2]);
         let b = r.bounding_box(host).unwrap_or([p, p]);
         let kind = r.kind(host).map(|key| key.id(host)).unwrap_or_default();
-        let living = host.living(r).is_some();
+        let living = host.living(r).is_some() && kind != "minecraft:armor_stand";
         let player = kind == "minecraft:player";
         let v = r.velocity(host).unwrap_or([0.0; 3]);
         let passive = crate::passive(&kind);
@@ -1435,21 +1438,24 @@ impl<'a, 'h> Cx<'a, 'h> {
             min: s.pos - v3(range, range, range),
             max: s.pos + v3(range, range, range),
         };
-        let mut best: Option<(f64, V3)> = None;
+        let user = self.w.players.iter().find(|p| p.0 == s.owner).map(|p| p.1);
+        // An animal or a villager only with nothing else about, and never the shooter's own.
+        let mut best: Option<(bool, f64, V3)> = None;
         for e in self.entities_in(b) {
             let EH::Ent(e) = e else { continue };
-            if !e.living || e.passive || e.id == s.owner || e.dead {
+            if !e.living || (e.passive && !s.by_player) || e.id == s.owner || e.dead {
                 continue;
             }
             let at = v3(e.x, e.y + f64::from(e.eye), e.z);
             let to = jnorm(at - s.pos);
             let span = angle_between(s.angle, to).abs();
             let value = (at - s.pos).length() * half_abs_sin(span / 180.0 * std::f32::consts::PI);
-            if best.is_none_or(|(v, _)| value < v) {
-                best = Some((value, to));
+            if best.is_some_and(|(p, v, _)| (p, v) <= (e.passive, value)) || (e.passive && user.is_some() && self.w.pet_owner(e.id) == user) {
+                continue;
             }
+            best = Some((e.passive, value, to));
         }
-        if let Some((_, to)) = best {
+        if let Some((_, _, to)) = best {
             let axis = cross(s.angle, to);
             let a = angle_between(s.angle, to).clamp(-level, level);
             let m = self.shm(h);

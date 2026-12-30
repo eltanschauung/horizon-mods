@@ -8,4 +8,4 @@ side = "both"
 capabilities = ["registries"]
 
 [dependencies]
-naturescompass_native = "=1.9.7-horizon.3"
+naturescompass_native = "=1.9.7-horizon.5"

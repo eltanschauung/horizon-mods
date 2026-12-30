@@ -26,6 +26,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.77.47"
+published = "2026-12-30"
+game = "26.3"
+file = "alice_dolls_native-0.77.47.hmod"
+sha256 = "a98a6ed1a963b42bb6611872d5883bc7e09a7a120c080f869f9e3b702634154c"
+changelog = "Items can be thrown out of a doll's open menus. Dolls are remembered across restarts, a doll that died frees her place, and a patrolling doll comes back once 100 blocks from where she began. Alice's Grimoire calls phantom dolls. The Satori Doll searches 65,536 blocks for a biome in small pieces, outlines the mobs near her wearer and asks CoreProtect for a block's whole history. Eirin's arrow brings Regeneration. The Anchor Chip and the Shulk Chip. Needs Yukari Gaps native 0.16.0."
+
+[[versions]]
 version = "0.77.36"
 published = "2026-12-29"
 game = "26.3"

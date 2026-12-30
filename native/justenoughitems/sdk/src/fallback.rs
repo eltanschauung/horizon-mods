@@ -218,7 +218,7 @@ fn recipe(host: &dyn ClientHost, ru: bool, json: &Value) -> Option<RecipeSpec> {
         return None;
     }
     let id = json.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
-    Some(RecipeSpec { id, inputs: r.inputs, width: r.width, outputs: r.outputs, notes: r.notes, decorations: Vec::new() })
+    Some(RecipeSpec { id, inputs: r.inputs, width: r.width, outputs: r.outputs, notes: r.notes, decorations: Vec::new(), chart: None })
 }
 
 /// The line for what didn't fit: inputs, results or lines.

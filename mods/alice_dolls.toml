@@ -16,6 +16,14 @@ categories = ["adventure", "library"]
 tags = ["touhou", "dolls", "assets"]
 
 [[versions]]
+version = "0.22.10"
+published = "2026-12-30"
+game = "26.3"
+file = "alice_dolls-0.22.10.hmod"
+sha256 = "04967242134843e0491db33ac780cc8b1748ed8f27139009b9a3f124252ac748"
+changelog = "The Ooedo Chip takes a diamond; the Anchor Chip and the Shulk Chip. Needs alice_dolls_native 0.77.47."
+
+[[versions]]
 version = "0.22.7"
 published = "2026-12-29"
 game = "26.3"

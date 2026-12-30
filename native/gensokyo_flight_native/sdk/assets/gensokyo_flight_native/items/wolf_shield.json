@@ -1,0 +1,14 @@
+{
+ "model": {
+  "type": "minecraft:condition",
+  "property": "minecraft:using_item",
+  "on_false": {
+   "type": "minecraft:model",
+   "model": "gensokyo_flight_native:item/wolf_shield"
+  },
+  "on_true": {
+   "type": "minecraft:model",
+   "model": "gensokyo_flight_native:item/wolf_shield_blocking"
+  }
+ }
+}

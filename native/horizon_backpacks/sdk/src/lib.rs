@@ -1,6 +1,8 @@
 //! Backpacks for Horizon: one plain backpack of 54 slots, opened in hand or off your back.
 
 mod backpack;
+mod pocket;
+mod throw;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,7 +38,7 @@ impl mod_api::IPayloadHandler for Packet {
     fn handle(&self, bytes: mod_api::PayloadBytes, context: &mut dyn mod_api::IPayloadContext) -> Result<(), mod_api::PayloadHandleError> {
         if self.0 == backpack::KEY_PAYLOAD {
             if let Ok(player) = context.player() {
-                backpack::ask(player.uuid());
+                backpack::ask(player.uuid(), backpack::Asked::read(&bytes.0));
             }
         } else if context.client_host().is_ok() {
             backpack::receive_worn(&bytes.0);
@@ -108,8 +110,23 @@ impl mod_api::Hooks for Mod {
         Flow::Continue
     }
 
+    /// The drop key or a click outside in a menu of ours: the stack is thrown.
+    fn menu_clicked(&self, host: &mut dyn ServerHost, event: &mut mod_api::MenuClickedEvent) {
+        throw::clicked(host, event);
+    }
+
     fn menu_closed(&self, host: &mut dyn ServerHost, event: &mut mod_api::MenuClosedEvent) {
+        throw::closed(event.uuid, event.window);
         backpack::menu_closed(host, event);
+    }
+
+    fn living_drops(&self, host: &mut dyn ServerHost, event: &mut mod_api::LivingDropsEvent<'_>) -> Flow {
+        pocket::living_drops(host, event);
+        Flow::Continue
+    }
+
+    fn living_death_post(&self, host: &mut dyn ServerHost, event: &mut mod_api::LivingDeathPostEvent<'_>) {
+        pocket::living_death_post(host, event);
     }
 
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {

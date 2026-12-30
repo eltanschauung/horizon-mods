@@ -34,6 +34,14 @@ categories = ["game-mechanics", "mobs"]
 tags = ["vanilla", "mobs", "classic"]
 
 [[versions]]
+version = "0.21.5"
+published = "2026-12-30"
+game = "26.3"
+file = "misogynist_unexpansion_native-0.21.5.hmod"
+sha256 = "2b46c637cbf4f31c73bcbd5ee0cbc2da2e308e7655a8242c1fbea03ec83c9d3a"
+changelog = "Husks, parched, strays and drowned are hurt away from home, the nautilus is a small fish without armour, and tridents are thrust like spears."
+
+[[versions]]
 version = "0.21.3"
 published = "2026-12-29"
 game = "26.3"

@@ -38,6 +38,16 @@ pub mod form {
     pub const OVAL: u8 = 16;
     pub const FAMILIAR: u8 = 17;
     pub const ARROW: u8 = 18;
+    /// Seija's: thin, and as long as a block.
+    pub const NEEDLE: u8 = 19;
+    /// One of Wriggle's bugs, its colour which (`bugs`).
+    pub const BUG: u8 = 20;
+    /// Those past its sixteen colours.
+    pub const BUG_MORE: u8 = 21;
+    /// Sakuya's own knives: drawn as the silver knife itself, and they stick in what they strike.
+    pub const SILVER: u8 = 22;
+    /// One of Reimu's yin-yang orbs (`orbs`).
+    pub const ORB: u8 = 23;
     pub const PHANTOM: u8 = 26;
     pub const AMULET: u8 = 27;
     pub const KNIFE: u8 = 28;

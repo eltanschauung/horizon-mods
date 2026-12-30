@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use mod_api::{ClientHost, DrawContext, Identifier, ItemStack};
 
-use crate::shrine::{BASE_PER_MINUTE, FE_WORTH, SEND_RATE, UNIT, grouped};
+use crate::shrine::{BASE_PER_MINUTE, FE_WORTH, REFUND_EACH, SEND_RATE, UNIT, grouped};
 
 pub const VIEW_PAYLOAD: &str = "kappa_tech:altar_view";
 pub const ACT_PAYLOAD: &str = "kappa_tech:altar_act";
@@ -22,6 +22,8 @@ const MOD_ID: &str = "kappa_tech";
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
     pub faith: u64,
+    /// How much the pool holds.
+    pub cap: u64,
     pub rate: u64,
     /// The rate and the name of whom you're sending to.
     pub sending: Option<(u64, String)>,
@@ -77,6 +79,7 @@ impl Reader<'_> {
 pub fn encode_view(v: &View) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(&v.faith.to_le_bytes());
+    out.extend_from_slice(&v.cap.to_le_bytes());
     out.extend_from_slice(&v.rate.to_le_bytes());
     match &v.sending {
         Some((rate, name)) => {
@@ -105,6 +108,7 @@ pub fn encode_view(v: &View) -> Vec<u8> {
 pub fn decode_view(bytes: &[u8]) -> Option<View> {
     let mut r = Reader(bytes);
     let faith = r.u64()?;
+    let cap = r.u64()?;
     let rate = r.u64()?;
     let sending = match r.u8()? {
         0 => None,
@@ -119,7 +123,7 @@ pub fn decode_view(bytes: &[u8]) -> Option<View> {
     for _ in 0..n {
         players.push((r.u128()?, r.str()?));
     }
-    Some(View { faith, rate, sending, picked, players })
+    Some(View { faith, cap, rate, sending, picked, players })
 }
 
 pub fn encode_act(a: Act) -> Vec<u8> {
@@ -328,9 +332,18 @@ pub fn draw(host: &dyn ClientHost, d: &mut dyn DrawContext, rect: [f32; 4], mous
     centred(d, "Faith Altar", [o[0], o[1] + 6.0, W, 10.0], GOLD);
     d.fill([o[0] + PAD, o[1] + 20.0, W - 2.0 * PAD, 1.0], EDGE);
 
-    item(host, d, "minecraft:nether_star", o[0] + PAD, o[1] + 26.0, 16.0);
-    d.text(&format!("Your faith: {} {UNIT}", grouped(v.faith)), [o[0] + PAD + 20.0, o[1] + 26.0], WHITE, false);
-    d.text(&format!("Your altars gather {BASE_PER_MINUTE} {UNIT} a minute"), [o[0] + PAD + 20.0, o[1] + 36.0], GREY, false);
+    item(host, d, crate::shrine::FAITH_POINT, o[0] + PAD, o[1] + 26.0, 16.0);
+    d.text(&format!("Your faith: {} / {} {UNIT}", grouped(v.faith), grouped(v.cap)), [o[0] + PAD + 20.0, o[1] + 26.0], WHITE, false);
+    let over = v.faith >= v.cap + REFUND_EACH;
+    let (line, colour) = if over {
+        ("Over the cap: sneak + right-click here for points".to_owned(), GOLD)
+    } else if v.faith >= v.cap {
+        ("Full: a Faith Shrine near your altar makes room".to_owned(), GOLD)
+    } else {
+        (format!("Your altars gather {BASE_PER_MINUTE} {UNIT} a minute"), GREY)
+    };
+    let line = fit(&*d, &line, W - 2.0 * PAD - 20.0);
+    d.text(&line, [o[0] + PAD + 20.0, o[1] + 36.0], colour, false);
     let (status, colour) = match &v.sending {
         Some((rate, name)) => (format!("Sending {rate} {UNIT} every 5 ticks to {name}"), GREEN),
         None => (format!("Not sending · 1 {UNIT} is worth about {FE_WORTH} FE"), GREY),
@@ -439,6 +452,7 @@ mod tests {
     fn views_and_acts_are_kept_as_sent() {
         let v = View {
             faith: 1_234_567,
+            cap: 100_300,
             rate: 12,
             sending: Some((12, "Reimu".into())),
             picked: Some(u128::MAX - 3),

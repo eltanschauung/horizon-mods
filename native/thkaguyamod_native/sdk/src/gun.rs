@@ -3,6 +3,8 @@
 //! holds few shots and gets them back by itself, one every few seconds, wherever it is carried.
 //! It runs dry rather than breaking. Its enchantments:
 //!
+//! Through its scope (`scope`) its shots are smaller, stronger and go further.
+//!
 //! - Quick Charge: fires sooner after each shot.
 //! - Multishot: two more bullets.
 //! - Piercing: each level a quarter more damage.
@@ -22,7 +24,7 @@ use crate::items::color;
 use crate::shot::{form, shot_full};
 use crate::vec::V3;
 
-pub const GUN: &str = "thkaguyamod:reisen_gun";
+pub const GUN: &str = "lunatic:reisen_gun";
 /// Its shots when full; the item's `max_damage`. It never goes past one short of this.
 pub const SHOTS: u32 = 64;
 /// Charge each shot uses.
@@ -54,8 +56,27 @@ pub fn tenth_buys() -> f32 {
     0.1 / VEXP_RATE
 }
 
-fn pay(host: &mut dyn ServerHost, p: &Caster) -> bool {
-    let owed = OWED.lock().ok().and_then(|o| o.get(&p.uuid).copied()).unwrap_or(0.0) + SHOT_LEVELS;
+/// How many prices were paid since the start: the wear of a weapon goes by it.
+static PAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn paid() -> u64 {
+    PAID.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Takes `levels` of experience, or VEXP at double, a tenth at a time as they add up.
+pub fn pay(host: &mut dyn ServerHost, p: &Caster, levels: f32) -> bool {
+    let done = take(host, p, levels);
+    if done {
+        PAID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    done
+}
+
+fn take(host: &mut dyn ServerHost, p: &Caster, levels: f32) -> bool {
+    if p.free {
+        return true;
+    }
+    let owed = OWED.lock().ok().and_then(|o| o.get(&p.uuid).copied()).unwrap_or(0.0) + levels * crate::wriggle::price(p.entity_id as u32);
     if owed < tenth_buys() {
         OWED.lock().ok().map(|mut o| o.insert(p.uuid, owed));
         return true;
@@ -102,11 +123,11 @@ pub fn dry(damage: u32) -> bool {
 fn held(host: &mut dyn ServerHost, p: &Caster) -> Option<(Hand, ItemStack)> {
     [Hand::Main, Hand::Off].into_iter().find_map(|hand| {
         let stack = (ItemPlace::PlayerHand { player: p.uuid, hand }).stack(host)?;
-        (stack.item().id(host) == GUN).then_some((hand, stack))
+        (crate::moved::id(host, &stack) == GUN).then_some((hand, stack))
     })
 }
 
-fn is_reisen(host: &dyn ServerHost, me: u32) -> bool {
+pub fn is_reisen(host: &dyn ServerHost, me: u32) -> bool {
     host.entity(me).and_then(|e| e.tags(host)).is_some_and(|t| t.iter().any(|t| t == REISEN_TAG))
 }
 
@@ -130,16 +151,24 @@ pub fn fire(host: &mut dyn ServerHost, p: &Caster, from: V3, look: V3, me: u32) 
     if !cooled(p.uuid, "reisen_gun", wait) {
         return;
     }
-    if p.game_mode != 1 && !pay(host, p) {
+    if p.game_mode != 1 && !pay(host, p, SHOT_LEVELS) {
         if cooled(p.uuid, "reisen_gun_xp", Duration::from_secs(2)) {
             host.action_bar(p.uuid, Text::literal("Needs experience or VEXP"));
         }
         return;
     }
+    let scoped = hand == Hand::Main && crate::scope::scoped(p.uuid);
+    let (size, damage, life) = if scoped {
+        // Flight's full charge is a half more, five of the tenths it tells.
+        let charge = crate::iku::charged(host, me) as f32 * 2.0;
+        (0.35 * crate::scope::SIZE, damage * crate::scope::harder(charge), crate::scope::LIFE)
+    } else {
+        (0.35, damage, 40)
+    };
     let _enchants = crate::enchants::scope(host, p, GUN);
     let ids = fire_now(&p.dimension, me, |f| {
         for i in 0..bullets {
-            let d = shot_full(form::RICE, color::RED, 0.35, damage, i as i32 * 2, 40, 0);
+            let d = shot_full(form::RICE, color::RED, size, damage, i as i32 * 2, life, 0);
             f.shot(from, look, 0.0, 2.2, 2.6, 0.0, V3::ZERO, d);
         }
     });
@@ -150,7 +179,7 @@ pub fn fire(host: &mut dyn ServerHost, p: &Caster, from: V3, look: V3, me: u32) 
         o.extend(ids);
     }
     sound(host, p, "minecraft:item.crossbow.shoot", 1.6);
-    let creative = p.game_mode == 1;
+    let creative = p.free || p.game_mode == 1;
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
     let roll = (nanos.wrapping_mul(2654435761) ^ p.uuid as u32) as f32 / u32::MAX as f32;
     if creative || !costs(level(host, UNBREAKING), roll) {
@@ -170,7 +199,7 @@ pub fn recharge(host: &mut dyn ServerHost, slot: i32) {
     let Some(player) = host.players().acting_player() else { return };
     let place = ItemPlace::PlayerSlot { player: player.uuid(), slot };
     let Some(stack) = place.stack(host) else { return };
-    if stack.item().id(host) != GUN || stack.damage() == 0 {
+    if crate::moved::id(host, &stack) != GUN || stack.damage() == 0 {
         return;
     }
     let now = Instant::now();
