@@ -42,8 +42,6 @@ const TWIN_HUNGER: i32 = 16;
 /// How long a parry lasts, and from one to the next.
 const WINDOW: u64 = 7;
 const PARRY_REST: u64 = 30;
-/// A held use key clicks again every few ticks: only a click after a longer gap is a new one.
-const LET_GO: u64 = 6;
 /// How far outside her body a parry reaches.
 pub const REACH: f64 = 1.0;
 const BACK_SPEED: f64 = 1.4;
@@ -76,7 +74,19 @@ const GUARD_GRACE: u64 = 10;
 struct Parry {
     until: u64,
     ready: u64,
-    click: u64,
+}
+
+impl Parry {
+    /// A click at tick `now`: whether it parries. However fast they come, each counts once the last
+    /// parry has rested; `rested`: once it is over.
+    fn click(&mut self, now: u64, rested: bool) -> bool {
+        let opens = now >= if rested { self.until } else { self.ready };
+        if opens {
+            self.until = now + WINDOW;
+            self.ready = now + PARRY_REST;
+        }
+        opens
+    }
 }
 
 struct Ghost {
@@ -237,13 +247,8 @@ pub fn used(host: &mut dyn ServerHost, hand: Hand, item: &str, stack: &ItemStack
     let opens = {
         let Ok(mut s) = STATE.lock() else { return true };
         let now = s.now;
-        let a = s.parry.entry(p.uuid).or_default();
-        let held = a.click != 0 && now <= a.click + LET_GO;
-        a.click = now.max(1);
-        let opens = !held && (p.rested || now >= a.ready);
+        let opens = s.parry.entry(p.uuid).or_default().click(now, p.rested);
         if opens {
-            a.until = now + WINDOW;
-            a.ready = now + PARRY_REST;
             s.open.insert(p.entity_id as u32);
         }
         opens
@@ -661,6 +666,17 @@ mod tests {
             assert!(s.step());
         }
         assert!(s.pos.x < 0.5 && (s.pos.y - 1.0).abs() < 1e-6, "{:?}", s.pos);
+    }
+
+    #[test]
+    fn quick_clicks_parry_as_often_as_slow_ones() {
+        for gap in [1, 3, 4, 5, 6, 10, 30] {
+            let mut a = Parry::default();
+            let opened = (0..=300).step_by(gap).filter(|now| a.click(100 + now, false)).count();
+            assert!((9..=11).contains(&opened), "every {gap} ticks: {opened}");
+        }
+        let mut a = Parry::default();
+        assert!(a.click(100, true) && !a.click(103, true) && a.click(100 + WINDOW, true));
     }
 
     #[test]

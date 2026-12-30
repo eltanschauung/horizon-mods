@@ -30,6 +30,14 @@ categories = ["adventure", "equipment"]
 tags = ["touhou", "weapons", "danmaku", "spell-cards"]
 
 [[versions]]
+version = "0.14.27"
+published = "2026-12-30"
+game = "26.3"
+file = "thkaguyamod_native-0.14.27.hmod"
+sha256 = "71c9814ff8e293c4f830a49be7b17d7158037d730629b4af34e8a76f4866f4e4"
+changelog = "Two Swords: quick clicks parry too. Wriggle's bugs wait ten minutes for something to do, stay half a minute once spent and can still be sent by Night Bug Storm, and a dragonfly comes by itself only in a free place, first of all when she is hungry. Needs assets 0.13.26."
+
+[[versions]]
 version = "0.14.26"
 published = "2026-12-30"
 game = "26.3"

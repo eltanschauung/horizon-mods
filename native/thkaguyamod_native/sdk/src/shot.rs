@@ -48,12 +48,24 @@ pub mod form {
     pub const SILVER: u8 = 22;
     /// One of Reimu's yin-yang orbs (`orbs`).
     pub const ORB: u8 = 23;
+    /// The bugs past those of [`BUG_MORE`].
+    pub const BUG_LAST: u8 = 24;
+    const BUGS: [u8; 3] = [BUG, BUG_MORE, BUG_LAST];
     pub const PHANTOM: u8 = 26;
     pub const AMULET: u8 = 27;
     pub const KNIFE: u8 = 28;
     pub const WIND: u8 = 29;
     pub const BIG: u8 = 30;
     pub const KISHITU: u8 = 31;
+
+    /// The form and the colour of a bug of `kind`, and which one those two are.
+    pub fn of_bug(kind: u8) -> (u8, u8) {
+        (BUGS[usize::from(kind / 16).min(2)], kind % 16)
+    }
+
+    pub fn bug(form: u8, color: u8) -> Option<u8> {
+        BUGS.iter().position(|f| *f == form).map(|i| color + 16 * i as u8)
+    }
 }
 
 /// Colours 0 to 7, then the two that pick: `RANDOM` one of the eight, `RAINBOW` one of the first seven.

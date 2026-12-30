@@ -36,8 +36,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/alice_dolls-0.22.10/alice_dolls-0.22.10.hmod",
-    "sha256": "04967242134843e0491db33ac780cc8b1748ed8f27139009b9a3f124252ac748"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/alice_dolls-0.22.11/alice_dolls-0.22.11.hmod",
+    "sha256": "3dda8656f3ea93327b2ef84a94af2e3d2ef09f777ec45aba914e9e44a86b18c4"
   },
   {
     "kind": "native",
@@ -71,8 +71,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.13.25/thkaguyamod-0.13.25.hmod",
-    "sha256": "12c1647bae0a7530c2ac298552cb5ee9a5e547d47b05f9f923df5d1ffb951126"
+    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.13.26/thkaguyamod-0.13.26.hmod",
+    "sha256": "1e17a7b936f6c2a35a09a178dbb714bd1ccbe59d72fc62131f202072bbb11586"
   },
   {
     "kind": "native",
