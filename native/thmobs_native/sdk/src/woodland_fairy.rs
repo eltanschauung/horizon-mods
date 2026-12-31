@@ -239,7 +239,6 @@ pub fn draw(
     };
     let animations = &ANIMATIONS["animations"];
     let mob = host.entity(m.id);
-    let flower = mob.and_then(|entity| crate::flower_spawn::held(host, entity));
     let moving = mob
         .and_then(|mob| mob.velocity(host))
         .is_some_and(|v| (v[0].abs() + v[2].abs()) / 2.0 >= 0.015 && m.walk_speed != 0.0);
@@ -278,7 +277,6 @@ pub fn draw(
                 bones,
                 i,
                 &poses,
-                flower.as_ref(),
                 m,
                 sprite,
                 WINGS,
@@ -296,7 +294,6 @@ fn bone(
     bones: &[Value],
     index: usize,
     poses: &std::collections::HashMap<String, BonePose>,
-    flower: Option<&ItemStack>,
     m: &MobRender<'_>,
     sprite: &str,
     wings: &str,
@@ -376,33 +373,12 @@ fn bone(
                     0xffffff
                 },
             );
-            if name == "rightArm"
-                && let Some(flower) = flower
-            {
-                // The geo cube has its own rotation inside the animated arm bone.
-                // Grip near the outer end of that cube, then stand the stem upright.
-                draw.push();
-                draw.translate([
-                    (to[0] - 1.0) / 16.0,
-                    (origin[1] + 1.0) / 16.0,
-                    (origin[2] + 1.0) / 16.0,
-                ]);
-                for i in [0, 1, 2] {
-                    let mut axis = [0.0; 3];
-                    axis[i] = 1.0;
-                    draw.rotate_about(axis, -r[i], [0.0; 3]);
-                }
-                draw.translate([0.0, 0.12, 0.0]);
-                draw.scale([0.6; 3]);
-                draw.item(flower, ItemDisplayContext::Fixed, None, m.id as i32);
-                draw.pop();
-            }
             draw.pop();
         }
     }
     for (j, child) in bones.iter().enumerate() {
         if child["parent"].as_str() == Some(name) {
-            bone(draw, bones, j, poses, flower, m, sprite, wings, tw, th);
+            bone(draw, bones, j, poses, m, sprite, wings, tw, th);
         }
     }
     draw.pop();

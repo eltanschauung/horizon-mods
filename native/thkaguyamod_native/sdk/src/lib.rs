@@ -477,7 +477,7 @@ fn bodies(host: &mut dyn ServerHost, dimension: &str) -> Vec<(u32, String, [[f64
         .into_iter()
         .filter_map(|(id, kind, _)| {
             // Alive only in name.
-            if kind == "minecraft:armor_stand" {
+            if kind == "minecraft:armor_stand" || turret::is_body(id) {
                 return None;
             }
             let e = host.entity(id)?;
@@ -485,6 +485,16 @@ fn bodies(host: &mut dyn ServerHost, dimension: &str) -> Vec<(u32, String, [[f64
             Some((id, kind, e.bounding_box(host)?))
         })
         .collect()
+}
+
+/// A laser's hit: it counts though another just did, which would have swallowed one no stronger,
+/// and takes nothing from the next.
+pub(crate) fn beam_hurt(host: &mut dyn ServerHost, dimension: &str, victim: u32, damage: f32, by: u32) {
+    let Some(e) = host.entity(victim) else { return };
+    let cooldown = e.damage_cooldown_time(host).unwrap_or(0);
+    let _ = e.set_damage_cooldown_time(host, 0);
+    let _ = host.hurt_in(dimension, victim, damage, "minecraft:thrown", Some(by));
+    let _ = e.set_damage_cooldown_time(host, cooldown);
 }
 
 /// Whose tamed animal `id` is.
@@ -2054,7 +2064,7 @@ impl Hooks for Mod {
     /// The Mochi Hammer's combo (`combo`): its first hit leaves no invulnerability, so a second
     /// lands while the mob is in the air; any other hammer hit within the first's 10 ticks is held off.
     fn living_incoming_damage(&self, _: &mut dyn LevelRandomHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
-        if seiga::spared(event.entity as u32, event.source.causing as u32) || sakuya::holds(event.source.causing) || sakuya::holds(event.source.direct) {
+        if turret::spared(event.entity as u32, event.source.causing) || seiga::spared(event.entity as u32, event.source.causing as u32) || sakuya::holds(event.source.causing) || sakuya::holds(event.source.direct) {
             return Flow::Cancel;
         }
         // What Arcadian danmaku a parry was too late to turn does nothing either.
@@ -2153,6 +2163,9 @@ impl Hooks for Mod {
     ) -> Flow {
         // Sakuya's bundle is never on the ground: whoever has it is given it anew, so one picked up is a copy.
         if event.kind == "minecraft:item" && sakuya::is_bundle(host, event.entity as u32) {
+            return Flow::Cancel;
+        }
+        if event.loaded_from_disk && event.kind == "minecraft:mannequin" && turret::left_over(host, event.entity as u32) {
             return Flow::Cancel;
         }
         sakuya::joined(host, event.entity as u32);

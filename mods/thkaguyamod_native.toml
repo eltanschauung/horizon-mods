@@ -30,6 +30,14 @@ categories = ["adventure", "equipment"]
 tags = ["touhou", "weapons", "danmaku", "spell-cards"]
 
 [[versions]]
+version = "0.14.31"
+published = "2027-01-01"
+game = "26.3"
+file = "thkaguyamod_native-0.14.31.hmod"
+sha256 = "a0f58aef3d684d56b7acf5293cfd1b574907e14a27dd173158c568e6ce6a518e"
+changelog = "Hostile mobs attack the laser turret when it is nearer than a player, and turn on it when it hits them. It has 60, 90, 130 or 180 health by level, an upgrade repairs it, and its maker cannot hurt it. One per player. The laser of the turret and of the wrench's cells counts through the short time after another hit, when it used to do nothing. Needs assets 0.13.29."
+
+[[versions]]
 version = "0.14.30"
 published = "2026-12-31"
 game = "26.3"

@@ -36,8 +36,7 @@ const WAIT: Duration = Duration::from_millis(350);
 /// VEXP the three cells cost, in tenths.
 const CALL_TENTHS: u32 = 30;
 const CELLS: usize = 3;
-/// One laser: its FE, whatever the cell; ticks between a cell's lasers, the three taking turns so
-/// that each lands once the last one's invulnerability is over.
+/// One laser: its FE, whatever the cell; ticks between a cell's lasers, the three taking turns.
 const LASER_FE: u32 = 40_000;
 const TURN: u32 = 11;
 const ROUND: u32 = TURN * CELLS as u32;
@@ -384,7 +383,7 @@ pub fn tick(host: &mut dyn ServerHost, drawn: &mut Vec<(String, Drawn)>) {
             match power(host, p, i) {
                 Some(damage) => {
                     m.beam[i] = BEAM;
-                    let _ = host.hurt_in(&m.dimension, t, damage, "minecraft:thrown", Some(m.entity));
+                    crate::beam_hurt(host, &m.dimension, t, damage, m.entity);
                     if let Some(l) = host.level(&m.dimension) {
                         l.play_sound(host, "minecraft:entity.guardian.attack", m.at[i].array(), mod_api::SoundSource::Players, 0.4, 1.9);
                     }

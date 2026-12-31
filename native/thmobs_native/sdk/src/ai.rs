@@ -120,6 +120,20 @@ pub fn hurt_by(victim: u32, attacker: i32) {
     }
 }
 
+/// Touhou Items': on a turret's body, and with its id on its maker.
+const TURRET_TAG: &str = "thkaguyamod.turret";
+const TURRET_MAKER_TAG: &str = "thkaguyamod.turret_body.";
+
+fn turrets(host: &dyn Host, players: &[PlayerView]) -> Vec<u32> {
+    players
+        .iter()
+        .filter_map(|p| p.living.entity().tags(host))
+        .flatten()
+        .filter_map(|t| t.strip_prefix(TURRET_MAKER_TAG)?.parse().ok())
+        .filter(|id| host.entity(*id).and_then(|e| e.tags(host)).is_some_and(|t| t.iter().any(|t| t == TURRET_TAG)))
+        .collect()
+}
+
 struct MobFrame {
     entity: EntityRef,
     id: u32,
@@ -186,10 +200,6 @@ fn configure(host: &mut dyn ServerHost, mob: MobRef, spec: &mobs::Mob) {
     }
 }
 
-pub(crate) fn flower_pacified(host: &dyn ServerHost, entity: mod_api::EntityRef) -> bool {
-    entity.tags(host).is_some_and(|tags| tags.iter().any(|tag| tag == "lunatic:flower_pacified"))
-}
-
 pub(crate) const PACK_TAG: &str = "thmobs:fairy_pack/";
 
 pub(crate) fn uses_pack_aggro(spec: &mobs::Mob) -> bool {
@@ -218,7 +228,6 @@ fn pack_alerts(
         at: V3,
         eye: f64,
         pack: Option<String>,
-        pacified: bool,
         detection: f64,
     }
     let mut members = Vec::new();
@@ -234,7 +243,6 @@ fn pack_alerts(
         }
         let tags = entity.tags(host).unwrap_or_default();
         let pack = tags.iter().find(|tag| tag.starts_with(PACK_TAG)).cloned();
-        let pacified = tags.iter().any(|tag| tag == "lunatic:flower_pacified");
         grid.insert([at; 2]);
         members.push(Member {
             id,
@@ -242,7 +250,6 @@ fn pack_alerts(
             at: V3::from_array(at),
             eye: at[1] + entity.eye_height(host).unwrap_or(1.62),
             pack,
-            pacified,
             detection: spec.ai.detection_distance,
         });
     }
@@ -256,24 +263,6 @@ fn pack_alerts(
         }).collect::<HashMap<_, _>>()
     }).unwrap_or_default();
     let valid_player = |id| players.iter().any(|player| player.attackable && player.living.entity().id() == id);
-    let mut provoked = HashSet::new();
-    for member in &members {
-        if hits.get(&member.id).copied().is_some_and(valid_player)
-            && let Some(pack) = &member.pack
-        {
-            provoked.insert(pack.clone());
-        }
-    }
-    for member in &mut members {
-        if member.pacified && (member.pack.as_ref().is_some_and(|pack| provoked.contains(pack))
-            || hits.get(&member.id).copied().is_some_and(valid_player))
-        {
-            member.entity.remove_tag(host, "lunatic:flower_pacified");
-            member.pacified = false;
-        }
-    }
-    crate::flower_spawn::clear_pacified_arrivals(host, &provoked);
-
     let mut packs = HashMap::<&str, Vec<usize>>::new();
     for (i, member) in members.iter().enumerate() {
         if let Some(pack) = member.pack.as_deref() {
@@ -283,9 +272,6 @@ fn pack_alerts(
     let mut scratch = Vec::new();
     let mut alerts = HashMap::<u32, (u8, f64, PackAlert)>::new();
     for source in &members {
-        if source.pacified {
-            continue;
-        }
         let resolves = |id| {
             let entity = host.entity(id)?;
             if ours(id) || (entity.kind(host)?.id(host) == "minecraft:player" && !valid_player(id)) {
@@ -314,7 +300,7 @@ fn pack_alerts(
         let target = PackAlert { target: foe.id, by_hit: rank == 0 };
         let mut alert = |other: &Member| {
             let distance = (other.at - foe.at).length();
-            if other.id == source.id || other.pacified || distance > LEASH {
+            if other.id == source.id || distance > LEASH {
                 return;
             }
             let best = alerts.entry(other.id).or_insert((rank, distance, target));
@@ -370,6 +356,7 @@ pub fn tick_level(
             })
         })
         .collect();
+    let turrets = turrets(host, &players);
     let pack_alerts = pack_alerts(host, tracked, level, &players);
     let familiar_alerts = crate::familiars::alerts(host, level, tracked);
     let ids = tracked.iter().map(|&(id, _)| id);
@@ -487,9 +474,7 @@ pub fn tick_level(
                     frame.removed = true;
                 }
             } else if !spec.npc {
-                let pacified = uses_pack_aggro(spec) && flower_pacified(host, entity);
                 let monster = if let Some(monsters) = &monsters
-                    && !pacified
                     && state.aggro.id().is_none()
                     && (tick.div_euclid(4) + i64::from(id)).rem_euclid(3) == 0
                 {
@@ -508,7 +493,7 @@ pub fn tick_level(
                     pack: pack_alerts.get(&id).copied(),
                     familiar: familiar_alerts.get(&id).copied(),
                     monster,
-                    pacified,
+                    turrets: &turrets,
                 };
                 state.tick(&mut frame, host, level, targets);
                 state.fly(&mut frame, host, level, kind, neighbor);
@@ -740,7 +725,8 @@ struct TargetInputs<'a> {
     pack: Option<PackAlert>,
     familiar: Option<u32>,
     monster: Option<u32>,
-    pacified: bool,
+    /// The turrets of Touhou Items' wrench that stand here.
+    turrets: &'a [u32],
 }
 
 impl Danmaku {
@@ -870,10 +856,6 @@ impl Danmaku {
         inputs: TargetInputs<'_>,
     ) -> Option<(Foe, bool)> {
         let attacker = LAST_HURT.lock().ok().and_then(|mut hits| hits.remove(&mob.id));
-        if inputs.pacified {
-            self.aggro.clear();
-            return None;
-        }
 
         let resolve = |id| {
             let entity = host.entity(id)?;
@@ -881,7 +863,7 @@ impl Danmaku {
             let eligible = if kind == "minecraft:player" {
                 inputs.players.iter().any(|player| player.attackable && player.living.entity().id() == id)
             } else {
-                natural_enemy(&kind) && monsters::targeting_thmobs(host, entity)
+                inputs.turrets.contains(&id) || natural_enemy(&kind) && monsters::targeting_thmobs(host, entity)
             };
             if !eligible {
                 return None;
@@ -917,12 +899,21 @@ impl Danmaku {
                 (distance <= self.ai.detection_distance)
                     .then_some((player.living.entity().id(), distance))
             })
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        // A turret nearer than any player is what it goes for.
+        let nearby_turret = inputs.turrets.iter()
+            .filter_map(|id| {
+                let distance = (V3::from_array(host.entity(*id)?.position(host)?) - mob.position).length();
+                (distance <= self.ai.detection_distance && nearby_player.is_none_or(|p| distance < p.1)).then_some((*id, distance))
+            })
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(id, _)| id);
+        let nearby_player = nearby_player.map(|(id, _)| id);
         let choices = [
             (inputs.pack.map(|alert| alert.target), true),
             (inputs.familiar, true),
             (inputs.monster, false),
+            (nearby_turret, false),
             (nearby_player, false),
         ];
         for (id, alerted) in choices {

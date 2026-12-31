@@ -2,11 +2,15 @@
 //! lands stands a turret on a Kappa Cell, which lasers enemies near it by itself for a while.
 //! An alloy that hits a turret of hers makes it the next one up. Each step takes FE, from the
 //! wrench or else from her heart, and PE. The models are Mekanism Turrets' in Kappa colours.
+//!
+//! What can be hurt of it is its body, an unseen mannequin in the same place: hostile mobs nearer
+//! to it than to who they are after go for it, and what its laser hurts turns on it.
 
+use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-use mod_api::{ServerHost, Text};
+use mod_api::{Compound, Host, ServerHost, Tag, Text};
 
 use crate::items::{cooled, sound};
 use crate::props::{Drawn, Thing, muzzle, puff};
@@ -24,7 +28,7 @@ const GRAVITY: f64 = 0.03;
 const FLIES: u32 = 60;
 const DROP: f64 = 8.0;
 /// How many stand at once for one player: another sends the oldest away.
-const MOST: usize = 2;
+const MOST: usize = 1;
 /// Ticks one stands from when it was set or made better, and how far its maker may go from it.
 const STANDS: u32 = 3 * 60 * 20;
 const LEASH: f64 = 96.0;
@@ -32,6 +36,12 @@ const LEASH: f64 = 96.0;
 const NEAR: f64 = 1.3;
 /// Ticks between looks for an enemy, and that a beam shows.
 const LOOK: u32 = 5;
+/// On the body, and with its id on its maker: Touhou Mobs looks for both.
+const BODY_TAG: &str = "thkaguyamod.turret";
+const MAKER_TAG: &str = "thkaguyamod.turret_body.";
+/// Ticks between calls to the hostile mobs about, and how far those are heard.
+const CALL: u32 = 10;
+const HEARD: f64 = 18.0;
 const BEAM: u8 = 5;
 
 /// What a turret of a level costs to set or to turn into, and what its laser does.
@@ -41,13 +51,14 @@ pub struct Level {
     pub damage: f32,
     pub reach: f64,
     pub every: u32,
+    pub health: f32,
 }
 
 pub const LEVELS: [Level; 4] = [
-    Level { fe: 50_000, pe: 2, damage: 5.0, reach: 14.0, every: 25 },
-    Level { fe: 100_000, pe: 3, damage: 7.0, reach: 18.0, every: 20 },
-    Level { fe: 200_000, pe: 4, damage: 9.0, reach: 22.0, every: 16 },
-    Level { fe: 400_000, pe: 6, damage: 12.0, reach: 26.0, every: 12 },
+    Level { fe: 50_000, pe: 2, damage: 5.0, reach: 14.0, every: 25, health: 60.0 },
+    Level { fe: 100_000, pe: 3, damage: 7.0, reach: 18.0, every: 20, health: 90.0 },
+    Level { fe: 200_000, pe: 4, damage: 9.0, reach: 22.0, every: 16, health: 130.0 },
+    Level { fe: 400_000, pe: 6, damage: 12.0, reach: 26.0, every: 12, health: 180.0 },
 ];
 
 struct Alloy {
@@ -75,6 +86,7 @@ struct Turret {
     target: Option<u32>,
     aim: V3,
     beam: u8,
+    body: u32,
 }
 
 #[derive(Default)]
@@ -85,10 +97,131 @@ struct State {
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Default::default);
+/// The bodies that stand, and whose.
+static BODIES: LazyLock<Mutex<HashMap<u32, u32>>> = LazyLock::new(Default::default);
 
 pub fn forget() {
     if let Ok(mut s) = STATE.lock() {
         *s = State::default();
+    }
+    if let Ok(mut b) = BODIES.lock() {
+        b.clear();
+    }
+}
+
+/// Whether `id` is a turret's body.
+pub fn is_body(id: u32) -> bool {
+    BODIES.lock().is_ok_and(|b| b.contains_key(&id))
+}
+
+/// Whether `causing` does the body `victim` no harm: its maker.
+pub fn spared(victim: u32, causing: i32) -> bool {
+    causing > 0 && BODIES.lock().is_ok_and(|b| b.get(&victim) == Some(&(causing as u32)))
+}
+
+/// Whether what is loaded is the body of a turret of before: those don't outlast the world's close.
+pub fn left_over(host: &dyn Host, id: u32) -> bool {
+    host.entity(id).and_then(|e| e.tags(host)).is_some_and(|t| t.iter().any(|t| t == BODY_TAG))
+}
+
+/// Gives a turret's body the health of its level, all of it.
+fn whole(host: &mut dyn ServerHost, body: u32, level: usize) {
+    if let Some(l) = host.entity(body).and_then(|e| host.living(e)) {
+        let _ = l.set_attribute_base(host, "minecraft:max_health", f64::from(LEVELS[level].health));
+        let _ = l.set_health(host, LEVELS[level].health);
+    }
+}
+
+fn unmark(host: &mut dyn ServerHost, player: u128) {
+    let Some(e) = host.player(player).map(|p| p.entity()) else { return };
+    for tag in e.tags(host).unwrap_or_default() {
+        if tag.starts_with(MAKER_TAG) {
+            let _ = e.remove_tag(host, &tag);
+        }
+    }
+}
+
+fn stand(host: &mut dyn ServerHost, a: &Alloy, at: V3) -> Option<u32> {
+    let nbt: Compound = [
+        ("immovable".into(), Tag::Byte(1)),
+        ("hide_description".into(), Tag::Byte(1)),
+        ("Silent".into(), Tag::Byte(1)),
+        ("Invisible".into(), Tag::Byte(1)),
+        ("CustomName".into(), Tag::String("Kappa Turret".into())),
+        ("Tags".into(), Tag::List(vec![Tag::String(BODY_TAG.into())])),
+    ]
+    .into();
+    let body = host.summon(&a.dimension, "minecraft:mannequin", at.array(), nbt)?;
+    if let Ok(mut b) = BODIES.lock() {
+        b.insert(body, a.entity);
+    }
+    if let Some(e) = host.entity(body) {
+        let _ = e.set_invisible(host, true);
+        if let Some(l) = host.living(e) {
+            let _ = l.set_attribute_base(host, "minecraft:scale", 0.8);
+        }
+    }
+    whole(host, body, 0);
+    unmark(host, a.player);
+    if let Some(p) = host.player(a.player) {
+        let _ = p.entity().add_tag(host, &format!("{MAKER_TAG}{body}"));
+    }
+    Some(body)
+}
+
+/// Takes a turret's body away.
+fn fall(host: &mut dyn ServerHost, t: &Turret) {
+    if let Some(e) = host.entity(t.body) {
+        let _ = e.discard(host);
+    }
+    if let Ok(mut b) = BODIES.lock() {
+        b.remove(&t.body);
+    }
+    unmark(host, t.player);
+}
+
+/// The hostile mobs that go for a turret unasked. Others do once they are after a player, or are hurt.
+fn hostile(kind: &str) -> bool {
+    kind.strip_prefix("minecraft:").is_some_and(|k| {
+        matches!(
+            k,
+            "blaze" | "bogged" | "cave_spider" | "creeper" | "drowned" | "elder_guardian" | "endermite" | "evoker" | "ghast" | "giant"
+                | "guardian" | "hoglin" | "husk" | "illusioner" | "magma_cube" | "parched" | "phantom" | "pillager" | "ravager" | "shulker"
+                | "silverfish" | "skeleton" | "slime" | "spider" | "stray" | "vex" | "vindicator" | "witch" | "wither_skeleton" | "zoglin"
+                | "zombie" | "zombie_villager" | "camel_husk"
+        )
+    })
+}
+
+/// Whether a mob `far` from a turret goes for it: with nobody else in mind if it is hostile, or
+/// when the player it is after is farther off.
+pub fn draws(hostile: bool, far: f64, player: Option<f64>) -> bool {
+    far <= HEARD && player.map_or(hostile, |p| far < p)
+}
+
+/// Calls the mobs about to the turret. Touhou Mobs sees to its own.
+fn call(host: &mut dyn ServerHost, t: &Turret, bodies: &[(u32, String, Box3)]) {
+    let Some(me) = host.entity(t.body).and_then(|e| host.living(e)) else { return };
+    let mid = t.at + v3(0.0, 0.8, 0.0);
+    for (id, kind, b) in bodies {
+        let at = crate::middle(*b);
+        let far = (at - mid).length();
+        if far > HEARD || kind.starts_with("thmobs:") || !crate::scan::enemy(kind) {
+            continue;
+        }
+        let Some(mob) = host.entity(*id).and_then(|e| host.mob(e)) else { continue };
+        let after = mob.target(host).map(|l| l.entity());
+        let player = match after {
+            Some(e) if e.kind(host).is_some_and(|k| k.id(host) == "minecraft:player") => {
+                e.position(host).map(|p| (V3::from_array(p) - at).length())
+            }
+            // Someone else is fighting it.
+            Some(_) => continue,
+            None => None,
+        };
+        if draws(hostile(kind), far, player) && stopped(host, &t.dimension, at, mid).is_none() {
+            let _ = mob.set_target(host, Some(me));
+        }
     }
 }
 
@@ -152,6 +285,7 @@ fn better(host: &mut dyn ServerHost, p: &Caster, t: &mut Turret) {
         return;
     }
     (t.level, t.left) = (next, STANDS);
+    whole(host, t.body, next);
     say(host, p.uuid, format!("Turret level {}", next + 1));
     noise(host, &t.dimension, t.at, "minecraft:block.smithing_table.use", 1.0, 1.0 + next as f32 * 0.15);
     puff(host, &t.dimension, "minecraft:electric_spark", t.at + v3(0.0, 0.8, 0.0), 0.4, 0.1, 12);
@@ -175,8 +309,10 @@ fn set(host: &mut dyn ServerHost, p: &Caster, a: &Alloy, spot: V3, turrets: &mut
         && let Some(oldest) = turrets.iter().position(|t| t.player == a.player)
     {
         let old = turrets.remove(oldest);
+        fall(host, &old);
         puff(host, &old.dimension, "minecraft:poof", old.at + v3(0.0, 0.6, 0.0), 0.3, 0.02, 10);
     }
+    let Some(body) = stand(host, a, ground) else { return };
     let aim = v3(a.motion.x, 0.0, a.motion.z);
     turrets.push(Turret {
         player: a.player,
@@ -191,6 +327,7 @@ fn set(host: &mut dyn ServerHost, p: &Caster, a: &Alloy, spot: V3, turrets: &mut
         target: None,
         aim: if aim.length() > 1e-6 { aim.normalize() } else { v3(0.0, 0.0, 1.0) },
         beam: 0,
+        body,
     });
     noise(host, &a.dimension, ground, "minecraft:block.netherite_block.place", 1.0, 1.2);
     puff(host, &a.dimension, "minecraft:electric_spark", ground + v3(0.0, 0.6, 0.0), 0.4, 0.1, 10);
@@ -285,9 +422,17 @@ fn work(host: &mut dyn ServerHost, t: &mut Turret, bodies: &[(u32, String, Box3)
     if t.clock >= t.ready {
         t.ready = t.clock + level.every;
         t.beam = BEAM;
-        let _ = host.hurt_in(&t.dimension, id, level.damage, "minecraft:thrown", Some(t.entity));
+        // It is the turret they turn on, but its maker's kill.
+        let left = host.entity(id).and_then(|e| host.living(e)).and_then(|l| l.health(host)).unwrap_or(0.0);
+        let by = if last_blow(left, level.damage) { t.entity } else { t.body };
+        crate::beam_hurt(host, &t.dimension, id, level.damage, by);
         noise(host, &t.dimension, eye, "minecraft:entity.guardian.attack", 0.4, 1.6);
     }
+}
+
+/// Whether a hit of `damage` may be what fells one with `left` health.
+pub fn last_blow(left: f32, damage: f32) -> bool {
+    left <= damage * 1.5
 }
 
 /// How it is drawn: longer than a block, the way is a beam as well.
@@ -321,7 +466,18 @@ pub fn tick(host: &mut dyn ServerHost, drawn: &mut Vec<(String, Drawn)>) {
         let hers = casters.iter().any(|p| {
             p.uuid == t.player && p.entity_id as u32 == t.entity && p.dimension == t.dimension && p.health > 0.0 && (V3::from_array(p.position) - t.at).length() <= LEASH
         });
+        let stands = host.entity(t.body).and_then(|e| host.living(e)).and_then(|l| l.health(host)).is_some_and(|h| h > 0.0);
+        if !stands && hers {
+            fall(host, t);
+            puff(host, &t.dimension, "minecraft:large_smoke", t.at + v3(0.0, 0.6, 0.0), 0.4, 0.04, 16);
+            noise(host, &t.dimension, t.at, "minecraft:entity.iron_golem.death", 0.7, 1.4);
+            if let Some(p) = casters.iter().find(|p| p.uuid == t.player) {
+                say(host, p.uuid, "Your turret was destroyed".to_owned());
+            }
+            return false;
+        }
         if t.left == 0 || !hers {
+            fall(host, t);
             puff(host, &t.dimension, "minecraft:poof", t.at + v3(0.0, 0.6, 0.0), 0.3, 0.02, 10);
             noise(host, &t.dimension, t.at, "minecraft:block.beacon.deactivate", 0.6, 1.6);
             return false;
@@ -329,13 +485,16 @@ pub fn tick(host: &mut dyn ServerHost, drawn: &mut Vec<(String, Drawn)>) {
         // Everything about is asked for once a level, and only when some turret needs it.
         let known = match seen.iter().position(|s| s.0 == t.dimension) {
             Some(i) => i,
-            None if t.target.is_none() && (t.clock + 1 + t.id) % LOOK != 0 => usize::MAX,
+            None if t.target.is_none() && (t.clock + 1 + t.id) % LOOK != 0 && (t.clock + t.id) % CALL != 0 => usize::MAX,
             None => {
                 let all = crate::bodies(host, &t.dimension);
                 seen.push((t.dimension.clone(), all));
                 seen.len() - 1
             }
         };
+        if (t.clock + t.id) % CALL == 0 && let Some(s) = seen.get(known) {
+            call(host, t, &s.1);
+        }
         work(host, t, seen.get(known).map_or(&[], |s| &s.1));
         drawn.push((t.dimension.clone(), Drawn::Thing { what: Thing::turret(t.level), owner: t.id, at: t.at, way: shown(t) }));
         true
@@ -354,12 +513,25 @@ mod tests {
     fn each_level_costs_and_does_more() {
         for w in LEVELS.windows(2) {
             assert!(w[0].fe < w[1].fe && w[0].pe < w[1].pe);
+            assert!(w[0].health < w[1].health);
             assert!(w[0].damage < w[1].damage && w[0].reach < w[1].reach && w[0].every > w[1].every);
         }
         // Not under the invulnerability a hit gives, or lasers would be lost.
         assert!(LEVELS[3].every > 10);
         // A full wrench pays for one from nothing to the best.
         assert!(LEVELS.iter().map(|l| l.fe).sum::<u32>() <= 1_000_000);
+    }
+
+    #[test]
+    fn mobs_go_for_the_nearer() {
+        assert!(draws(true, 10.0, None) && !draws(false, 10.0, None) && !draws(true, 30.0, None));
+        assert!(draws(false, 6.0, Some(9.0)) && !draws(true, 9.0, Some(6.0)));
+        assert!(hostile("minecraft:zombie") && !hostile("minecraft:iron_golem") && !hostile("minecraft:enderman"));
+    }
+
+    #[test]
+    fn the_kill_is_its_makers() {
+        assert!(last_blow(5.0, 5.0) && !last_blow(20.0, 5.0));
     }
 
     #[test]
