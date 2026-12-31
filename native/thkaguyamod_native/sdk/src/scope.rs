@@ -1,7 +1,7 @@
 //! Sharp eyes. Reisen's Zoom key (the Zoom mod's) sees twice as far and Patchouli's half as far
 //! again; and while Reisen holds the attack key with her gun in hand she looks through its scope, at
 //! once, half as far again as her longest zoom. Scoped shots are a little smaller, hit a tenth harder
-//! and fly further, and a charged one gets a tenth more on top.
+//! and fly further, and a charged one gets a hundredth more on top.
 //!
 //! The server says whose eyes a player has ([`SIGHT`]); the client says when it scopes ([`SCOPE`]).
 
@@ -34,7 +34,7 @@ pub const SIZE: f32 = 0.93;
 pub const LIFE: i32 = 60;
 const HARDER: f32 = 1.1;
 /// A full charge scoped: this much on top of both.
-const CHARGED: f32 = 0.1;
+const CHARGED: f32 = 0.01;
 
 /// How much further the Zoom key sees for `sight`.
 fn further(sight: u8) -> f32 {
@@ -250,7 +250,7 @@ mod tests {
     #[test]
     fn scoped_shots_hit_harder_and_charged_ones_more() {
         assert_eq!(harder(0.0), 1.1);
-        assert!((harder(1.0) - 1.21).abs() < 1e-6 && (harder(9.0) - 1.21).abs() < 1e-6);
+        assert!((harder(1.0) - 1.111).abs() < 1e-6 && (harder(9.0) - 1.111).abs() < 1e-6);
     }
 
     #[test]

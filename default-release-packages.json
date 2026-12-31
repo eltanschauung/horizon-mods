@@ -71,8 +71,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.13.26/thkaguyamod-0.13.26.hmod",
-    "sha256": "1e17a7b936f6c2a35a09a178dbb714bd1ccbe59d72fc62131f202072bbb11586"
+    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.13.27/thkaguyamod-0.13.27.hmod",
+    "sha256": "a8e727c0d0fc1cab1052c18596e423d4da865bd0aae827b3f12188cace098274"
   },
   {
     "kind": "native",
@@ -126,8 +126,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/gensokyo_flight_native-0.4.47/gensokyo_flight_native-0.4.47.hmod",
-    "sha256": "1c8424503a394e322da9f0e3d318650dd743681f0c0d98aa86cc7b24a01a6ced"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/gensokyo_flight_native-0.4.48/gensokyo_flight_native-0.4.48.hmod",
+    "sha256": "78ffa270f0795c357873d6c3ae01a24d04e13a314f63e5fc64a081d213c408a8"
   },
   {
     "kind": "native",

@@ -174,18 +174,8 @@ fn whip(host: &mut dyn ServerHost, p: &Caster, l: &mut Lash) -> (V3, V3) {
     (hand + off, trail)
 }
 
-/// How far a held use key has charged the ribbon (Gensokyo Flight says, in tenths), for the wind
-/// alone, or Reisen her gun. The damage it adds is Flight's.
-const CHARGED_TAG: &str = "gensokyo_flight.charged.";
-
-fn tenths(tag: &str) -> Option<f64> {
-    tag.strip_prefix(CHARGED_TAG)?.parse::<u8>().ok().map(|n| f64::from(n.min(10)) / 10.0)
-}
-
-/// How far the weapon in her hands is charged, 0 with none.
-pub(crate) fn charged(host: &dyn ServerHost, me: u32) -> f64 {
-    host.entity(me).and_then(|e| e.tags(host)).and_then(|t| t.iter().find_map(|t| tenths(t))).unwrap_or(0.0)
-}
+/// How much further and harder a fully charged gust throws.
+const FULL_WIND: f64 = 0.05;
 
 /// The use key: wind before her, and a gust under her. Held, it throws harder and wider.
 pub fn wind(host: &mut dyn ServerHost, p: &Caster) {
@@ -195,7 +185,7 @@ pub fn wind(host: &mut dyn ServerHost, p: &Caster) {
     let look = angle(p.yaw, p.pitch);
     let from = eye(p) + look * 0.8;
     let me = p.entity_id as u32;
-    let strong = 1.0 + charged(host, me);
+    let strong = 1.0 + FULL_WIND * f64::from(crate::charge::charged(host, me));
     let ids = crate::fire_now(&p.dimension, me, |f| {
         let d = shot_full(form::WIND, color::AQUA, 0.9, WIND_DAMAGE, 0, WIND_TICKS, 0);
         f.wide(from, look, 0.0, 9999, 1.0, 1.5, 0.03, V3::ZERO, d, 5, 44.0, 0.3, 0.0);
@@ -457,7 +447,6 @@ mod tests {
         // Charged, it reaches further and throws harder.
         assert!(thrown(V3::ZERO, v3(3.1, 0.0, 0.0), 1.5).is_some());
         assert!(thrown(V3::ZERO, v3(0.5, 0.5, 0.0), 1.5).unwrap().y > near.y);
-        assert_eq!((tenths("gensokyo_flight.charged.5"), tenths("other")), (Some(0.5), None));
     }
 
     #[test]

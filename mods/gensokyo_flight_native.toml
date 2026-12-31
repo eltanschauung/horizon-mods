@@ -20,6 +20,14 @@ categories = ["movement", "magic"]
 tags = ["touhou", "flight", "lunatic"]
 
 [[versions]]
+version = "0.4.48"
+published = "2026-12-31"
+game = "26.3"
+file = "gensokyo_flight_native-0.4.48.hmod"
+sha256 = "78ffa270f0795c357873d6c3ae01a24d04e13a314f63e5fc64a081d213c408a8"
+changelog = "Weapons charge without PE too, halfway; PE takes them the rest of the way. How far is shown while charging. Nue's Trident, Suwako's ring, Iku's Ribbon, Reisen's gun, Ran's card, Yuyuko's fan, Yuuka's parasol and the Lampad Torch charge while held and fire as you let go, for up to 5% more damage; the Purification Rod charges as far."
+
+[[versions]]
 version = "0.4.47"
 published = "2026-12-30"
 game = "26.3"
