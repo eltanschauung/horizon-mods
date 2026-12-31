@@ -96,7 +96,7 @@ pub fn watch(shots: &[Shot]) {
 }
 
 /// Whether what is `kind` is an enemy to show: no player, nobody's doll, no animal or villager.
-fn enemy(kind: &str) -> bool {
+pub(crate) fn enemy(kind: &str) -> bool {
     kind != "minecraft:player" && kind != "minecraft:armor_stand" && !kind.starts_with("alice_dolls:") && !crate::passive(kind)
 }
 

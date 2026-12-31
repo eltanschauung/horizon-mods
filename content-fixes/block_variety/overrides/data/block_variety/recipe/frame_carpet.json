@@ -1,0 +1,17 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "building",
+ "pattern": [
+  "###",
+  "#0#",
+  "###"
+ ],
+ "key": {
+  "0": "block_variety:frameblock",
+  "#": "#minecraft:wool_carpets"
+ },
+ "result": {
+  "id": "block_variety:frame_carpet",
+  "count": 8
+ }
+}

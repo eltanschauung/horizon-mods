@@ -9,7 +9,7 @@ pub const TAG: &str = "lunatic:character_weapons";
 const OLD: &str = "thkaguyamod:";
 const NEW: &str = "lunatic:";
 
-pub const MOVED: [&str; 13] = [
+pub const MOVED: [&str; 14] = [
     "gap_pearl",
     "iku_ribbon",
     "kogasa_parasol",
@@ -21,6 +21,7 @@ pub const MOVED: [&str; 13] = [
     "roukanken",
     "suwako_iron_ring",
     "tenshi_keystone_drill",
+    "third_eye",
     "throwing_knives",
     "yuyuko_fan",
 ];

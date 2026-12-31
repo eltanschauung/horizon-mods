@@ -30,6 +30,22 @@ categories = ["adventure", "equipment"]
 tags = ["touhou", "weapons", "danmaku", "spell-cards"]
 
 [[versions]]
+version = "0.14.30"
+published = "2026-12-31"
+game = "26.3"
+file = "thkaguyamod_native-0.14.30.hmod"
+sha256 = "cf0bdfb3b8345e197d614bf16f2a983df2d6bcd5e2af4f3701c32a825f86e814"
+changelog = "Nitori's laser turrets: the Upgraded Kappa Wrench's other fire throws a Kappa Alloy that sets one, and another alloy upgrades it. Her summoned cells keep to the enemy, and the wrench does not charge. Momiji's Scimitar sends a vertical slice of wind, unless a shield is in the off hand. The Grimoires and the 3rd Eye fire as they are let go. Turret models: Mekanism Turrets (x3r, LGPL-3.0), recoloured. Needs assets 0.13.28, Gensokyo Flight 0.4.50 and Kappa Tech 0.29.1."
+
+[[versions]]
+version = "0.14.28"
+published = "2026-12-31"
+game = "26.3"
+file = "thkaguyamod_native-0.14.28.hmod"
+sha256 = "56589ec9c64c4b078cbcc18186c2c51cb1e11987b0b7b9e8ff3fb4cae0f20ea4"
+changelog = "Jo'on's Golden Tornado, charged with her wealth. The characters' weapons that charge now charge while the use key is held and fire as it is let go. Needs assets 0.13.27, and Gensokyo Flight 0.4.48 for the charging."
+
+[[versions]]
 version = "0.14.27"
 published = "2026-12-30"
 game = "26.3"

@@ -2,7 +2,8 @@
 //! FE, from the wrench first and then from whatever else she carries. What a shot hits is ringed by
 //! three cells, called for VEXP, whose lasers each run on a Kappa Cell in her inventory: every tier
 //! drains alike, and the better ones hit harder. They go when no cell has power left, or when called
-//! back; with their target gone they wait around her for the next.
+//! back. They keep to what was hit: with it gone they wait there a moment for the next, then leave.
+//! Its other fire is [`crate::turret`]'s.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
@@ -17,11 +18,17 @@ use crate::seiga::has_tag;
 use crate::shot::{form, shot_full};
 use crate::vec::{V3, angle, v3};
 
+const ITEM: &str = "kappa_tech:upgraded_kappa_wrench";
 const FIRE_TAG: &str = "thkaguyamod.wrench_fire";
+const ALLOY_TAG: &str = "thkaguyamod.wrench_alloy";
 const RECALL_TAG: &str = "thkaguyamod.wrench_recall";
 /// Gensokyo Flight's: an FE heart (Nitori's) pays a quarter less FE, and half that again in flight.
 const FE_HEART_TAG: &str = "gensokyo_flight.special.fe";
 const HEART_ON_TAG: &str = "gensokyo_flight.heart_on";
+/// Kappa Tech's: the thousands of FE in a kappa's heart, while she holds the wrench; and, put on
+/// her, the FE to take out of it.
+const HEART_FE_TAG: &str = "kappa_tech.heart_fe.";
+const HEART_COST_TAG: &str = "kappa_tech.heart_cost.";
 
 const SHOT_FE: u32 = 5_000;
 const SHOT_DAMAGE: f32 = 5.0;
@@ -35,9 +42,10 @@ const LASER_FE: u32 = 40_000;
 const TURN: u32 = 11;
 const ROUND: u32 = TURN * CELLS as u32;
 const BEAM: u8 = 7;
-/// How far from her they stay with a target, and how long they wait for one.
+/// How far from her they stay with a target, and how long they wait where the
+/// last one was.
 const LEASH: f64 = 48.0;
-const IDLE: u32 = 20 * 60;
+const IDLE: u32 = 20 * 8;
 /// No new ones this soon after the last were sent off.
 const AGAIN: u64 = 40;
 
@@ -60,6 +68,8 @@ struct Machines {
     at: [V3; CELLS],
     beam: [u8; CELLS],
     target: Option<u32>,
+    /// The middle and width of what they last had for a target.
+    about: (V3, f64),
     clock: u32,
     idle: u32,
 }
@@ -124,7 +134,7 @@ fn cells(host: &mut dyn ServerHost, player: u128) -> Vec<(i32, f32)> {
     all
 }
 
-fn cost_of(host: &mut dyn ServerHost, p: &Caster, cost: u32) -> u32 {
+pub fn cost_of(host: &mut dyn ServerHost, p: &Caster, cost: u32) -> u32 {
     let me = p.entity_id as u32;
     price(cost, has_tag(host, me, FE_HEART_TAG), has_tag(host, me, HEART_ON_TAG))
 }
@@ -135,19 +145,44 @@ fn say(host: &mut dyn ServerHost, p: &Caster, text: &str) {
     }
 }
 
-fn fire(host: &mut dyn ServerHost, p: &Caster) {
-    if !cooled(p.uuid, "kappa_wrench", WAIT) {
-        return;
+/// Takes a shot's FE: from the wrench, or else from anything she carries.
+pub fn pay_shot(host: &mut dyn ServerHost, p: &Caster) -> bool {
+    if p.game_mode == 1 || p.free {
+        return true;
     }
-    if p.game_mode != 1 && !p.free {
-        let cost = cost_of(host, p, SHOT_FE);
-        let paid = take(host, &ItemPlace::PlayerHand { player: p.uuid, hand: Hand::Main }, cost)
-            || take(host, &ItemPlace::PlayerHand { player: p.uuid, hand: Hand::Off }, cost)
-            || SLOTS.into_iter().any(|slot| take(host, &ItemPlace::PlayerSlot { player: p.uuid, slot }, cost));
-        if !paid {
-            say(host, p, "Out of FE: charge the wrench, or carry a charged Kappa Cell");
-            return;
+    let cost = cost_of(host, p, SHOT_FE);
+    let paid = take(host, &ItemPlace::PlayerHand { player: p.uuid, hand: Hand::Main }, cost)
+        || take(host, &ItemPlace::PlayerHand { player: p.uuid, hand: Hand::Off }, cost)
+        || SLOTS.into_iter().any(|slot| take(host, &ItemPlace::PlayerSlot { player: p.uuid, slot }, cost));
+    if !paid {
+        say(host, p, "Out of FE: charge the wrench, or carry a charged Kappa Cell");
+    }
+    paid
+}
+
+/// Whether `thousands` of FE, as a heart's tag says it holds, cover `cost`.
+fn covers(thousands: &str, cost: u32) -> bool {
+    thousands.parse::<u64>().is_ok_and(|k| k * 1000 >= u64::from(cost))
+}
+
+/// Takes `cost` FE from her wrench, or else from her heart: all of it from one, or nothing.
+pub fn pay_wrench_or_heart(host: &mut dyn ServerHost, p: &Caster, cost: u32) -> bool {
+    let hands = [Hand::Main, Hand::Off].map(|hand| ItemPlace::PlayerHand { player: p.uuid, hand });
+    for place in hands {
+        if place.stack(host).is_some_and(|s| s.item().id(host) == ITEM) && take(host, &place, cost) {
+            return true;
         }
+    }
+    let Some(e) = host.entity(p.entity_id as u32) else { return false };
+    let tags = e.tags(host).unwrap_or_default();
+    // What was asked of it a moment ago is not off its count yet.
+    let asked = tags.iter().any(|t| t.starts_with(HEART_COST_TAG));
+    !asked && tags.iter().any(|t| t.strip_prefix(HEART_FE_TAG).is_some_and(|k| covers(k, cost))) && e.add_tag(host, &format!("{HEART_COST_TAG}{cost}"))
+}
+
+fn fire(host: &mut dyn ServerHost, p: &Caster) {
+    if !cooled(p.uuid, "kappa_wrench", WAIT) || !pay_shot(host, p) {
+        return;
     }
     let me = p.entity_id as u32;
     let from = V3::from_array(p.position) + v3(0.0, f64::from(p.eye_height), 0.0) + angle(p.yaw, p.pitch) * 0.8;
@@ -176,12 +211,24 @@ pub fn hit(shot: u32, owner: u32, victim: u32, kind: &str) {
     }
 }
 
-/// Calls the three cells to `victim`, or sends on those already out.
+/// The middle and width of `id`, if it is there.
+fn about(host: &mut dyn ServerHost, dimension: &str, id: u32) -> Option<(V3, f64)> {
+    let b = crate::bodies(host, dimension).into_iter().find(|(i, _, _)| *i == id)?.2;
+    Some((crate::middle(b), (b[1][0] - b[0][0]).max(b[1][2] - b[0][2])))
+}
+
+/// Calls the three cells to `victim`, or sends on those already out: they are about it at once.
 fn call(host: &mut dyn ServerHost, p: &Caster, victim: u32) {
+    let Some((mid, wide)) = about(host, &p.dimension, victim) else { return };
     {
         let Ok(mut s) = STATE.lock() else { return };
         if let Some(m) = s.out.get_mut(&p.uuid) {
+            if m.target != Some(victim) {
+                m.at = std::array::from_fn(|i| ring(mid, wide, m.clock, i));
+                m.beam = [0; CELLS];
+            }
             m.target = Some(victim);
+            m.about = (mid, wide);
             m.idle = 0;
             return;
         }
@@ -198,14 +245,14 @@ fn call(host: &mut dyn ServerHost, p: &Caster, victim: u32) {
         say(host, p, "Summoning the cells takes 3 VEXP");
         return;
     }
-    let at = V3::from_array(p.position) + v3(0.0, f64::from(p.eye_height), 0.0);
     if let Ok(mut s) = STATE.lock() {
         s.out.insert(p.uuid, Machines {
             entity: p.entity_id as u32,
             dimension: p.dimension.clone(),
-            at: [at; CELLS],
+            at: std::array::from_fn(|i| ring(mid, wide, 0, i)),
             beam: [0; CELLS],
             target: Some(victim),
+            about: (mid, wide),
             clock: 0,
             idle: 0,
         });
@@ -262,21 +309,34 @@ pub fn tick(host: &mut dyn ServerHost, drawn: &mut Vec<(String, Drawn)>) {
         std::mem::take(&mut s.hits)
     };
     for p in &casters {
-        for tag in [FIRE_TAG, RECALL_TAG] {
+        let asked = has_tag(host, p.entity_id as u32, FIRE_TAG);
+        let there = [Hand::Main, Hand::Off]
+            .into_iter()
+            .any(|hand| (ItemPlace::PlayerHand { player: p.uuid, hand }).stack(host).is_some_and(|s| s.item().id(host) == ITEM));
+        let fires = there && asked;
+        let throws = there && has_tag(host, p.entity_id as u32, ALLOY_TAG);
+        for tag in [FIRE_TAG, ALLOY_TAG, RECALL_TAG] {
             if !has_tag(host, p.entity_id as u32, tag) {
                 continue;
             }
             if let Some(e) = host.entity(p.entity_id as u32) {
                 let _ = e.remove_tag(host, tag);
             }
-            if tag == FIRE_TAG {
-                fire(host, p);
-            } else if STATE.lock().is_ok_and(|mut s| {
+            if tag != RECALL_TAG {
+                continue;
+            }
+            if STATE.lock().is_ok_and(|mut s| {
                 let now = s.now;
                 s.out.remove(&p.uuid).is_some() && s.gone.insert(p.uuid, now).is_none()
             }) {
                 sound(host, p, "minecraft:block.beacon.deactivate", 1.4);
             }
+        }
+        if fires {
+            fire(host, p);
+        }
+        if throws {
+            crate::turret::throw(host, p);
         }
     }
     for (owner, victim) in hits {
@@ -295,9 +355,8 @@ pub fn tick(host: &mut dyn ServerHost, drawn: &mut Vec<(String, Drawn)>) {
         let foe = m.target.and_then(|t| {
             let e = host.entity(t)?;
             let alive = host.living(e).and_then(|l| l.health(host)).is_some_and(|h| h > 0.0);
-            let b = crate::bodies(host, &m.dimension).into_iter().find(|(id, _, _)| *id == t)?.2;
-            let mid = crate::middle(b);
-            (alive && (mid - me).length() <= LEASH).then_some((t, mid, (b[1][0] - b[0][0]).max(b[1][2] - b[0][2])))
+            let (mid, wide) = about(host, &m.dimension, t)?;
+            (alive && (mid - me).length() <= LEASH).then_some((t, mid, wide))
         });
         if foe.is_none() {
             m.target = None;
@@ -307,7 +366,10 @@ pub fn tick(host: &mut dyn ServerHost, drawn: &mut Vec<(String, Drawn)>) {
                 continue;
             }
         }
-        let (mid, wide) = foe.map_or((me, 0.6), |(_, mid, wide)| (mid, wide));
+        if let Some((_, mid, wide)) = foe {
+            m.about = (mid, wide);
+        }
+        let (mid, wide) = m.about;
         for i in 0..CELLS {
             m.at[i] = go(m.at[i], ring(mid, wide, m.clock, i));
             m.beam[i] = if foe.is_some() { m.beam[i].saturating_sub(1) } else { 0 };
@@ -386,6 +448,11 @@ mod tests {
             assert!((at[i] - at[(i + 1) % CELLS]).length() > 3.0);
             assert!((at[i] - m).length() < 3.5);
         }
+    }
+
+    #[test]
+    fn a_heart_pays_what_it_holds() {
+        assert!(covers("50", 50_000) && !covers("49", 50_000) && !covers("", 1));
     }
 
     #[test]

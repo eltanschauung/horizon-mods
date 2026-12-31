@@ -30,11 +30,13 @@ mod props;
 mod yuyuko;
 mod moved;
 mod way;
+mod turret;
 mod wrench;
 pub mod sakuya;
 mod foreign;
 mod junko;
 mod pearl;
+mod momiji;
 mod items;
 mod pattern;
 mod rt;
@@ -61,6 +63,8 @@ mod wriggle;
 mod chen;
 pub mod dive;
 mod iku;
+mod joon;
+mod charge;
 mod suwako;
 mod tenshi;
 mod ran;
@@ -1454,6 +1458,11 @@ impl ItemPart for TouhouItem {
         if endure::spent(host, event.stack) {
             return Some(InteractionResult::Fail);
         }
+        if let Some(p) = host.acting_caster()
+            && charge::waits(host, &p, event.hand, &item)
+        {
+            return Some(InteractionResult::Consume);
+        }
         let paid = gun::paid();
         let used = youmu::used(host, event.hand, &item, event.stack);
         if used || script_of(&item).is_none() {
@@ -1542,8 +1551,9 @@ impl ItemPart for TouhouItem {
         let lines: &[&str] = match moved::id(host, event.stack).as_str() {
             "lunatic:roukanken" => &["Use and let go at once: a weak arc of danmaku", "Hold and let go: dash, for a quarter level (VEXP first, at double) and 3 food points, saturation first", "Two Swords: use to parry, with no danmaku; your phantom half comes only while you hold this"],
             "lunatic:kogasa_parasol" => &["Use: a fan of danmaku", "Kogasa's surprise attacks do 25% more with it"],
-            "thkaguyamod:third_eye" => &["Use: an orb of danmaku", "Where it strikes, a scan shows enemies and chests within 24 blocks and ores within 16, through walls, for 10 seconds"],
+            "lunatic:third_eye" => &["Use: an orb of danmaku", "Where it strikes, a scan shows enemies and chests within 24 blocks and ores within 16, through walls, for 10 seconds"],
             gun::GUN => &["Use: fire, and hold to charge with an awake heart", "Hold attack: look through its scope; scoped shots hit a tenth harder and fly further"],
+            momiji::SCIMITAR => &["Use: a tall slice of wind; with a shield in your other hand, raises that instead"],
             suwako::RING => &["Attack: throw it; it comes back by itself", "Use: a ring of danmaku"],
             sakuya::KNIVES => &["Hold use and let go: throw a knife that flies where you look, 7 damage, or 8 after a second", "Attack: throw four in a spread"],
             tenshi::DRILL => &["Hold use: drill what is before you", "Use on the ground: throw it down, and danmaku bursts out"],
@@ -1730,7 +1740,7 @@ impl Hooks for Mod {
     }
 
     fn standalone_models(&self, _: &RegistrationContext, event: &mut mod_api::StandaloneModelsEvent<'_>) {
-        event.models.extend(props::MODELS.map(str::to_owned));
+        event.models.extend(props::models().map(str::to_owned));
     }
 
     fn model_baking_completed(&self, host: &mut dyn ClientHost, _: &mut mod_api::ModelBakingCompletedEvent) {
@@ -1999,6 +2009,7 @@ impl Hooks for Mod {
             murasa::tick(host, &mut drawn);
             yuyuko::tick(host, &mut drawn);
             wrench::tick(host, &mut drawn);
+            turret::tick(host, &mut drawn);
             youmu::tick(host, &mut drawn);
             yoshika::tick(host);
             wriggle::tick(host);
@@ -2014,6 +2025,8 @@ impl Hooks for Mod {
             suwako::tick(host, &mut drawn);
             tenshi::tick(host, &mut drawn);
             iku::tick(host, &mut drawn);
+            joon::tick(host);
+            charge::tick(host);
             props::tell(host, &drawn);
         }
         study::tick(host);
@@ -2106,6 +2119,7 @@ impl Hooks for Mod {
         murasa::forget();
         yuyuko::forget();
         wrench::forget();
+        turret::forget();
         youmu::forget();
         yoshika::forget();
         wriggle::forget();
@@ -2121,6 +2135,8 @@ impl Hooks for Mod {
         suwako::forget();
         tenshi::forget();
         iku::forget();
+        joon::forget();
+        charge::forget();
         props::forget();
         torch::clear();
     }

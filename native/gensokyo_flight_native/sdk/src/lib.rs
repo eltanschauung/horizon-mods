@@ -71,6 +71,8 @@ impl Special {
 const STATE: &str = "gensokyo_flight_native:state";
 const KEYS: &str = "gensokyo_flight_native:keys";
 const BREATHE: &str = "gensokyo_flight_native:breathe";
+/// Which of the use and attack keys are down, for the weapons that charge.
+const HELD: &str = "gensokyo_flight_native:use_held";
 
 #[derive(Default)]
 struct Mod;
@@ -113,7 +115,7 @@ static TICKS: AtomicU64 = AtomicU64::new(0);
 static HEARTFELT: LazyLock<Mutex<HashMap<i32, f32>>> = LazyLock::new(Default::default);
 /// Lunatic's character weapons, Reisen's gun and the danmaku casters of both mods: each hit with one held spends a little PE for a
 /// little more damage, in heart flight or out, until the heart runs dry and has to refill.
-const PE_ITEMS: [&str; 28] = ["thkaguyamod:hakurei_gohei", "thkaguyamod:miko_stick", "lunatic:miko_stick", "lunatic:purification_rod", "thkaguyamod:homing_amulet", "thkaguyamod:diffusion_amulet", "thkaguyamod:spiritual_strike_talisman", "thkaguyamod:kappa_water_pistol", "arcadiandream:bomb_item", "thkaguyamod:bomb_item", "thkaguyamod:third_eye", "lunatic:suwako_iron_ring", "lunatic:tenshi_keystone_drill", "lunatic:iku_ribbon", "lunatic:ran_shikigami_card", "lunatic:kogasa_parasol", "lunatic:yuuka_parasol", "lunatic:lampad_torch", "lunatic:hauchiwa_fan", "lunatic:reisen_gun", "lunatic:patchouli_grimoire", "lunatic:alice_grimoire", "lunatic:nue_trident", "lunatic:throwing_knives", "lunatic:murasa_anchor", "lunatic:yuyuko_fan", "lunatic:roukanken", "kappa_tech:upgraded_kappa_wrench"];
+const PE_ITEMS: [&str; 30] = ["lunatic:momiji_scimitar", "lunatic:third_eye", "thkaguyamod:hakurei_gohei", "thkaguyamod:miko_stick", "lunatic:miko_stick", "lunatic:purification_rod", "thkaguyamod:homing_amulet", "thkaguyamod:diffusion_amulet", "thkaguyamod:spiritual_strike_talisman", "thkaguyamod:kappa_water_pistol", "arcadiandream:bomb_item", "thkaguyamod:bomb_item", "thkaguyamod:third_eye", "lunatic:suwako_iron_ring", "lunatic:tenshi_keystone_drill", "lunatic:iku_ribbon", "lunatic:ran_shikigami_card", "lunatic:kogasa_parasol", "lunatic:yuuka_parasol", "lunatic:lampad_torch", "lunatic:hauchiwa_fan", "lunatic:reisen_gun", "lunatic:patchouli_grimoire", "lunatic:alice_grimoire", "lunatic:nue_trident", "lunatic:throwing_knives", "lunatic:murasa_anchor", "lunatic:yuyuko_fan", "lunatic:roukanken", "kappa_tech:upgraded_kappa_wrench"];
 const PE_ITEM_BONUS: f32 = 0.05;
 const PE_ITEM_COST: f32 = 0.5;
 /// Entity ids holding one with PE to give, and their hits since the last tick.
@@ -121,7 +123,7 @@ static PE_ARMED: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Default::default)
 /// The second is whether the hit used the charge up.
 static PE_HITS: LazyLock<Mutex<Vec<(i32, bool)>>> = LazyLock::new(Default::default);
 /// Damage charging for those weapons: ticks the use key has been held down since the last hit, up
-/// to [`CHARGE_TICKS`], for up to [`CHARGE_BONUS`] more damage, while the heart is working. Let go,
+/// to [`CHARGE_TICKS`], for up to [`CHARGE_BONUS`] more damage: half of it, without PE. Let go,
 /// the charge stays until the next hit; it builds only while held, as the doll's off-hand fire.
 const CHARGE_TICKS: u32 = 40;
 const CHARGE_BONUS: f32 = 0.5;
@@ -214,19 +216,51 @@ fn holds_pe_item(host: &dyn ServerHost, entity: mod_api::EntityRef) -> bool {
     })
 }
 
-/// The melee ones and the knives, which are drawn back on their own: held, they charge nothing here.
-const UNCHARGED: [&str; 4] = ["lunatic:throwing_knives", "lunatic:murasa_anchor", "lunatic:tenshi_keystone_drill", "lunatic:roukanken"];
-/// Iku's Ribbon charges its wind and not its lash. Touhou Items reads how far, in tenths, from this tag.
-const RIBBON: &str = "lunatic:iku_ribbon";
-const CHARGED_TAG: &str = "gensokyo_flight.charged.";
-/// And Reisen's gun, for its scoped shots.
-const GUN: &str = "lunatic:reisen_gun";
-/// Entity ids holding the ribbon.
-static RIBBONS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Default::default);
+/// The melee ones, the Miko Stick, Kogasa's Parasol, and what is drawn back on its own, the knives and Eirin's Longbow
+/// (a vanilla bow): held, they charge nothing here.
+const UNCHARGED: [&str; 9] = ["kappa_tech:upgraded_kappa_wrench", "lunatic:momiji_scimitar", "lunatic:kogasa_parasol", "lunatic:miko_stick", BOW, "lunatic:throwing_knives", "lunatic:murasa_anchor", "lunatic:tenshi_keystone_drill", "lunatic:roukanken"];
+const BOW: &str = "minecraft:bow";
+/// Those that charge only while the use key is held: they fire as it is let go (Touhou Items and
+/// Lunatic wait for that), and all they then fire is the stronger for it. What their attack key does
+/// neither gains by it nor uses it up, but for Yuuka's parasol: both its keys charge.
+const HELD_WEAPONS: [&str; 4] = [GRIMOIRES[0], GRIMOIRES[1], "lunatic:third_eye", "thkaguyamod:third_eye"];
+/// The same, but for a tenth as much.
+const HELD_TENTHS: [&str; 8] = ["lunatic:nue_trident", "lunatic:suwako_iron_ring", "lunatic:iku_ribbon", "lunatic:reisen_gun", "lunatic:ran_shikigami_card", FAN, PARASOL, "lunatic:lampad_torch"];
+const PARASOL: &str = "lunatic:yuuka_parasol";
+/// Sneaking, it gathers petals.
+const FAN: &str = "lunatic:yuyuko_fan";
+/// It charges for a tenth too, held, but its attack key is what fires.
+const ROD: &str = "lunatic:purification_rod";
+const TENTH: f32 = 0.1;
+/// Charged on, they tell of a charge of their own. Sneaking, they do something else.
+const GRIMOIRES: [&str; 2] = ["lunatic:patchouli_grimoire", "lunatic:alice_grimoire"];
+/// How long what was let go stays stronger, in ticks: as long as it flies.
+const VOLLEY_TICKS: u64 = 80;
+/// On who holds one of [`HELD_WEAPONS`] or [`HELD_TENTHS`]; while the key is held; and how far it was charged as it was let
+/// go, in hundredths.
+const CHARGES_TAG: &str = "gensokyo_flight.charges";
+const HOLDING_TAG: &str = "gensokyo_flight.charge_held";
+const CHARGED_TAG: &str = "gensokyo_flight.charge_pct.";
+/// Without PE a charge stops halfway; the other half costs this much, a tenth charge half of it.
+const CHARGE_PE: f32 = 2.0;
+/// Which of their keys each player holds, by their own client's word: [`USE_DOWN`] and [`ATTACK_DOWN`].
+static HELD_KEYS: LazyLock<Mutex<HashMap<u128, u8>>> = LazyLock::new(Default::default);
+const USE_DOWN: u8 = 1;
+const ATTACK_DOWN: u8 = 2;
+/// Entity ids: how much harder what they last let go hits, until when, and how far it was charged.
+static VOLLEYS: LazyLock<Mutex<HashMap<i32, (f32, u64, u32)>>> = LazyLock::new(Default::default);
 
-/// Whether a hit uses the charge up, and is the stronger for it.
-fn takes_charge(melee: bool, ribbon: bool) -> bool {
-    !(melee && ribbon)
+fn percent(ticks: u32) -> u32 {
+    ticks.min(CHARGE_TICKS) * 100 / CHARGE_TICKS
+}
+
+/// One more tick of charge past `ticks`: halfway is all there is without PE, and what the tick costs.
+fn charge_on(ticks: u32, awake: bool, light: bool) -> Option<f32> {
+    if ticks >= CHARGE_TICKS || (ticks >= CHARGE_TICKS / 2 && !awake) {
+        return None;
+    }
+    let each = CHARGE_PE * if light { 0.5 } else { 1.0 } / (CHARGE_TICKS / 2) as f32;
+    Some(if ticks >= CHARGE_TICKS / 2 { each } else { 0.0 })
 }
 
 /// The weapon that charges: the main hand's first.
@@ -497,7 +531,6 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
     let shield_hits: Vec<i32> = SHIELD_HITS.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
     let shield_blocks: HashSet<i32> = SHIELD_BLOCKS.lock().map(|mut b| std::mem::take(&mut *b)).unwrap_or_default();
     let mut charged = HashMap::new();
-    let mut ribbons = HashSet::new();
     let mut charges = CHARGES.lock().map(|c| c.clone()).unwrap_or_default();
     let hits: Vec<(i32, bool)> = PE_HITS.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
     let Ok(mut s) = SERVER.lock() else { return };
@@ -702,49 +735,83 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
         }
         let holding = holds_pe_item(host, entity);
         let weapon = if holding { charging_item(host, entity) } else { None };
-        let ribbon = weapon.as_deref() == Some(RIBBON);
-        if ribbon {
-            ribbons.insert(id);
-        }
-        if holding && (endless || f.heart.working()) && !weapon.as_deref().is_some_and(|w| UNCHARGED.contains(&w)) {
-            let clicked = USE_CLICKS.lock().ok().and_then(|u| u.get(&uuid).copied()).is_some_and(|t| tick.saturating_sub(t) <= HOLD_GAP);
-            let using = host.living(entity).is_some_and(|l| {
-                let slot = match l.used_item_hand(host) {
-                    Some(mod_api::Hand::Main) => mod_api::EquipmentSlot::MainHand,
-                    Some(mod_api::Hand::Off) => mod_api::EquipmentSlot::OffHand,
-                    None => return false,
-                };
-                l.equipment(host, slot).is_some_and(|s| pe_item(&s, &s.item().id(host)))
-            });
+        let tenth = weapon.as_deref().is_some_and(|w| w == ROD || HELD_TENTHS.contains(&w));
+        let held = weapon.as_deref().is_some_and(|w| HELD_WEAPONS.contains(&w) || HELD_TENTHS.contains(&w));
+        let book = weapon.as_deref().is_some_and(|w| GRIMOIRES.contains(&w));
+        let mut charge_tags = Vec::new();
+        if weapon.as_deref().is_some_and(|w| !UNCHARGED.contains(&w)) {
+            let other = (book || weapon.as_deref() == Some(FAN)) && entity.is_crouching(host).unwrap_or(false);
+            let pressed = if held {
+                let keys = if weapon.as_deref() == Some(PARASOL) { USE_DOWN | ATTACK_DOWN } else { USE_DOWN };
+                !other && HELD_KEYS.lock().is_ok_and(|h| h.get(&uuid).is_some_and(|k| k & keys != 0))
+            } else {
+                let clicked = USE_CLICKS.lock().ok().and_then(|u| u.get(&uuid).copied()).is_some_and(|t| tick.saturating_sub(t) <= HOLD_GAP);
+                clicked
+                    || host.living(entity).is_some_and(|l| {
+                        let slot = match l.used_item_hand(host) {
+                            Some(mod_api::Hand::Main) => mod_api::EquipmentSlot::MainHand,
+                            Some(mod_api::Hand::Off) => mod_api::EquipmentSlot::OffHand,
+                            None => return false,
+                        };
+                        l.equipment(host, slot).is_some_and(|s| pe_item(&s, &s.item().id(host)))
+                    })
+            };
+            let awake = endless || f.heart.usable();
+            let more = if awake { charge_more(characters::of(uuid).as_deref(), stats.special) } else { 0.0 };
+            let scale = if tenth { TENTH } else { 1.0 };
             let c = charges.entry(id).or_insert(0);
-            *c = if hits.contains(&(id, true)) {
-                0
-            } else if clicked || using {
-                let owes = stats.special == Special::Vexp && !endless && *c < CHARGE_TICKS && *c % VEXP_CHARGE_STEP == 0;
+            let was = *c;
+            if !held && hits.contains(&(id, true)) {
+                *c = 0;
+            } else if pressed && let Some(costs) = charge_on(*c, awake, tenth) {
+                // A VEXP heart's steps; a tenth charge is one of them, past a tap.
+                let step = if tenth { *c == VEXP_CHARGE_STEP } else { *c % VEXP_CHARGE_STEP == 0 };
+                let owes = awake && stats.special == Special::Vexp && !endless && step;
                 if owes && !spare::pay_step(host, p, f.on) {
                     if tick % 20 == 0 {
                         let _ = p.action_bar(host, Text::literal("Charging needs VEXP or experience"));
                     }
-                    *c
                 } else {
-                    (*c + 1).min(CHARGE_TICKS)
+                    if costs > 0.0 && !endless {
+                        f.heart.spend(costs, &stats);
+                    }
+                    *c += 1;
+                }
+            }
+            let at = percent(*c);
+            // Said past a tap, as it grows, and now and then while it is held full.
+            let tell = if book { *c > was } else { tick % 4 == 0 };
+            if pressed && tell && *c > HOLD_GAP as u32 {
+                let _ = p.action_bar(host, Text::literal(match at {
+                    100 => "Charged: 100%".to_owned(),
+                    50 if !awake => "Charged: 50% (PA charges it further)".to_owned(),
+                    _ => format!("Charging: {at}%"),
+                }));
+            }
+            let share = charge_share(*c, more) * scale;
+            if held {
+                charge_tags.push(CHARGES_TAG.to_owned());
+                if pressed {
+                    charge_tags.push(HOLDING_TAG.to_owned());
+                } else if *c > 0 {
+                    *c = 0;
+                    VOLLEYS.lock().ok().map(|mut v| v.insert(id, (share, tick + VOLLEY_TICKS, at)));
+                }
+                if let Some((_, _, at)) = VOLLEYS.lock().ok().and_then(|v| v.get(&id).copied()).filter(|v| tick < v.1) {
+                    charge_tags.push(format!("{CHARGED_TAG}{at}"));
                 }
             } else {
-                *c
-            };
-            charged.insert(id, charge_share(*c, charge_more(characters::of(uuid).as_deref(), stats.special)));
+                charged.insert(id, share);
+            }
         } else {
             charges.remove(&id);
         }
-        if ribbon || weapon.as_deref() == Some(GUN) {
-            let want = format!("{CHARGED_TAG}{}", (charged.get(&id).copied().unwrap_or(0.0) * 10.0) as i32);
-            let tags = entity.tags(host).unwrap_or_default();
-            if !tags.iter().any(|t| *t == want) {
-                for t in tags.iter().filter(|t| t.starts_with(CHARGED_TAG)) {
-                    let _ = entity.remove_tag(host, t);
-                }
-                let _ = entity.add_tag(host, &want);
-            }
+        let tags = entity.tags(host).unwrap_or_default();
+        for t in tags.iter().filter(|t| (*t == CHARGES_TAG || *t == HOLDING_TAG || t.starts_with(CHARGED_TAG)) && !charge_tags.contains(t)) {
+            let _ = entity.remove_tag(host, t);
+        }
+        for t in charge_tags.iter().filter(|t| !tags.contains(t)) {
+            let _ = entity.add_tag(host, t);
         }
         if f.heart.usable() && holding {
             let n = hits.iter().filter(|h| h.0 == id).count();
@@ -876,8 +943,11 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
     if let Ok(mut g) = PE_ARMED.lock() {
         *g = armed;
     }
-    if let Ok(mut g) = RIBBONS.lock() {
-        *g = ribbons;
+    if let Ok(mut v) = VOLLEYS.lock() {
+        v.retain(|_, v| tick < v.1);
+    }
+    if let Ok(mut h) = HELD_KEYS.lock() {
+        h.retain(|p, _| online.contains(p));
     }
     if let Ok(mut g) = CHARGED.lock() {
         *g = charged;
@@ -1109,6 +1179,8 @@ struct Client {
     leap: Option<[f32; 2]>,
     /// Meiling's use key held, and what the server was last told of it.
     use_held: bool,
+    attack_held: bool,
+    held_told: u8,
     breathing: bool,
 }
 
@@ -1203,16 +1275,25 @@ fn send_keys(host: &mut dyn ClientHost, toggle: bool, focus: bool) {
 fn client_tick(host: &mut dyn ClientHost) {
     let own = host.local_player().map(|p| p.entity().id() as i32);
     let screen = host.observed_screen_id().is_some();
+    let mut held = None;
     let breath = CLIENT.lock().ok().and_then(|mut c| {
         if screen {
-            c.use_held = false;
+            (c.use_held, c.attack_held) = (false, false);
         }
         let on = c.use_held && c.state.perk == Perk::Meiling;
+        let keys = if c.use_held { USE_DOWN } else { 0 } | if c.attack_held { ATTACK_DOWN } else { 0 };
+        if c.held_told != keys {
+            c.held_told = keys;
+            held = Some(keys);
+        }
         (on != c.breathing).then(|| {
             c.breathing = on;
             on
         })
     });
+    if let Some(keys) = held {
+        let _ = host.send_payload_to_server(&PayloadId(HELD.into()), PayloadBytes(vec![keys]));
+    }
     if let Some(on) = breath {
         let _ = host.send_payload_to_server(&PayloadId(BREATHE.into()), PayloadBytes(vec![u8::from(on)]));
     }
@@ -1344,6 +1425,11 @@ impl mod_api::IPayloadHandler for Packet {
             if let (Ok(player), Ok(host)) = (context.player(), context.server_host()) {
                 breathe(host, player, on);
             }
+        } else if self.0 == HELD {
+            let keys = bytes.0.first().map_or(0, |b| *b & (USE_DOWN | ATTACK_DOWN));
+            if let (Ok(player), Ok(mut h)) = (context.player(), HELD_KEYS.lock()) {
+                if keys != 0 { h.insert(player.uuid(), keys) } else { h.remove(&player.uuid()) };
+            }
         } else if self.0 == wolf::RAM {
             if let (Ok(player), Ok(host)) = (context.player(), context.server_host()) {
                 ram(host, player);
@@ -1379,6 +1465,9 @@ impl mod_api::Hooks for Mod {
             .play_to_server(PayloadId(BREATHE.into()), Arc::new(Packet(BREATHE)));
         payloads
             .optional()
+            .play_to_server(PayloadId(HELD.into()), Arc::new(Packet(HELD)));
+        payloads
+            .optional()
             .play_to_server(PayloadId(wolf::RAM.into()), Arc::new(Packet(wolf::RAM)));
         payloads
             .optional()
@@ -1406,6 +1495,11 @@ impl mod_api::Hooks for Mod {
             && let Ok(mut c) = CLIENT.lock()
         {
             c.use_held = event.pressed && host.observed_screen_id().is_none();
+        }
+        if event.button == 0
+            && let Ok(mut c) = CLIENT.lock()
+        {
+            c.attack_held = event.pressed && host.observed_screen_id().is_none();
         }
         if event.button == 0 && event.pressed && host.observed_screen_id().is_none() {
             wolf::clicked();
@@ -1557,11 +1651,13 @@ impl mod_api::Hooks for Mod {
         if armed {
             k *= 1.0 + PE_ITEM_BONUS;
         }
-        let takes = takes_charge(melee, RIBBONS.lock().is_ok_and(|r| r.contains(&causing)));
-        let charge = if takes { CHARGED.lock().ok().and_then(|mut c| c.insert(causing, 0.0)).unwrap_or(0.0) } else { 0.0 };
+        let charge = CHARGED.lock().ok().and_then(|mut c| c.insert(causing, 0.0)).unwrap_or(0.0);
         k *= 1.0 + charge;
+        if !melee && let Some((share, until, _)) = VOLLEYS.lock().ok().and_then(|v| v.get(&causing).copied()) && TICKS.load(Ordering::Relaxed) <= until {
+            k *= 1.0 + share;
+        }
         if armed || charge > 0.0 {
-            PE_HITS.lock().ok().map(|mut h| if h.len() < 256 { h.push((causing, takes)) });
+            PE_HITS.lock().ok().map(|mut h| if h.len() < 256 { h.push((causing, true)) });
         }
         if k != 1.0 {
             let d = event.container.new_damage();
@@ -1636,12 +1732,27 @@ mod tests {
 
     #[test]
     fn casters_charge_and_melee_weapons_do_not() {
-        for id in ["thkaguyamod:hakurei_gohei", "lunatic:purification_rod", "thkaguyamod:kappa_water_pistol", "lunatic:suwako_iron_ring", "lunatic:nue_trident", RIBBON] {
+        for id in ["thkaguyamod:hakurei_gohei", "lunatic:purification_rod", "thkaguyamod:kappa_water_pistol", "lunatic:suwako_iron_ring", "lunatic:nue_trident", "lunatic:iku_ribbon"] {
             assert!(PE_ITEMS.contains(&id) && !UNCHARGED.contains(&id), "{id}");
         }
-        assert!(UNCHARGED.iter().all(|id| PE_ITEMS.contains(id)));
-        assert!(!takes_charge(true, true), "the lash");
-        assert!(takes_charge(false, true) && takes_charge(true, false));
+        assert!(UNCHARGED.iter().all(|id| *id == BOW || PE_ITEMS.contains(id)));
+        assert!(HELD_WEAPONS.iter().chain(&HELD_TENTHS).all(|id| PE_ITEMS.contains(id) && !UNCHARGED.contains(id)));
+        assert!(PE_ITEMS.contains(&ROD) && !HELD_TENTHS.contains(&ROD));
+    }
+
+    #[test]
+    fn half_a_charge_is_free_and_the_rest_costs_pe() {
+        let full = |awake, light| {
+            let (mut at, mut paid) = (0, 0.0);
+            while let Some(costs) = charge_on(at, awake, light) {
+                at += 1;
+                paid += costs;
+            }
+            (percent(at), (paid * 100.0_f32).round() / 100.0)
+        };
+        assert_eq!((full(false, false), full(true, false)), ((50, 0.0), (100, 2.0)));
+        assert_eq!((full(false, true), full(true, true)), ((50, 0.0), (100, 1.0)));
+        assert!((charge_share(CHARGE_TICKS, 0.0) * TENTH - 0.05).abs() < 1e-6);
     }
 
     #[test]

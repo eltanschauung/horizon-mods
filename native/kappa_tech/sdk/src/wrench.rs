@@ -16,6 +16,11 @@ pub const CAPACITY: u32 = 1_000_000;
 const RATE: u32 = 20_000;
 const FIRE_TAG: &str = "thkaguyamod.wrench_fire";
 const RECALL_TAG: &str = "thkaguyamod.wrench_recall";
+const ALLOY_TAG: &str = "thkaguyamod.wrench_alloy";
+/// On a kappa who holds it: the thousands of FE in their heart. And what Touhou Items asks of that
+/// heart for a turret, in FE.
+const HEART_FE_TAG: &str = "kappa_tech.heart_fe.";
+const HEART_COST_TAG: &str = "kappa_tech.heart_cost.";
 /// On a player with `/lunatic all`.
 const ALL_TAG: &str = "lunatic.all_characters";
 const ENERGY: &str = "energy";
@@ -99,6 +104,8 @@ pub fn item_lines(stack: &ItemStack) -> Vec<String> {
         "§7Works as a Kappa Wrench on pipes and blocks".to_owned(),
         "§7Use it in the air: danmaku, on its own FE, then on the FE you carry".to_owned(),
         "§7A hit calls three cells round the target for 3 VEXP. Their lasers run on your Kappa Cells".to_owned(),
+        "§7Sneak + use in the air: throw a Kappa Alloy that sets up a laser turret".to_owned(),
+        "§7Hit the turret with another to upgrade it, 3 times. It takes PE, and FE from the wrench or your heart".to_owned(),
         "§7Sneak + left-click: call the cells back".to_owned(),
         "§8Only Nitori can make or fire it".to_owned(),
     ]
@@ -118,6 +125,32 @@ fn ask(host: &mut dyn ServerHost, player: u128, tag: &str) {
     }
 }
 
+/// Each tick: takes what was asked of a heart, and says what the heart of one who holds it has.
+pub fn tick(host: &mut dyn ServerHost) {
+    for player in host.players().server_players() {
+        let id = player.uuid();
+        let entity = player.entity();
+        let tags = entity.tags(host).unwrap_or_default();
+        for t in tags.iter().filter(|t| t.starts_with(HEART_COST_TAG)) {
+            let _ = entity.remove_tag(host, t);
+            if let Ok(cost) = t[HEART_COST_TAG.len()..].parse::<u64>() {
+                crate::energies::take_heart_fe(host, id, cost);
+            }
+        }
+        let holds = crate::hearts::is_kappa(id)
+            && [mod_api::Hand::Main, mod_api::Hand::Off]
+                .into_iter()
+                .any(|hand| (ItemPlace::PlayerHand { player: id, hand }).stack(host).is_some_and(|s| s.item().id(host) == UPGRADED_WRENCH));
+        let shown = holds.then(|| format!("{HEART_FE_TAG}{}", crate::energies::of(host, id).heart_fe / 1000));
+        for t in tags.iter().filter(|t| t.starts_with(HEART_FE_TAG) && Some(*t) != shown.as_ref()) {
+            let _ = entity.remove_tag(host, t);
+        }
+        if let Some(shown) = shown.filter(|s| !tags.contains(s)) {
+            let _ = entity.add_tag(host, &shown);
+        }
+    }
+}
+
 impl ItemPart for WrenchPart {
     fn item_subscribed(&self) -> &'static [Option<mod_api::HookId>] {
         &[Some(mod_api::HookId::UseItem), Some(mod_api::HookId::OnEntitySwing), Some(mod_api::HookId::ItemBar)]
@@ -127,7 +160,8 @@ impl ItemPart for WrenchPart {
         if let HostSide::Server(host) = host {
             note_use(event.player);
             if crate::hearts::is_kappa(event.player) || everyone(host, event.player) {
-                ask(host, event.player, FIRE_TAG);
+                let sneaks = host.player(event.player).and_then(|p| p.is_secondary_use_active(host)) == Some(true);
+                ask(host, event.player, if sneaks { ALLOY_TAG } else { FIRE_TAG });
             } else if let Some(p) = host.player(event.player) {
                 let _ = p.action_bar(host, Text::literal("Only Nitori can fire this"));
             }

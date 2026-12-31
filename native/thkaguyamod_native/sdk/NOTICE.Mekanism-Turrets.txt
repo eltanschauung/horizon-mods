@@ -1,0 +1,4 @@
+Nitori's laser turrets (assets/thkaguyamod_native/models/block/turret_* and textures/block/turret_1 to
+turret_4) are the four laser turrets of Mekanism Turrets by x3r, used under the GNU Lesser General Public
+License v3 (https://www.gnu.org/licenses/lgpl-3.0.html). Changed: recoloured in Kappa colours, cut into
+base, head and gun, and set on a Kappa Cell (by tools/turret_models.py in the Touhou Items repository).

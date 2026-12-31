@@ -285,12 +285,18 @@ pub fn hurt_enemy(host: &mut dyn ServerHost, item: &str, target: u32, kind: &str
 
 /// Right click with `item`: the weapons that fire or reach.
 pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
+    match host.acting_caster() {
+        Some(p) => use_as(host, item, &p),
+        None => Flow::Continue,
+    }
+}
+
+/// `item` used by `p`, acting or not.
+pub fn use_as(host: &mut dyn ServerHost, item: &str, p: &Caster) -> Flow {
     let Some(name) = short(item) else {
         return Flow::Continue;
     };
-    let Some(p) = host.acting_caster() else {
-        return Flow::Continue;
-    };
+    let p = p.clone();
     let _enchants = crate::enchants::scope(host, &p, item);
     let look = actor(&p).look();
     let from = eye(&p) + look * 0.8;
@@ -530,6 +536,10 @@ pub fn use_item(host: &mut dyn ServerHost, item: &str) -> Flow {
         "third_eye" => {
             crate::scan::shoot(host, &p, from, look);
             Flow::Cancel
+        }
+        // A tall slice of wind, but for the shield in her other hand.
+        "momiji_scimitar" => {
+            if crate::momiji::slice(host, &p) { Flow::Cancel } else { Flow::Continue }
         }
         // Rain off her umbrella.
         "kogasa_parasol" => {

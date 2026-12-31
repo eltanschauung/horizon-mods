@@ -159,8 +159,7 @@ pub fn fire(host: &mut dyn ServerHost, p: &Caster, from: V3, look: V3, me: u32) 
     }
     let scoped = hand == Hand::Main && crate::scope::scoped(p.uuid);
     let (size, damage, life) = if scoped {
-        // Flight's full charge is a half more, five of the tenths it tells.
-        let charge = crate::iku::charged(host, me) as f32 * 2.0;
+        let charge = crate::charge::charged(host, me);
         (0.35 * crate::scope::SIZE, damage * crate::scope::harder(charge), crate::scope::LIFE)
     } else {
         (0.35, damage, 40)

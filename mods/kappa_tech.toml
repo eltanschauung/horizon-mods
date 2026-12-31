@@ -32,6 +32,14 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.29.1"
+published = "2026-12-31"
+game = "26.3"
+file = "kappa_tech-0.29.1.hmod"
+sha256 = "a51682c2fbd9fbe3c04f33156586cd08106c1c19412087ff3a3bdf8a3bfba335"
+changelog = "The Upgraded Kappa Wrench: sneak and use it in the air to throw a Kappa Alloy that sets up a laser turret (with Touhou Items 0.14.30), paid from the wrench or from a kappa's heart. It is in the Kappa Guide."
+
+[[versions]]
 version = "0.29.0"
 published = "2026-12-30"
 game = "26.3"

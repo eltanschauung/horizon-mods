@@ -23,7 +23,30 @@ const RING_MODEL: &str = "thkaguyamod:item/suwako_iron_ring";
 const FROG_MODEL: &str = "thkaguyamod:item/stone_frog";
 const DRILL_MODEL: &str = "thkaguyamod:item/tenshi_keystone_drill";
 const KNIFE_MODEL: &str = "thkaguyamod:item/sakuya_knife_thrown";
-pub const MODELS: [&str; 8] = [KNIFE_MODEL, ANCHOR_MODEL, LOG_MODEL, LEAF_MODEL, CELL_MODEL, RING_MODEL, FROG_MODEL, DRILL_MODEL];
+const ALLOY_MODEL: &str = "thkaguyamod_native:block/thrown_kappa_alloy";
+/// A turret's base with its cell, the head that turns on it and the gun that tips in that, by level.
+const TURRETS: [[&str; 3]; 4] = [
+    ["thkaguyamod_native:block/turret_1_base", "thkaguyamod_native:block/turret_1_head", "thkaguyamod_native:block/turret_1_gun"],
+    ["thkaguyamod_native:block/turret_2_base", "thkaguyamod_native:block/turret_2_head", "thkaguyamod_native:block/turret_2_gun"],
+    ["thkaguyamod_native:block/turret_3_base", "thkaguyamod_native:block/turret_3_head", "thkaguyamod_native:block/turret_3_gun"],
+    ["thkaguyamod_native:block/turret_4_base", "thkaguyamod_native:block/turret_4_head", "thkaguyamod_native:block/turret_4_gun"],
+];
+const ALONE: [&str; 9] = [KNIFE_MODEL, ANCHOR_MODEL, LOG_MODEL, LEAF_MODEL, CELL_MODEL, RING_MODEL, FROG_MODEL, DRILL_MODEL, ALLOY_MODEL];
+
+pub fn models() -> impl Iterator<Item = &'static str> {
+    ALONE.into_iter().chain(TURRETS.into_iter().flatten())
+}
+
+/// How big turrets are drawn; how far under their model's zero they stand, on their cell; and the
+/// height of each one's gun in its model, in sixteenths.
+const TURRET_SCALE: f64 = 0.75;
+const TURRET_FOOT: f64 = 10.0;
+const GUNS: [f64; 4] = [7.5, 8.5, 12.0, 10.0];
+
+/// How high over the ground a turret's gun is.
+pub fn muzzle(level: usize) -> f64 {
+    (GUNS[level.min(3)] + TURRET_FOOT) / 16.0 * TURRET_SCALE
+}
 
 /// What needs no more than a place and a way.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,9 +61,38 @@ pub enum Thing {
     Whip,
     /// Reimu's, circling her: `orbs` draws them, and `way.x` is what they have gathered.
     Orbs,
+    /// Nitori's Kappa Alloy, thrown.
+    Alloy,
+    /// Her turrets, one a level. Each stands on `at` and aims along `way`; one longer than a block
+    /// is its laser too.
+    Turret1,
+    Turret2,
+    Turret3,
+    Turret4,
 }
 
-const THINGS: [Thing; 5] = [Thing::Ring, Thing::Frog, Thing::Drill, Thing::Whip, Thing::Orbs];
+impl Thing {
+    pub fn turret(level: usize) -> Self {
+        [Self::Turret1, Self::Turret2, Self::Turret3, Self::Turret4][level.min(3)]
+    }
+
+    fn level(self) -> Option<usize> {
+        (0..4).find(|i| Self::turret(*i) == self)
+    }
+}
+
+const THINGS: [Thing; 10] = [
+    Thing::Ring,
+    Thing::Frog,
+    Thing::Drill,
+    Thing::Whip,
+    Thing::Orbs,
+    Thing::Alloy,
+    Thing::Turret1,
+    Thing::Turret2,
+    Thing::Turret3,
+    Thing::Turret4,
+];
 
 /// The particles the weapons here puff, found once as the mod starts.
 const PUFFS: [&str; 7] = ["minecraft:poof", "minecraft:crit", "minecraft:lava", "minecraft:flame", "minecraft:gust", "minecraft:electric_spark", "minecraft:cloud"];
@@ -202,7 +254,7 @@ pub fn clear() {
 pub fn baked(host: &dyn ClientHost) {
     let Ok(mut e) = EYES.lock() else { return };
     e.models.clear();
-    for id in MODELS {
+    for id in models() {
         if let Some(name) = Identifier::parse_namespaced(id)
             && let Ok(model) = host.render_assets().model(&name)
         {
@@ -344,8 +396,23 @@ fn lies(what: Thing, way: V3, spin: f64) -> [f32; 12] {
             let z = cross(x, y);
             laid(x * cos + z * sin, y, z * cos - x * sin, v3(0.5, 0.5, 0.5), 1.0)
         }
+        // Tumbling as it flies.
+        Thing::Alloy => laid(v3(cos, sin, 0.0), v3(-sin, cos, 0.0), v3(0.0, 0.0, 1.0), v3(0.5, 0.5, 0.5), 0.9),
         _ => laid(v3(cos, 0.0, sin), v3(-sin, 0.0, cos), v3(0.0, -1.0, 0.0), v3(0.5, 0.5, 0.5), 1.2),
     }
+}
+
+/// How a turret's head and its gun lie, aiming along `way`: the guns' muzzles are north in the models.
+fn aimed(level: usize, way: V3) -> [[f32; 12]; 2] {
+    let up = v3(0.0, 1.0, 0.0);
+    let flat = v3(way.x, 0.0, way.z);
+    let back = if flat.length() > 1e-4 { -flat.normalize() } else { v3(0.0, 0.0, 1.0) };
+    let side = cross(up, back);
+    let z = if way.length() > 1e-6 { -way.normalize() } else { back };
+    [
+        laid(side, up, back, v3(0.5, -TURRET_FOOT / 16.0, 0.5), TURRET_SCALE),
+        laid(side, cross(z, side), z, v3(0.5, GUNS[level] / 16.0, 0.5), TURRET_SCALE),
+    ]
 }
 
 /// The ribbon's middle line from the hand to its end, and which way it is wide.
@@ -456,11 +523,34 @@ pub fn draw(host: &dyn ClientHost, out: &mut dyn WorldDrawContext, partial: f32)
     }
     for (what, t, was) in &e.things {
         let (at, way) = (t.was.lerp(t.at, part), was.lerp(t.way, part));
+        if let Some(level) = what.level() {
+            let foot = v3(0.5, -TURRET_FOOT / 16.0, 0.5);
+            let still = laid(v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0), foot, TURRET_SCALE);
+            let gun = at + v3(0.0, muzzle(level), 0.0);
+            // While it fires the way is long and between beams short: only its bearing goes over.
+            let way = was.normalize().lerp(t.way.normalize(), part);
+            let [head, tip] = aimed(level, way);
+            let shade = light(host, at + v3(0.0, 0.8, 0.0));
+            for (id, (at, lies)) in TURRETS[level].iter().zip([(at, still), (at, head), (gun, tip)]) {
+                if let Some(model) = e.models.get(id) {
+                    let _ = out.draw_model_instances(*model, &[ModelInstance::new(at.array(), lies, 0xFFFF_FFFF, shade, Overlay::NONE)]);
+                }
+            }
+            if t.way.length() > 1.0 {
+                let (from, to) = ((gun + t.way.normalize() * 0.6).array(), (gun + t.way).array());
+                let _ = out.lines(&[
+                    WorldLine::new(from, to, 0xFF35_D67A, 7.0, WorldDepth::Tested),
+                    WorldLine::new(from, to, 0xFFDC_FFEA, 2.5, WorldDepth::Tested),
+                ]);
+            }
+            continue;
+        }
         let id = match what {
             Thing::Ring => RING_MODEL,
             Thing::Frog => FROG_MODEL,
             Thing::Drill => DRILL_MODEL,
-            Thing::Orbs => continue,
+            Thing::Alloy => ALLOY_MODEL,
+            Thing::Orbs | Thing::Turret1 | Thing::Turret2 | Thing::Turret3 | Thing::Turret4 => continue,
             Thing::Whip => {
                 let Some((was, now)) = t.hand else { continue };
                 let line = ribbon(was.lerp(now, part), at, way);
@@ -539,7 +629,21 @@ mod tests {
             v3(t[0] * p.x + t[1] * p.y + t[2] * p.z + t[3], t[4] * p.x + t[5] * p.y + t[6] * p.z + t[7], t[8] * p.x + t[9] * p.y + t[10] * p.z + t[11])
         };
         let way = v3(0.6, 0.0, -0.8);
-        for what in [Thing::Ring, Thing::Frog, Thing::Drill] {
+        for i in 0..THINGS.len() {
+            assert_eq!(THINGS[i] as usize, i, "sent by its place");
+        }
+        for level in 0..4 {
+            for t in aimed(level, way) {
+                let o = to(t, V3::ZERO);
+                let (x, y, z) = (to(t, v3(1.0, 0.0, 0.0)) - o, to(t, v3(0.0, 1.0, 0.0)) - o, to(t, v3(0.0, 0.0, 1.0)) - o);
+                assert!((cross(x, y).normalize() - z.normalize()).length() < 1e-5, "a turret is not mirrored");
+            }
+            let down = v3(3.0, -2.0, 1.0);
+            let tip = to(aimed(level, down)[1], v3(0.5, GUNS[level] / 16.0, 0.0));
+            assert!((tip.normalize() - down.normalize()).length() < 1e-5, "its gun points where it aims");
+            assert!(to(aimed(level, down)[1], v3(0.5, 2.0, 0.5)).y > 0.0, "the right way up");
+        }
+        for what in [Thing::Ring, Thing::Frog, Thing::Drill, Thing::Alloy] {
             let t = lies(what, way, 0.7);
             let o = to(t, V3::ZERO);
             let (x, y, z) = (to(t, v3(1.0, 0.0, 0.0)) - o, to(t, v3(0.0, 1.0, 0.0)) - o, to(t, v3(0.0, 0.0, 1.0)) - o);
