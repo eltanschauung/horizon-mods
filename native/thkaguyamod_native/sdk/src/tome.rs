@@ -234,13 +234,12 @@ pub fn tick(host: &mut dyn ServerHost) {
         }
         let Some(stack) = book(host, &p) else {
             HELD.lock().ok().map(|mut h| h.remove(&p.uuid));
+            crate::charge::drop_ask(p.uuid, "tome");
             continue;
         };
+        let fire_asked = crate::charge::lets_go(host, &p, "tome", fire_asked);
         let (mut held, mut steps) = HELD.lock().ok().and_then(|h| h.get(&p.uuid).copied()).unwrap_or((0, 0));
-        let living = host.entity(me).and_then(|e| host.living(e));
-        let using = living.is_some_and(|l| {
-            l.used_item_hand(host) == Some(Hand::Main) && l.item_use_remaining(host).is_some_and(|r| r > 0)
-        });
+        let using = crate::charge::holding(host, me);
         if !using && !fire_asked {
             HELD.lock().ok().map(|mut h| h.remove(&p.uuid));
             if card_asked {

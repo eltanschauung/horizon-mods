@@ -537,6 +537,10 @@ pub fn use_as(host: &mut dyn ServerHost, item: &str, p: &Caster) -> Flow {
             crate::scan::shoot(host, &p, from, look);
             Flow::Cancel
         }
+        // A tall slice of wind, but for the shield in her other hand.
+        "momiji_scimitar" => {
+            if crate::momiji::slice(host, &p) { Flow::Cancel } else { Flow::Continue }
+        }
         // Rain off her umbrella.
         "kogasa_parasol" => {
             if !cooled(p.uuid, "kogasa", Duration::from_millis(900)) {

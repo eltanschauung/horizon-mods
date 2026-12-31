@@ -71,7 +71,7 @@ impl Special {
 const STATE: &str = "gensokyo_flight_native:state";
 const KEYS: &str = "gensokyo_flight_native:keys";
 const BREATHE: &str = "gensokyo_flight_native:breathe";
-/// Whether the use key is down, for the weapons that charge.
+/// Which of the use and attack keys are down, for the weapons that charge.
 const HELD: &str = "gensokyo_flight_native:use_held";
 
 #[derive(Default)]
@@ -115,7 +115,7 @@ static TICKS: AtomicU64 = AtomicU64::new(0);
 static HEARTFELT: LazyLock<Mutex<HashMap<i32, f32>>> = LazyLock::new(Default::default);
 /// Lunatic's character weapons, Reisen's gun and the danmaku casters of both mods: each hit with one held spends a little PE for a
 /// little more damage, in heart flight or out, until the heart runs dry and has to refill.
-const PE_ITEMS: [&str; 28] = ["thkaguyamod:hakurei_gohei", "thkaguyamod:miko_stick", "lunatic:miko_stick", "lunatic:purification_rod", "thkaguyamod:homing_amulet", "thkaguyamod:diffusion_amulet", "thkaguyamod:spiritual_strike_talisman", "thkaguyamod:kappa_water_pistol", "arcadiandream:bomb_item", "thkaguyamod:bomb_item", "thkaguyamod:third_eye", "lunatic:suwako_iron_ring", "lunatic:tenshi_keystone_drill", "lunatic:iku_ribbon", "lunatic:ran_shikigami_card", "lunatic:kogasa_parasol", "lunatic:yuuka_parasol", "lunatic:lampad_torch", "lunatic:hauchiwa_fan", "lunatic:reisen_gun", "lunatic:patchouli_grimoire", "lunatic:alice_grimoire", "lunatic:nue_trident", "lunatic:throwing_knives", "lunatic:murasa_anchor", "lunatic:yuyuko_fan", "lunatic:roukanken", "kappa_tech:upgraded_kappa_wrench"];
+const PE_ITEMS: [&str; 30] = ["lunatic:momiji_scimitar", "lunatic:third_eye", "thkaguyamod:hakurei_gohei", "thkaguyamod:miko_stick", "lunatic:miko_stick", "lunatic:purification_rod", "thkaguyamod:homing_amulet", "thkaguyamod:diffusion_amulet", "thkaguyamod:spiritual_strike_talisman", "thkaguyamod:kappa_water_pistol", "arcadiandream:bomb_item", "thkaguyamod:bomb_item", "thkaguyamod:third_eye", "lunatic:suwako_iron_ring", "lunatic:tenshi_keystone_drill", "lunatic:iku_ribbon", "lunatic:ran_shikigami_card", "lunatic:kogasa_parasol", "lunatic:yuuka_parasol", "lunatic:lampad_torch", "lunatic:hauchiwa_fan", "lunatic:reisen_gun", "lunatic:patchouli_grimoire", "lunatic:alice_grimoire", "lunatic:nue_trident", "lunatic:throwing_knives", "lunatic:murasa_anchor", "lunatic:yuyuko_fan", "lunatic:roukanken", "kappa_tech:upgraded_kappa_wrench"];
 const PE_ITEM_BONUS: f32 = 0.05;
 const PE_ITEM_COST: f32 = 0.5;
 /// Entity ids holding one with PE to give, and their hits since the last tick.
@@ -216,30 +216,37 @@ fn holds_pe_item(host: &dyn ServerHost, entity: mod_api::EntityRef) -> bool {
     })
 }
 
-/// The melee ones and the knives, which are drawn back on their own: held, they charge nothing here.
-const UNCHARGED: [&str; 4] = ["lunatic:throwing_knives", "lunatic:murasa_anchor", "lunatic:tenshi_keystone_drill", "lunatic:roukanken"];
-/// Those that charge for a tenth as much, and only while the use key is held: they fire as it is let
-/// go (Touhou Items and Lunatic wait for that), and all they then fire is the stronger for it. What
-/// their attack key does neither gains by it nor uses it up.
-const HELD_WEAPONS: [&str; 8] = ["lunatic:nue_trident", "lunatic:suwako_iron_ring", "lunatic:iku_ribbon", "lunatic:reisen_gun", "lunatic:ran_shikigami_card", FAN, "lunatic:yuuka_parasol", "lunatic:lampad_torch"];
+/// The melee ones, the Miko Stick, Kogasa's Parasol, and what is drawn back on its own, the knives and Eirin's Longbow
+/// (a vanilla bow): held, they charge nothing here.
+const UNCHARGED: [&str; 9] = ["kappa_tech:upgraded_kappa_wrench", "lunatic:momiji_scimitar", "lunatic:kogasa_parasol", "lunatic:miko_stick", BOW, "lunatic:throwing_knives", "lunatic:murasa_anchor", "lunatic:tenshi_keystone_drill", "lunatic:roukanken"];
+const BOW: &str = "minecraft:bow";
+/// Those that charge only while the use key is held: they fire as it is let go (Touhou Items and
+/// Lunatic wait for that), and all they then fire is the stronger for it. What their attack key does
+/// neither gains by it nor uses it up, but for Yuuka's parasol: both its keys charge.
+const HELD_WEAPONS: [&str; 4] = [GRIMOIRES[0], GRIMOIRES[1], "lunatic:third_eye", "thkaguyamod:third_eye"];
+/// The same, but for a tenth as much.
+const HELD_TENTHS: [&str; 8] = ["lunatic:nue_trident", "lunatic:suwako_iron_ring", "lunatic:iku_ribbon", "lunatic:reisen_gun", "lunatic:ran_shikigami_card", FAN, PARASOL, "lunatic:lampad_torch"];
+const PARASOL: &str = "lunatic:yuuka_parasol";
 /// Sneaking, it gathers petals.
 const FAN: &str = "lunatic:yuyuko_fan";
 /// It charges for a tenth too, held, but its attack key is what fires.
 const ROD: &str = "lunatic:purification_rod";
 const TENTH: f32 = 0.1;
-/// They tell of a charge of their own.
+/// Charged on, they tell of a charge of their own. Sneaking, they do something else.
 const GRIMOIRES: [&str; 2] = ["lunatic:patchouli_grimoire", "lunatic:alice_grimoire"];
 /// How long what was let go stays stronger, in ticks: as long as it flies.
 const VOLLEY_TICKS: u64 = 80;
-/// On who holds one of [`HELD_WEAPONS`]; while the key is held; and how far it was charged as it was let
+/// On who holds one of [`HELD_WEAPONS`] or [`HELD_TENTHS`]; while the key is held; and how far it was charged as it was let
 /// go, in hundredths.
 const CHARGES_TAG: &str = "gensokyo_flight.charges";
 const HOLDING_TAG: &str = "gensokyo_flight.charge_held";
 const CHARGED_TAG: &str = "gensokyo_flight.charge_pct.";
 /// Without PE a charge stops halfway; the other half costs this much, a tenth charge half of it.
 const CHARGE_PE: f32 = 2.0;
-/// Players whose use key is down, by their own client's word.
-static HELD_KEYS: LazyLock<Mutex<HashSet<u128>>> = LazyLock::new(Default::default);
+/// Which of their keys each player holds, by their own client's word: [`USE_DOWN`] and [`ATTACK_DOWN`].
+static HELD_KEYS: LazyLock<Mutex<HashMap<u128, u8>>> = LazyLock::new(Default::default);
+const USE_DOWN: u8 = 1;
+const ATTACK_DOWN: u8 = 2;
 /// Entity ids: how much harder what they last let go hits, until when, and how far it was charged.
 static VOLLEYS: LazyLock<Mutex<HashMap<i32, (f32, u64, u32)>>> = LazyLock::new(Default::default);
 
@@ -728,13 +735,15 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
         }
         let holding = holds_pe_item(host, entity);
         let weapon = if holding { charging_item(host, entity) } else { None };
-        let light = weapon.as_deref().is_some_and(|w| HELD_WEAPONS.contains(&w));
-        let rod = weapon.as_deref() == Some(ROD);
+        let tenth = weapon.as_deref().is_some_and(|w| w == ROD || HELD_TENTHS.contains(&w));
+        let held = weapon.as_deref().is_some_and(|w| HELD_WEAPONS.contains(&w) || HELD_TENTHS.contains(&w));
+        let book = weapon.as_deref().is_some_and(|w| GRIMOIRES.contains(&w));
         let mut charge_tags = Vec::new();
         if weapon.as_deref().is_some_and(|w| !UNCHARGED.contains(&w)) {
-            let petals = weapon.as_deref() == Some(FAN) && entity.is_crouching(host).unwrap_or(false);
-            let pressed = if light {
-                !petals && HELD_KEYS.lock().is_ok_and(|h| h.contains(&uuid))
+            let other = (book || weapon.as_deref() == Some(FAN)) && entity.is_crouching(host).unwrap_or(false);
+            let pressed = if held {
+                let keys = if weapon.as_deref() == Some(PARASOL) { USE_DOWN | ATTACK_DOWN } else { USE_DOWN };
+                !other && HELD_KEYS.lock().is_ok_and(|h| h.get(&uuid).is_some_and(|k| k & keys != 0))
             } else {
                 let clicked = USE_CLICKS.lock().ok().and_then(|u| u.get(&uuid).copied()).is_some_and(|t| tick.saturating_sub(t) <= HOLD_GAP);
                 clicked
@@ -749,13 +758,14 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
             };
             let awake = endless || f.heart.usable();
             let more = if awake { charge_more(characters::of(uuid).as_deref(), stats.special) } else { 0.0 };
-            let scale = if light || rod { TENTH } else { 1.0 };
+            let scale = if tenth { TENTH } else { 1.0 };
             let c = charges.entry(id).or_insert(0);
-            if !light && hits.contains(&(id, true)) {
+            let was = *c;
+            if !held && hits.contains(&(id, true)) {
                 *c = 0;
-            } else if pressed && let Some(costs) = charge_on(*c, awake, light || rod) {
+            } else if pressed && let Some(costs) = charge_on(*c, awake, tenth) {
                 // A VEXP heart's steps; a tenth charge is one of them, past a tap.
-                let step = if light || rod { *c == VEXP_CHARGE_STEP } else { *c % VEXP_CHARGE_STEP == 0 };
+                let step = if tenth { *c == VEXP_CHARGE_STEP } else { *c % VEXP_CHARGE_STEP == 0 };
                 let owes = awake && stats.special == Special::Vexp && !endless && step;
                 if owes && !spare::pay_step(host, p, f.on) {
                     if tick % 20 == 0 {
@@ -770,8 +780,8 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
             }
             let at = percent(*c);
             // Said past a tap, as it grows, and now and then while it is held full.
-            let told = weapon.as_deref().is_some_and(|w| GRIMOIRES.contains(&w));
-            if pressed && !told && *c > HOLD_GAP as u32 && tick % 4 == 0 {
+            let tell = if book { *c > was } else { tick % 4 == 0 };
+            if pressed && tell && *c > HOLD_GAP as u32 {
                 let _ = p.action_bar(host, Text::literal(match at {
                     100 => "Charged: 100%".to_owned(),
                     50 if !awake => "Charged: 50% (PA charges it further)".to_owned(),
@@ -779,7 +789,7 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
                 }));
             }
             let share = charge_share(*c, more) * scale;
-            if light {
+            if held {
                 charge_tags.push(CHARGES_TAG.to_owned());
                 if pressed {
                     charge_tags.push(HOLDING_TAG.to_owned());
@@ -937,7 +947,7 @@ fn server_tick(host: &mut dyn ServerHost, tick: u64) {
         v.retain(|_, v| tick < v.1);
     }
     if let Ok(mut h) = HELD_KEYS.lock() {
-        h.retain(|p| online.contains(p));
+        h.retain(|p, _| online.contains(p));
     }
     if let Ok(mut g) = CHARGED.lock() {
         *g = charged;
@@ -1169,7 +1179,8 @@ struct Client {
     leap: Option<[f32; 2]>,
     /// Meiling's use key held, and what the server was last told of it.
     use_held: bool,
-    held_told: bool,
+    attack_held: bool,
+    held_told: u8,
     breathing: bool,
 }
 
@@ -1267,20 +1278,21 @@ fn client_tick(host: &mut dyn ClientHost) {
     let mut held = None;
     let breath = CLIENT.lock().ok().and_then(|mut c| {
         if screen {
-            c.use_held = false;
+            (c.use_held, c.attack_held) = (false, false);
         }
         let on = c.use_held && c.state.perk == Perk::Meiling;
-        if c.held_told != c.use_held {
-            c.held_told = c.use_held;
-            held = Some(c.use_held);
+        let keys = if c.use_held { USE_DOWN } else { 0 } | if c.attack_held { ATTACK_DOWN } else { 0 };
+        if c.held_told != keys {
+            c.held_told = keys;
+            held = Some(keys);
         }
         (on != c.breathing).then(|| {
             c.breathing = on;
             on
         })
     });
-    if let Some(on) = held {
-        let _ = host.send_payload_to_server(&PayloadId(HELD.into()), PayloadBytes(vec![u8::from(on)]));
+    if let Some(keys) = held {
+        let _ = host.send_payload_to_server(&PayloadId(HELD.into()), PayloadBytes(vec![keys]));
     }
     if let Some(on) = breath {
         let _ = host.send_payload_to_server(&PayloadId(BREATHE.into()), PayloadBytes(vec![u8::from(on)]));
@@ -1414,9 +1426,9 @@ impl mod_api::IPayloadHandler for Packet {
                 breathe(host, player, on);
             }
         } else if self.0 == HELD {
-            let on = bytes.0.first().is_some_and(|b| *b != 0);
+            let keys = bytes.0.first().map_or(0, |b| *b & (USE_DOWN | ATTACK_DOWN));
             if let (Ok(player), Ok(mut h)) = (context.player(), HELD_KEYS.lock()) {
-                if on { h.insert(player.uuid()) } else { h.remove(&player.uuid()) };
+                if keys != 0 { h.insert(player.uuid(), keys) } else { h.remove(&player.uuid()) };
             }
         } else if self.0 == wolf::RAM {
             if let (Ok(player), Ok(host)) = (context.player(), context.server_host()) {
@@ -1483,6 +1495,11 @@ impl mod_api::Hooks for Mod {
             && let Ok(mut c) = CLIENT.lock()
         {
             c.use_held = event.pressed && host.observed_screen_id().is_none();
+        }
+        if event.button == 0
+            && let Ok(mut c) = CLIENT.lock()
+        {
+            c.attack_held = event.pressed && host.observed_screen_id().is_none();
         }
         if event.button == 0 && event.pressed && host.observed_screen_id().is_none() {
             wolf::clicked();
@@ -1718,9 +1735,9 @@ mod tests {
         for id in ["thkaguyamod:hakurei_gohei", "lunatic:purification_rod", "thkaguyamod:kappa_water_pistol", "lunatic:suwako_iron_ring", "lunatic:nue_trident", "lunatic:iku_ribbon"] {
             assert!(PE_ITEMS.contains(&id) && !UNCHARGED.contains(&id), "{id}");
         }
-        assert!(UNCHARGED.iter().all(|id| PE_ITEMS.contains(id)));
-        assert!(HELD_WEAPONS.iter().all(|id| PE_ITEMS.contains(id) && !UNCHARGED.contains(id)));
-        assert!(PE_ITEMS.contains(&ROD) && !HELD_WEAPONS.contains(&ROD));
+        assert!(UNCHARGED.iter().all(|id| *id == BOW || PE_ITEMS.contains(id)));
+        assert!(HELD_WEAPONS.iter().chain(&HELD_TENTHS).all(|id| PE_ITEMS.contains(id) && !UNCHARGED.contains(id)));
+        assert!(PE_ITEMS.contains(&ROD) && !HELD_TENTHS.contains(&ROD));
     }
 
     #[test]

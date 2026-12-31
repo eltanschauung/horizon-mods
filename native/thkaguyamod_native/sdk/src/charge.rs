@@ -18,7 +18,7 @@ const CHARGED_TAG: &str = "gensokyo_flight.charge_pct.";
 /// Flight hears of the key a tick or so after the click.
 const HEARS: u32 = 2;
 
-const WEAPONS: [&str; 6] = [crate::nue::TRIDENT, crate::suwako::RING, crate::iku::RIBBON, crate::gun::GUN, crate::ran::CARD, crate::yuyuko::FAN];
+const WEAPONS: [&str; 7] = ["lunatic:third_eye", crate::nue::TRIDENT, crate::suwako::RING, crate::iku::RIBBON, crate::gun::GUN, crate::ran::CARD, crate::yuyuko::FAN];
 
 struct Wait {
     hand: Hand,
@@ -37,6 +37,45 @@ pub fn waits(host: &dyn ServerHost, p: &Caster, hand: Hand, item: &str) -> bool 
     let Ok(mut w) = WAITS.lock() else { return false };
     w.entry(p.uuid).or_insert_with(|| Wait { hand, item: item.to_owned(), age: 0 });
     true
+}
+
+/// Those asked for with tags (the Grimoires, the wrench), by player and which: for how many ticks.
+static ASKS: LazyLock<Mutex<HashMap<(u128, &'static str), u32>>> = LazyLock::new(Default::default);
+
+/// Whether what `asked` for `what` fires this tick: as the key is let go, where it charges.
+pub fn lets_go(host: &dyn ServerHost, p: &Caster, what: &'static str, asked: bool) -> bool {
+    let me = p.entity_id as u32;
+    let Ok(mut a) = ASKS.lock() else { return asked };
+    if !has_tag(host, me, CHARGES_TAG) {
+        a.remove(&(p.uuid, what));
+        return asked;
+    }
+    step(&mut a, (p.uuid, what), asked, has_tag(host, me, HOLDING_TAG))
+}
+
+fn step(asks: &mut HashMap<(u128, &'static str), u32>, key: (u128, &'static str), asked: bool, held: bool) -> bool {
+    if asked {
+        asks.entry(key).or_insert(0);
+    }
+    let Some(age) = asks.get_mut(&key) else { return false };
+    *age += 1;
+    let fires = *age > HEARS && !held;
+    if fires {
+        asks.remove(&key);
+    }
+    fires
+}
+
+/// `what` is no longer in her hand: it fires no more.
+pub fn drop_ask(player: u128, what: &'static str) {
+    if let Ok(mut a) = ASKS.lock() {
+        a.remove(&(player, what));
+    }
+}
+
+/// Whether the key that charges is down.
+pub fn holding(host: &dyn ServerHost, me: u32) -> bool {
+    has_tag(host, me, CHARGES_TAG) && has_tag(host, me, HOLDING_TAG)
 }
 
 fn share(tag: &str) -> Option<f32> {
@@ -83,11 +122,24 @@ pub fn forget() {
     if let Ok(mut w) = WAITS.lock() {
         w.clear();
     }
+    if let Ok(mut a) = ASKS.lock() {
+        a.clear();
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_asked_fires_once_as_the_key_is_let_go() {
+        let mut a = HashMap::new();
+        let mut tick = |asked, held| step(&mut a, (1, "book"), asked, held);
+        assert!(!tick(true, false) && !tick(false, true) && !tick(true, true) && !tick(true, true));
+        assert!(tick(false, false) && !tick(false, false));
+        // A tap.
+        assert!(!tick(true, false) && !tick(false, false) && tick(false, false) && !tick(false, false));
+    }
 
     #[test]
     fn it_reads_how_far_flight_says() {

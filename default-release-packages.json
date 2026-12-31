@@ -71,8 +71,8 @@
   },
   {
     "kind": "content",
-    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.13.27/thkaguyamod-0.13.27.hmod",
-    "sha256": "a8e727c0d0fc1cab1052c18596e423d4da865bd0aae827b3f12188cace098274"
+    "url": "https://github.com/mxpbxb/touhou-items/releases/download/v0.13.28/thkaguyamod-0.13.28.hmod",
+    "sha256": "c6c7943c558312cac70b0f6c7c13ec5cf4fa02c84f48d8caaba49164416a9abc"
   },
   {
     "kind": "native",
@@ -101,8 +101,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.29.0/kappa_tech-0.29.0.hmod",
-    "sha256": "adca1955330413cbe86333f859733e1c843523b1746288bcb77802b0779e5a19"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/kappa_tech-0.29.1/kappa_tech-0.29.1.hmod",
+    "sha256": "a51682c2fbd9fbe3c04f33156586cd08106c1c19412087ff3a3bdf8a3bfba335"
   },
   {
     "kind": "native",
@@ -126,8 +126,8 @@
   },
   {
     "kind": "native",
-    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/gensokyo_flight_native-0.4.48/gensokyo_flight_native-0.4.48.hmod",
-    "sha256": "78ffa270f0795c357873d6c3ae01a24d04e13a314f63e5fc64a081d213c408a8"
+    "url": "https://github.com/mxpbxb/horizon-mods/releases/download/gensokyo_flight_native-0.4.50/gensokyo_flight_native-0.4.50.hmod",
+    "sha256": "5c9177fdac3d8378d36bd46f6e5a9bc3da53e88a9c2f5535e65236ec65818bf7"
   },
   {
     "kind": "native",

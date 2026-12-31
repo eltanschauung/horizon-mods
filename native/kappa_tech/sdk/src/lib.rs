@@ -1490,6 +1490,7 @@ impl mod_api::Hooks for Mod {
         pipes::arms_tick(host);
         pipes::energy_tick(host);
         gadget::tick(host);
+        wrench::tick(host);
         shrine_net::tick(host);
         server::tick(host, tick);
         terminal::tick(host, tick);

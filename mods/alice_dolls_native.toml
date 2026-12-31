@@ -26,6 +26,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.77.48"
+published = "2026-12-31"
+game = "26.3"
+file = "alice_dolls_native-0.77.48.hmod"
+sha256 = "e11cebc8a2e8bb24133fb49ba8a06cdec51e35732ddf74b15154f4a07e264f01"
+changelog = "Dolls in follow mode fly behind their owner while the owner flies with Gensokyo Flight's heart."
+
+[[versions]]
 version = "0.77.47"
 published = "2026-12-30"
 game = "26.3"
