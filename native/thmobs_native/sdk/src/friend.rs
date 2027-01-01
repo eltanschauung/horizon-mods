@@ -35,8 +35,8 @@ const CHARACTERS: [&str; 3] = ["lunatic.character.Cirno", "lunatic.character.Dai
 const ALL_TAG: &str = "lunatic.all_characters";
 const FREE_TAG: &str = "lunatic.no_cost";
 
-/// How likely a flower is to win one over: a wolf's bone, and twice that for a fairy.
-const CHANCE: f32 = 1.0 / 3.0;
+/// How likely a flower is to win one over: one in four, and two in three for a fairy.
+const CHANCE: f32 = 1.0 / 4.0;
 const FAIRY_CHANCE: f32 = 2.0 / 3.0;
 const HEALS: f32 = 4.0;
 
