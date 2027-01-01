@@ -128,6 +128,7 @@ impl Hooks for ArcadianDream {
     ) {
         if fairies::is_fairy(event.kind)
             && let Some(entity) = host.entity(event.entity)
+            && !fairies::befriended(host, entity)
         {
             fairies::tick(host, entity, event.kind);
         }

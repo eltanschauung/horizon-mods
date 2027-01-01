@@ -17,6 +17,7 @@ mod classic;
 mod config;
 mod familiars;
 mod flower_spawn;
+mod friend;
 mod mobs;
 mod model;
 mod models_gen;
@@ -598,6 +599,8 @@ impl Server {
         let here = |id| mob_for(id).is_some();
         let queued = ai::FIRED.lock().is_ok_and(|q| q.iter().any(|(id, _, _)| here(*id)))
             || ai::CASTS.lock().is_ok_and(|q| q.iter().any(|(id, _)| here(*id)));
+        let friendly = friend::shots(dimension);
+        let queued = queued || !friendly.is_empty();
         if !queued && !self.casts.contains_key(dimension) && !self.stops.contains_key(dimension)
             && self.shots.get(dimension).is_none_or(Vec::is_empty)
         {
@@ -652,6 +655,12 @@ impl Server {
             }
             if students.contains_key(&owner) {
                 studied.entry(owner).or_default().extend(study::words(&s));
+            }
+            self.add(dimension, s, owner, &mut batch);
+        }
+        for (owner, s) in friendly {
+            if let Some(l) = level {
+                voices::danmaku_fire(arcadian, host, l, s.pos.array());
             }
             self.add(dimension, s, owner, &mut batch);
         }
@@ -853,7 +862,7 @@ impl Server {
                 .filter_map(|e| {
                     let health = host.living(e)?.health(host)?;
                     let kind = e.kind(host)?.id(host);
-                    if health <= 0.0 || is_ours(&kind)
+                    if health <= 0.0 || is_ours(&kind) && !friend::hunted(e.id())
                         || (kind == "minecraft:player" && !player_ids.contains_key(&e.id()))
                     {
                         return None;
@@ -1070,7 +1079,7 @@ impl Server {
                     let end = from + dir * length.max(1e-6);
                     for &candidate in index.query(spatial::swept(from.array(), end.array(), size), &mut candidates) {
                         let (id, b) = bodies[candidate];
-                        if id == owner_id {
+                        if id == owner_id || friend::spares(owner_id, id) {
                             continue;
                         }
                         if ray_box(from, dir, length.max(1e-6), grow(b, size)).is_some() {
@@ -1099,6 +1108,7 @@ impl Server {
                     let touched = index.query(spatial::swept(prev.array(), end.array(), half), &mut candidates)
                         .iter().map(|&i| bodies[i]).find(|(id, b)| {
                             *id != live.owner
+                                && !friend::spares(live.owner, *id)
                                 && ray_box(prev, dir, reach, grow(*b, half)).is_some()
                         });
                     if let Some((id, _)) = touched {
@@ -1144,7 +1154,7 @@ impl Server {
                         .query(spatial::swept(s.prev.array(), end.array(), half), &mut candidates)
                         .iter()
                         .map(|&candidate| bodies[candidate])
-                        .filter(|(id, _)| *id != live.owner)
+                        .filter(|(id, _)| *id != live.owner && !friend::spares(live.owner, *id))
                         .filter_map(|(id, bounds)| {
                             Some((id, ray_box(s.prev, dir, reach, grow(bounds, half))?))
                         })
@@ -1435,6 +1445,7 @@ impl Server {
             let cap = if is_fairy { cfg.cap_fairy } else { cfg.cap_other };
             let ours = population.get_or_insert_with(|| {
                 mobs.iter()
+                    .filter(|(id, _)| !friend::tame(*id))
                     .filter_map(|(id, mob)| {
                         Some((host.entity(*id)?.position(host)?, flower_spawn::is_fairy(mob)))
                     })
@@ -2962,6 +2973,7 @@ impl Hooks for Mod {
         ]);
         familiars::register(r);
         flower_spawn::register(r);
+        friend::register(r);
         for spec in mobs::MOBS {
             let egg = format!("thmobs:{}_spawn_egg", spec.id);
             let item = r.item_key(&egg);
@@ -3013,6 +3025,7 @@ impl Hooks for Mod {
 
     fn server_stopped(&self, _: &mut dyn ServerHost, _: &mut mod_api::ServerStoppedEvent) {
         player_hits::clear();
+        friend::clear();
         if let Ok(mut levels) = POPULATIONS.lock() {
             for id in levels.values().flat_map(|level| level.mobs.keys()) {
                 ai::pending(*id);
@@ -3049,6 +3062,7 @@ impl Hooks for Mod {
                 }
             }
         }
+        friend::joined(event.entity, mobs::bare(event.kind));
         if is_ours(mobs::bare(event.kind)) {
             if let Some(entity) = host.entity(event.entity) {
                 entity.set_silent(host, true);
@@ -3070,6 +3084,7 @@ impl Hooks for Mod {
                 level.hostiles.remove(&event.entity);
             }
         }
+        friend::left(event.entity);
         if is_ours(mobs::bare(event.kind)) {
             forget(event.entity);
             ai::pending(event.entity);
@@ -3148,6 +3163,7 @@ impl Hooks for Mod {
         _: &mut dyn mod_api::LevelRandomHost,
         event: &mut mod_api::LivingDamagePostEvent<'_>,
     ) {
+        friend::hurt(event.entity, event.source.causing);
         if let Some(spec) = mobs::by_kind(event.kind) {
             ai::hurt_by(event.entity as u32, event.source.causing);
             if event.container.health_damage() > 0.0
@@ -3166,6 +3182,13 @@ impl Hooks for Mod {
         player_hits::knockback(event)
     }
 
+    /// A friend stays, far from everyone or with the world at peace.
+    fn mob_despawn(&self, _: &dyn Host, event: &mut mod_api::MobDespawnEvent<'_>) {
+        if friend::tame(event.mob.entity().id()) {
+            *event.result = mod_api::Despawn::Deny;
+        }
+    }
+
     /// Miko cycles the danmaku difficulty. Fairies take nothing from a hand: some are allays
     /// underneath, which would. The click goes on to the item held.
     fn entity_interact(
@@ -3174,6 +3197,24 @@ impl Hooks for Mod {
         event: &mut EntityInteractEvent<'_>,
     ) -> Option<InteractionResult> {
         let kind = mobs::bare(event.kind);
+        let host = if friend::is_fairy(kind) {
+            let server = match host {
+                HostSide::Server(host) => host,
+                client => {
+                    let theirs = friend::interact(client, event);
+                    return theirs.or_else(|| takes_nothing(kind).then_some(InteractionResult::Fail));
+                }
+            };
+            if event.stack.is_some_and(|s| friend::is_jar(server, s)) {
+                return None;
+            }
+            if let Some(done) = friend::interact(HostSide::Server(&mut *server), event) {
+                return Some(done);
+            }
+            HostSide::Server(server)
+        } else {
+            host
+        };
         if !is_ours(kind) {
             return None;
         }
@@ -3298,6 +3339,7 @@ impl Hooks for Mod {
             .unwrap_or_default();
         flowers.prune(host, event.level);
         flowers.returns.tick(host, event.level, &mobs);
+        friend::tick(host, event.level);
         ai::tick_level(host, event.level, &mobs, &mut flowers);
         familiars::tick(host, event.level, &mobs, &flowers.returns);
         TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

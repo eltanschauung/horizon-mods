@@ -976,10 +976,7 @@ fn warmth(lit: u32, boilers: u32) -> u32 {
 
 /// The item a resource is, as the Kappa machines name it (a jar of fairies by its jar code).
 fn machine_item(host: &dyn ServerHost, resource: &ItemResource) -> String {
-    match crate::jars::jar_fairies(host, resource.as_stack()) {
-        Some((fairy, count)) => crate::fairies::jar_code(fairy, count),
-        None => resource.item().id(host),
-    }
+    crate::jars::code_of(host, resource.as_stack()).unwrap_or_else(|| resource.item().id(host))
 }
 
 /// Up to `count` of `resource` into the Kappa machine at `pos`: how many it took.

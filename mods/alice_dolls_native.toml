@@ -26,6 +26,14 @@ categories = ["adventure", "mobs"]
 tags = ["touhou", "dolls", "companions", "automation"]
 
 [[versions]]
+version = "0.77.49"
+published = "2027-01-01"
+game = "26.3"
+file = "alice_dolls_native-0.77.49.hmod"
+sha256 = "5ed87287933530ad0d7e3eb2fa7ff54e811efd415d9ed2fbc2e6f374814b4bfb"
+changelog = "Tells calm fairies of Touhou Mobs and Arcadian Dream within 20 blocks of a Doll Anchor where it is, so one told to stay patrols round it (needs Touhou Mobs native 0.9.15)."
+
+[[versions]]
 version = "0.77.48"
 published = "2026-12-31"
 game = "26.3"

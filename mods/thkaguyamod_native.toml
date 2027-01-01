@@ -30,6 +30,14 @@ categories = ["adventure", "equipment"]
 tags = ["touhou", "weapons", "danmaku", "spell-cards"]
 
 [[versions]]
+version = "0.14.32"
+published = "2027-01-01"
+game = "26.3"
+file = "thkaguyamod_native-0.14.32.hmod"
+sha256 = "5217660736df8ce3dfd2ed2ae952361fbbe1e8922374f4d56a4a5999188aaa0b"
+changelog = "Calling the Upgraded Kappa Wrench's cells costs 10,000 FE as well as 3 VEXP. The call and the cells' lasers take FE from Kappa Cells first, then the wrench, then the Gensokyo Heart. Needs assets 0.13.30."
+
+[[versions]]
 version = "0.14.31"
 published = "2027-01-01"
 game = "26.3"

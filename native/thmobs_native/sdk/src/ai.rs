@@ -233,7 +233,7 @@ fn pack_alerts(
     let mut members = Vec::new();
     let mut grid = Grid::default();
     for &(id, spec) in tracked {
-        if !uses_pack_aggro(spec) {
+        if !uses_pack_aggro(spec) || crate::friend::tame(id) {
             continue;
         }
         let Some(entity) = host.entity(id) else { continue };
@@ -392,6 +392,20 @@ pub fn tick_level(
             continue;
         };
         if health <= 0.0 || mob.ai_paused(host) == Some(true) {
+            continue;
+        }
+        // A friend's own ways are in `friend`.
+        if crate::friend::tame(id) {
+            if let Ok(mut states) = STATES.lock() {
+                let (state, ticks) = states.entry(id).or_insert_with(|| (Danmaku::new(spec, id), 0));
+                if *ticks == 0 {
+                    configure(host, mob, spec);
+                }
+                *ticks += 1;
+                state.aggro.clear();
+            }
+            let age = i64::from(entity.tick_count(host).unwrap_or(0));
+            crate::voices::tick(host, level, entity, spec, position, age);
             continue;
         }
         let [yaw, pitch] = entity.rotation(host).unwrap_or_default();

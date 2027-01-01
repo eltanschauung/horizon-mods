@@ -226,10 +226,7 @@ impl BlockEntityPart for MachineScreenPart {
             if feeds(kind) {
                 let item = {
                     let h: &dyn Host = host;
-                    match crate::jars::jar_fairies(h, &stack) {
-                        Some((fairy, count)) => crate::fairies::jar_code(fairy, count),
-                        None => stack.item().id(h),
-                    }
+                    crate::jars::code_of(h, &stack).unwrap_or_else(|| stack.item().id(h))
                 };
                 let took = crate::with_store(host, |s| match s.machines.iter_mut().find(|m| at(m)) {
                     Some(m) => {

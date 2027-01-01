@@ -108,8 +108,10 @@ pub static BOOK: &[Category] = &[
         about: "Making FE: fairies boiled into steam, steam turned in a turbine, sun and wind.",
         entries: &[
             Entry { name: "Fairy Jars", icon: k!("fairy_jar"), pages: &[
-                Craft(k!("fairy_jar"), "Catches a Touhou Mobs fairy: up to 8 of a kind a jar."),
+                Craft(k!("fairy_jar"), "Catches fairies outside Gensokyo: 8 of a kind a jar."),
                 Note("Rarer fairies give more milk.\n\nThe jar comes back from the Extractor to milk again, now and then with one fairy fewer."),
+                Note("Making friends\n\nUse the jar in the air: each fairy in it takes one Pacifier.\n\nSneak + right-click a block to let one out, then offer her flowers until she likes you."),
+                Note("A friend follows you, fights for you, and stays when you click her with an empty hand.\n\nOne who stays within 20 blocks of a Doll Anchor patrols round it.\n\nFairies need no jar: a flower will do."),
             ] },
             Entry { name: "Kappa Extractor", icon: k!("kappa_extractor"), pages: &[
                 Spot(k!("kappa_extractor"), "Milks fairies in jars and presses Gensokyo Blooms. Needs no power."),
@@ -184,7 +186,8 @@ pub static BOOK: &[Category] = &[
             ] },
             Entry { name: "Upgraded Wrench", icon: k!("upgraded_kappa_wrench"), pages: &[
                 Spot(k!("upgraded_kappa_wrench"), "Nitori's own: a wrench that holds FE and fires danmaku."),
-                Note("Use it in the air to fire.\n\nA hit calls three cells for 3 VEXP. Their lasers run on Kappa Cells you carry: better cells hit harder.\n\nSneak + left-click calls them back."),
+                Note("Use it in the air to fire.\n\nA hit calls three cells, whose lasers keep to what was hit.\n\nSneak + left-click calls them back."),
+                Note("Cell costs\n\nCalling them: 3 VEXP, 10,000 FE\nEach laser: 40,000 FE\n\nThe FE comes from Kappa Cells you carry, then the wrench, then your heart. Better cells hit harder."),
                 Note("Sneak and use it in the air to throw a Kappa Alloy. Where it lands stands a laser turret on a Kappa Cell, for 3 minutes. One at a time.\n\nAnother alloy upgrades and repairs it: monsters attack it."),
                 Note("Turret costs\n\nLevel 1: 50,000 FE, 2 PE\nLevel 2: 100,000 FE, 3 PE\nLevel 3: 200,000 FE, 4 PE\nLevel 4: 400,000 FE, 6 PE\n\nThe FE comes from the wrench, or else from your heart."),
                 Craft(k!("upgraded_kappa_wrench"), "Only Nitori can make it."),

@@ -32,6 +32,30 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.29.5"
+published = "2027-01-01"
+game = "26.3"
+file = "kappa_tech-0.29.5.hmod"
+sha256 = "fa602d620819fa3c13aefbaf112b20af6d7e77025f8fab21c75176d08e2a1183"
+changelog = "Fairy Jars catch fairies in the Nether as well as the Overworld, still not in Gensokyo."
+
+[[versions]]
+version = "0.29.4"
+published = "2027-01-01"
+game = "26.3"
+file = "kappa_tech-0.29.4.hmod"
+sha256 = "13ff7e1fe3e8ff91df49bc760cef72531a27dc8fad3b378523cbc8c4d8262d30"
+changelog = "Fairy Jars catch Arcadian Dream's fairies too, and the Woodland and Frost Fairies, only in the Overworld. Used in the air, a Jar of Fairies gives one of its fairies a Pacifier; sneak and right-click a block to let one out. A pacified fairy can be made a friend with flowers (Touhou Mobs native 0.9.15)."
+
+[[versions]]
+version = "0.29.3"
+published = "2027-01-01"
+game = "26.3"
+file = "kappa_tech-0.29.3.hmod"
+sha256 = "1ef1c6e106ca6e2c4234c195cbbac2a8e84075968a5fe0dda604ed1f1474f695"
+changelog = "The Kappa Guide has a page on what the wrench's cells cost, and the wrench shows what the heart can pay while it is carried."
+
+[[versions]]
 version = "0.29.2"
 published = "2027-01-01"
 game = "26.3"

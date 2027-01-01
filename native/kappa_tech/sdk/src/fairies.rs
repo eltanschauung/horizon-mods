@@ -1,5 +1,5 @@
-//! The fairies a Fairy Jar holds, apart from the game, so it can be tested: Touhou Mobs' six
-//! fairies, how rare each is, and what milking a jar of them gives.
+//! The fairies a Fairy Jar holds, apart from the game, so it can be tested: those of Touhou Mobs
+//! and Arcadian Dream, how rare each is, and what milking a jar of them gives.
 //!
 //! A jar holds fairies of one kind only, up to [`JAR_MAX`]. The rarer the fairy (by how often
 //! Touhou Mobs spawns it), the more Fairy Milk each one gives and the sooner the Kappa Extractor
@@ -67,14 +67,11 @@ pub struct Fairy {
     pub layer: &'static str,
     /// Its texture, as Touhou Mobs draws it.
     pub sprite: &'static str,
+    /// The jar's item model case: a kind with no picture of its own shows the nearest.
+    pub shown: &'static str,
 }
 
 impl Fairy {
-    /// The kind without its mod: the jar's item model case.
-    pub fn short(&self) -> &'static str {
-        self.kind.split_once(':').map_or(self.kind, |(_, k)| k)
-    }
-
     /// "3 Ice Fairies", "1 Fairy".
     pub fn count_name(&self, count: u32) -> String {
         format!("{count} {}", if count == 1 { self.name } else { self.plural })
@@ -91,6 +88,7 @@ pub const FAIRIES: &[Fairy] = &[
         rarity: Rarity::Common,
         layer: "thmobs_native:kaguya_modelthfairy#main",
         sprite: "thmobs:entity/fairy_0",
+        shown: "fairy",
     },
     Fairy {
         kind: "thmobs:ice_fairy",
@@ -99,6 +97,7 @@ pub const FAIRIES: &[Fairy] = &[
         rarity: Rarity::Uncommon,
         layer: "thmobs_native:jtg_modelthfairyice#main",
         sprite: "thmobs:entity/fairy_ice",
+        shown: "ice_fairy",
     },
     Fairy {
         kind: "thmobs:nether_fairy",
@@ -107,6 +106,7 @@ pub const FAIRIES: &[Fairy] = &[
         rarity: Rarity::Uncommon,
         layer: "thmobs_native:jtg_modelthfairyjtg#main",
         sprite: "thmobs:entity/fairy_zombie",
+        shown: "nether_fairy",
     },
     Fairy {
         kind: "thmobs:moon_fairy",
@@ -115,6 +115,7 @@ pub const FAIRIES: &[Fairy] = &[
         rarity: Rarity::Rare,
         layer: "thmobs_native:jtg_modelthfairyjtg#main",
         sprite: "thmobs:entity/fairy_end_0",
+        shown: "moon_fairy",
     },
     Fairy {
         kind: "thmobs:moon_sunflower_fairy",
@@ -123,6 +124,7 @@ pub const FAIRIES: &[Fairy] = &[
         rarity: Rarity::Epic,
         layer: "thmobs_native:jtg_modelsunflowerfairyjtg#main",
         sprite: "thmobs:entity/fairy_sunflower_end",
+        shown: "moon_sunflower_fairy",
     },
     Fairy {
         kind: "thmobs:sunflower_fairy",
@@ -131,6 +133,52 @@ pub const FAIRIES: &[Fairy] = &[
         rarity: Rarity::Epic,
         layer: "thmobs_native:kaguya_modelsunflowerfairy#main",
         sprite: "thmobs:entity/fairy_10",
+        shown: "sunflower_fairy",
+    },
+    Fairy {
+        kind: "thmobs:woodland_fairy",
+        name: "Woodland Fairy",
+        plural: "Woodland Fairies",
+        rarity: Rarity::Common,
+        layer: "thmobs_native:kaguya_modelthfairy#main",
+        sprite: "thmobs:entity/fairy_0",
+        shown: "fairy",
+    },
+    Fairy {
+        kind: "thmobs:frost_fairy",
+        name: "Frost Fairy",
+        plural: "Frost Fairies",
+        rarity: Rarity::Uncommon,
+        layer: "thmobs_native:jtg_modelthfairyice#main",
+        sprite: "thmobs:entity/fairy_ice",
+        shown: "ice_fairy",
+    },
+    Fairy {
+        kind: "arcadiandream:fairy",
+        name: "Arcadian Fairy",
+        plural: "Arcadian Fairies",
+        rarity: Rarity::Common,
+        layer: "thmobs_native:kaguya_modelthfairy#main",
+        sprite: "thmobs:entity/fairy_0",
+        shown: "fairy",
+    },
+    Fairy {
+        kind: "arcadiandream:ice_fairy",
+        name: "Arcadian Ice Fairy",
+        plural: "Arcadian Ice Fairies",
+        rarity: Rarity::Uncommon,
+        layer: "thmobs_native:jtg_modelthfairyice#main",
+        sprite: "thmobs:entity/fairy_ice",
+        shown: "ice_fairy",
+    },
+    Fairy {
+        kind: "arcadiandream:sunflower_fairy",
+        name: "Arcadian Sunflower Fairy",
+        plural: "Arcadian Sunflower Fairies",
+        rarity: Rarity::Epic,
+        layer: "thmobs_native:kaguya_modelsunflowerfairy#main",
+        sprite: "thmobs:entity/fairy_10",
+        shown: "sunflower_fairy",
     },
 ];
 
@@ -139,7 +187,7 @@ pub fn bare(kind: &str) -> &str {
     kind.strip_prefix("minecraft:").filter(|k| k.contains(':')).unwrap_or(kind)
 }
 
-/// The fairy of mob kind `kind`: only Touhou Mobs' fairies fit in a jar.
+/// The fairy of mob kind `kind`: nothing else fits in a jar.
 pub fn fairy(kind: &str) -> Option<&'static Fairy> {
     let kind = bare(kind);
     FAIRIES.iter().find(|f| f.kind == kind)
@@ -169,6 +217,17 @@ pub fn catch(held: Option<(&Fairy, u32)>, caught: &Fairy) -> Catch {
 /// `kappa_tech:jar_of_fairy|thmobs:ice_fairy|3`.
 pub fn jar_code(fairy: &Fairy, count: u32) -> String {
     format!("{JAR_OF_FAIRY}|{}|{}", fairy.kind, count.clamp(1, JAR_MAX))
+}
+
+/// `code` with how many of its fairies are pacified, where any are: one part more.
+pub fn with_calm(code: String, calm: u32) -> String {
+    if calm == 0 { code } else { format!("{code}|{calm}") }
+}
+
+/// How many of a jar code's fairies are pacified.
+pub fn calm_of(code: &str) -> u32 {
+    let count = parse_jar(code).map_or(0, |(_, n)| n);
+    code.split('|').nth(3).and_then(|n| n.parse().ok()).unwrap_or(0).min(count)
 }
 
 /// The fairies of a jar code; a bare Jar of Fairy, from before jars held kinds, is one fairy.
@@ -205,14 +264,16 @@ pub fn roll() -> u64 {
 }
 
 /// A jar's tooltip lines.
-pub fn jar_lines(fairy: &Fairy, count: u32) -> Vec<String> {
+pub fn jar_lines(fairy: &Fairy, count: u32, calm: u32) -> Vec<String> {
     let (milk, secs) = milking(fairy, count);
     vec![
         format!("§7Holds {} ({count}/{JAR_MAX})", fairy.count_name(count)),
         format!("§7Rarity: {}{}", fairy.rarity.colour(), fairy.rarity.name()),
         format!("§7Kappa Extractor: {milk} Fairy Milk every {secs}s"),
         "§8Now and then one is milked dry and leaves the jar".to_owned(),
-        "§8Right-click a block to set the jar down".to_owned(),
+        format!("§7Pacified: {calm} of {count}"),
+        "§8Use it in the air to give one a Pacifier".to_owned(),
+        "§8Right-click a block to set the jar down, or sneaking to let one out".to_owned(),
     ]
 }
 
@@ -221,10 +282,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_touhou_mobs_fairies_fit() {
+    fn only_fairies_fit() {
         assert_eq!(fairy("minecraft:thmobs:ice_fairy").map(|f| f.name), Some("Ice Fairy"));
         assert!(fairy("thmobs:sunflower_fairy").is_some());
-        assert!(fairy("arcadiandream:fairy").is_none());
+        assert!(fairy("arcadiandream:fairy").is_some_and(|f| f.shown == "fairy"));
+        assert!(fairy("thmobs:frost_fairy").is_some() && fairy("arcadiandream:ice_fairy").is_some());
         assert!(fairy("minecraft:thmobs:cirno").is_none());
         assert!(fairy("minecraft:chicken").is_none());
         assert!(fairy("minecraft:thmobs:phantom").is_none());
@@ -270,11 +332,23 @@ mod tests {
     }
 
     #[test]
+    fn a_jar_code_keeps_who_is_pacified() {
+        let f = fairy("arcadiandream:fairy").unwrap();
+        let code = with_calm(jar_code(f, 5), 2);
+        assert_eq!((code.as_str(), calm_of(&code)), ("kappa_tech:jar_of_fairy|arcadiandream:fairy|5|2", 2));
+        assert_eq!(parse_jar(&code).map(|(f, n)| (f.kind, n)), Some(("arcadiandream:fairy", 5)));
+        assert_eq!(with_calm(jar_code(f, 5), 0), jar_code(f, 5));
+        assert_eq!((calm_of(&jar_code(f, 5)), calm_of(&with_calm(jar_code(f, 1), 4))), (0, 1));
+    }
+
+    #[test]
     fn every_fairy_has_its_own_model_case_and_a_layer() {
         for f in FAIRIES {
             assert!(f.layer.starts_with("thmobs_native:") && f.layer.ends_with("#main"), "{}", f.kind);
             assert!(f.sprite.starts_with("thmobs:entity/"), "{}", f.kind);
-            assert_eq!(FAIRIES.iter().filter(|g| g.short() == f.short()).count(), 1);
+            assert_eq!(FAIRIES.iter().filter(|g| g.kind == f.kind).count(), 1);
+            let model = format!("{}/assets/kappa_tech/models/item/jar_of_fairy/{}.json", env!("CARGO_MANIFEST_DIR"), f.shown);
+            assert!(std::path::Path::new(&model).exists(), "{model}");
         }
     }
 }

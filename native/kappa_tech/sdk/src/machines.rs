@@ -54,7 +54,7 @@ pub fn extract(item: &str) -> Option<(Vec<String>, u32)> {
     if let Some((fairy, count)) = crate::fairies::parse_jar(item) {
         let (milk, secs) = crate::fairies::milking(fairy, count);
         let mut out = vec![FAIRY_MILK.to_owned(); milk as usize];
-        out.push(crate::fairies::jar_code(fairy, count));
+        out.push(crate::fairies::with_calm(crate::fairies::jar_code(fairy, count), crate::fairies::calm_of(item)));
         return Some((out, secs));
     }
     match item {
@@ -366,7 +366,7 @@ impl Machine {
             out.pop();
             out.push(match crate::fairies::after_milking(count, crate::fairies::roll()) {
                 0 => FAIRY_JAR.to_owned(),
-                left => crate::fairies::jar_code(fairy, left),
+                left => crate::fairies::with_calm(crate::fairies::jar_code(fairy, left), crate::fairies::calm_of(item).min(left)),
             });
         }
         self.working = None;
