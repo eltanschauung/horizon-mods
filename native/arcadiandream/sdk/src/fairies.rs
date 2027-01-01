@@ -176,6 +176,12 @@ pub fn variant(id: u32) -> usize {
         .unwrap_or(0) as usize
 }
 
+/// Touhou Mobs marks the fairies of either mod it has made calm (pacified, or someone's friend), and
+/// moves them itself.
+pub fn befriended(host: &dyn ServerHost, entity: EntityRef) -> bool {
+    entity.tags(host).is_some_and(|tags| tags.iter().any(|tag| tag == "thmobs.tame"))
+}
+
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.iter()
         .zip(b)
@@ -549,7 +555,7 @@ pub fn despawn_level(
                     && !matches!(data.get(&"PersistenceRequired".into()), Some(Tag::Byte(n)) if *n != 0)
             })
             && entity.discard(host);
-        if !removed && uses_spawn_budget(&kind) {
+        if !removed && uses_spawn_budget(&kind) && !befriended(host, entity) {
             population += 1;
         }
     }

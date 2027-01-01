@@ -711,10 +711,7 @@ fn click_machine(host: &mut dyn ServerHost, event: &mut RightClickBlockEvent<'_>
     let Some(level) = player.level(host) else { return Flow::Continue };
     let Some(kind) = block_at(host, level, click.pos).as_deref().and_then(Kind::of_block) else { return Flow::Continue };
     // A jar of fairies goes in as its jar code, so its fairies come back out with it.
-    let held = click.stack.map(|s| match jars::jar_fairies(host, s) {
-        Some((fairy, count)) => fairies::jar_code(fairy, count),
-        None => s.item().id(host),
-    });
+    let held = click.stack.map(|s| jars::code_of(host, s).unwrap_or_else(|| s.item().id(host)));
     let sneaking = player.is_secondary_use_active(host) == Some(true);
     if sneaking && held.is_some() {
         // Sneaking with something in hand places it against the machine, as with any block.
@@ -810,7 +807,7 @@ impl ItemPart for Tooltips {
         if id == JAR_OF_FAIRY
             && let Some((fairy, count)) = jars::jar_fairies(host, event.stack)
         {
-            for line in fairies::jar_lines(fairy, count) {
+            for line in fairies::jar_lines(fairy, count, jars::calm(event.stack)) {
                 event.lines.push((Text::literal(line), u32::MAX));
             }
             return;
@@ -979,6 +976,8 @@ impl mod_api::Hooks for Mod {
         // The Building Gadget: its use and bar, its FE for chargers, and its keys.
         let gadget_key = r.item_key(gadget::GADGET);
         r.item_part(gadget_key, GadgetPart);
+        let jar_key = r.item_key(JAR_OF_FAIRY);
+        r.item_part(jar_key, jars::Pacify);
         let wrench_key = r.item_key(machines::UPGRADED_WRENCH);
         r.item_part(wrench_key, wrench::WrenchPart);
         r.item_capability(&mod_api::ITEM_ENERGY, machines::UPGRADED_WRENCH, |_, place| {

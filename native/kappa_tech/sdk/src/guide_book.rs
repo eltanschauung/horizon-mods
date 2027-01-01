@@ -108,8 +108,10 @@ pub static BOOK: &[Category] = &[
         about: "Making FE: fairies boiled into steam, steam turned in a turbine, sun and wind.",
         entries: &[
             Entry { name: "Fairy Jars", icon: k!("fairy_jar"), pages: &[
-                Craft(k!("fairy_jar"), "Catches a Touhou Mobs fairy: up to 8 of a kind a jar."),
+                Craft(k!("fairy_jar"), "Catches Overworld fairies: up to 8 of a kind a jar."),
                 Note("Rarer fairies give more milk.\n\nThe jar comes back from the Extractor to milk again, now and then with one fairy fewer."),
+                Note("Making friends\n\nUse the jar in the air: each fairy in it takes one Pacifier.\n\nSneak + right-click a block to let one out, then offer her flowers until she likes you."),
+                Note("A friend follows you, fights for you, and stays when you click her with an empty hand.\n\nOne who stays within 20 blocks of a Doll Anchor patrols round it.\n\nFairies need no jar: a flower will do."),
             ] },
             Entry { name: "Kappa Extractor", icon: k!("kappa_extractor"), pages: &[
                 Spot(k!("kappa_extractor"), "Milks fairies in jars and presses Gensokyo Blooms. Needs no power."),
