@@ -365,6 +365,22 @@ fn is_ours(kind: &str) -> bool {
     kind.starts_with("thmobs:")
 }
 
+/// The fairies, whose clicks go to the item held.
+fn takes_nothing(kind: &str) -> bool {
+    kind == "thmobs:fairy" || is_ours(kind) && kind.ends_with("_fairy")
+}
+
+#[cfg(test)]
+#[test]
+fn only_fairies_let_the_click_through() {
+    for id in ["fairy", "woodland_fairy", "frost_fairy", "moon_sunflower_fairy"] {
+        assert!(takes_nothing(&format!("thmobs:{id}")), "{id}");
+    }
+    for kind in ["thmobs:miko", "thmobs:rinnosuke", "thmobs:familiar", "arcadiandream:ice_fairy"] {
+        assert!(!takes_nothing(kind), "{kind}");
+    }
+}
+
 /// Whether it is day, as the sky's light goes.
 fn daytime(time: i64) -> bool {
     let t = time.rem_euclid(24000);
@@ -704,6 +720,7 @@ impl Server {
                     .length()
                     .total_cmp(&(*b - user.pos).length())
             });
+            let near = non_player_target(host, cast.mob).or(near);
             if let Some(t) = near {
                 cast.target = t;
             }
@@ -3149,20 +3166,24 @@ impl Hooks for Mod {
         player_hits::knockback(event)
     }
 
-    /// Miko cycles the danmaku difficulty. The flower-gift hook handles eligible fairies.
+    /// Miko cycles the danmaku difficulty. Fairies take nothing from a hand: some are allays
+    /// underneath, which would. The click goes on to the item held.
     fn entity_interact(
         &self,
         host: HostSide<'_>,
         event: &mut EntityInteractEvent<'_>,
     ) -> Option<InteractionResult> {
-        let HostSide::Server(host) = host else {
-            return None;
-        };
         let kind = mobs::bare(event.kind);
         if !is_ours(kind) {
             return None;
         }
-        if matches!(kind, "thmobs:fairy" | "thmobs:woodland_fairy" | "thmobs:rinnosuke") {
+        if takes_nothing(kind) {
+            return Some(InteractionResult::Fail);
+        }
+        let HostSide::Server(host) = host else {
+            return None;
+        };
+        if kind == "thmobs:rinnosuke" {
             return None;
         }
         if kind == "thmobs:miko"
@@ -3421,34 +3442,6 @@ impl Hooks for Mod {
                 draw.scale([size, -size, -size]);
                 draw.translate([0.0, -1.501, 0.0]);
                 draw.model_part(root, &format!("thmobs:entity/{texture}"), 0xFFFF_FFFF);
-                if spec.id == "fairy"
-                    && let Some(flower) = host.entity(event.entity.id)
-                        .and_then(|entity| flower_spawn::held(host, entity))
-                    && let Some(arm) = model::part_mut(root, "rightArm")
-                {
-                    draw.push();
-                    draw.translate([arm.x / 16.0, arm.y / 16.0, arm.z / 16.0]);
-                    for (axis, angle) in [
-                        ([0.0, 0.0, 1.0], arm.z_rot),
-                        ([0.0, 1.0, 0.0], arm.y_rot),
-                        ([1.0, 0.0, 0.0], arm.x_rot),
-                    ] {
-                        draw.rotate_about(axis, angle.to_degrees(), [0.0; 3]);
-                    }
-                    draw.translate([0.0, 6.0 / 16.0, 0.0]);
-                    for (axis, angle) in [
-                        ([1.0, 0.0, 0.0], arm.x_rot),
-                        ([0.0, 1.0, 0.0], arm.y_rot),
-                        ([0.0, 0.0, 1.0], arm.z_rot),
-                    ] {
-                        draw.rotate_about(axis, -angle.to_degrees(), [0.0; 3]);
-                    }
-                    draw.rotate_about([0.0, 0.0, 1.0], 180.0, [0.0; 3]);
-                    draw.translate([0.0, 0.12, 0.0]);
-                    draw.scale([0.6; 3]);
-                    draw.item(&flower, mod_api::ItemDisplayContext::Fixed, None, event.entity.id as i32);
-                    draw.pop();
-                }
                 draw.pop();
             }
             Look::Vanilla(layer, sprite) => {

@@ -16,6 +16,14 @@ categories = ["adventure", "library"]
 tags = ["touhou", "items", "assets"]
 
 [[versions]]
+version = "0.13.29"
+published = "2027-01-01"
+game = "26.3"
+file = "thkaguyamod-0.13.29.hmod"
+sha256 = "0a660d37be4273a0a22273ef1e2149a50ca69e8dd015ffdf27afa2d314c6769c"
+changelog = "For Touhou Items native 0.14.31."
+
+[[versions]]
 version = "0.13.28"
 published = "2026-12-31"
 game = "26.3"
