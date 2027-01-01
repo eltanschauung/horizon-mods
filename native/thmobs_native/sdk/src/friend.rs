@@ -1,7 +1,7 @@
 //! Fairies as friends, those of this mod and Arcadian Dream's alike. A flower may win one over, as a
 //! bone does a wolf. A player who is a fairy can just offer it, and has better luck; anyone else
 //! first catches her in a Fairy Jar (Kappa Tech's), gives each in it a Pacifier and lets them out.
-//! Both only in the Overworld. A friend is as a dog: she follows, stays when told to, comes back to
+//! Both only in the Overworld and the Nether. A friend is as a dog: she follows, stays when told to, comes back to
 //! an owner who got far, and fights what fights them. Told to stay (or with her owner away) near a
 //! doll anchor, she patrols round it: Alice Dolls says where it is, with a tag.
 
@@ -30,7 +30,8 @@ const ANCHOR_TAG: &str = "alice_dolls.anchor.";
 const ANCHOR_RANGE: f64 = 20.0;
 const ANCHOR_FORGOTTEN: u64 = 100;
 
-const OVERWORLD: &str = "minecraft:overworld";
+/// Where she can be caught and befriended: not in Gensokyo.
+const PLACES: [&str; 2] = ["minecraft:overworld", "minecraft:the_nether"];
 const CHARACTERS: [&str; 3] = ["lunatic.character.Cirno", "lunatic.character.Daiyousei", "lunatic.character.Clownpiece"];
 const ALL_TAG: &str = "lunatic.all_characters";
 const FREE_TAG: &str = "lunatic.no_cost";
@@ -291,8 +292,8 @@ fn befriend(
         }
         return;
     }
-    if event.dimension != OVERWORLD {
-        return say(host, player, "Fairies only make friends in the Overworld");
+    if !PLACES.contains(&event.dimension) {
+        return say(host, player, "Fairies only make friends in the Overworld and the Nether");
     }
     let fairy = a_fairy(host, player);
     if calm.is_none() && !fairy {
@@ -606,7 +607,7 @@ mod tests {
 
     #[test]
     fn a_friends_shot_hits_only_its_mark() {
-        know(900_001, OVERWORLD, Some(1), false);
+        know(900_001, PLACES[0], Some(1), false);
         FRIENDS.lock().unwrap().get_mut(&900_001).unwrap().aimed = 77;
         assert!(!spares(900_001, 77) && spares(900_001, 78));
         left(900_001);

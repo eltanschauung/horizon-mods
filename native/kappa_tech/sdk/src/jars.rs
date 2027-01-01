@@ -29,7 +29,8 @@ pub const PACIFIER: &str = "alice_dolls:pacifier";
 /// Touhou Mobs' tags on a fairy who is calm, and on one who is a player's friend.
 const TAME_TAG: &str = "thmobs.tame";
 const FRIEND_TAG: &str = "thmobs.friend.";
-const OVERWORLD: &str = "minecraft:overworld";
+/// Where she can be caught and befriended: not in Gensokyo.
+const PLACES: [&str; 2] = ["minecraft:overworld", "minecraft:the_nether"];
 
 fn key<K: From<&'static str>>(_: &std::collections::BTreeMap<K, Tag>, k: &'static str) -> K {
     k.into()
@@ -146,7 +147,7 @@ fn creative(host: &dyn Host, player: PlayerRef) -> bool {
     player.has_infinite_materials(host) == Some(true)
 }
 
-/// A Fairy Jar or a Jar of Fairy used on a mob. Only fairies are caught, and only in the Overworld; a
+/// A Fairy Jar or a Jar of Fairy used on a mob. Only fairies are caught, and only in the Overworld and the Nether; a
 /// jar's fairies are all of one kind, and a jar holds eight at most; on any other mob the jar does
 /// nothing, and says so. A friend isn't caught: the jar would forget whose she is.
 pub fn catch(host: &mut dyn ServerHost, event: &EntityInteractEvent<'_>) -> Option<InteractionResult> {
@@ -163,8 +164,8 @@ pub fn catch(host: &mut dyn ServerHost, event: &EntityInteractEvent<'_>) -> Opti
         action_bar(host, player, "Only fairies fit in a Fairy Jar");
         return Some(InteractionResult::Consume);
     };
-    if event.dimension != OVERWORLD {
-        action_bar(host, player, "Fairies can only be caught in the Overworld");
+    if !PLACES.contains(&event.dimension) {
+        action_bar(host, player, "Fairies can only be caught in the Overworld and the Nether");
         return Some(InteractionResult::Consume);
     }
     let fairy_entity = host.entity(u32::try_from(event.entity).ok()?)?;
