@@ -1,8 +1,8 @@
 //! Nitori's Upgraded Kappa Wrench (Kappa Tech's item, which asks with tags on her): danmaku paid in
 //! FE, from the wrench first and then from whatever else she carries. What a shot hits is ringed by
-//! three cells, called for VEXP, whose lasers each run on a Kappa Cell in her inventory: every tier
-//! drains alike, and the better ones hit harder. They go when no cell has power left, or when called
-//! back. They keep to what was hit: with it gone they wait there a moment for the next, then leave.
+//! three cells, called for VEXP and a little FE, whose lasers run on the Kappa Cells in her inventory, then on the
+//! wrench, then on her heart: every one drains alike, and the better cells hit harder. They go when
+//! none has power left, or when called back. They keep to what was hit: with it gone they wait there a moment for the next, then leave.
 //! Its other fire is [`crate::turret`]'s.
 
 use std::collections::{HashMap, HashSet};
@@ -35,6 +35,8 @@ const SHOT_DAMAGE: f32 = 5.0;
 const WAIT: Duration = Duration::from_millis(350);
 /// VEXP the three cells cost, in tenths.
 const CALL_TENTHS: u32 = 30;
+/// And the FE, from where their lasers' comes.
+const CALL_FE: u32 = 10_000;
 const CELLS: usize = 3;
 /// One laser: its FE, whatever the cell; ticks between a cell's lasers, the three taking turns.
 const LASER_FE: u32 = 40_000;
@@ -144,15 +146,21 @@ fn say(host: &mut dyn ServerHost, p: &Caster, text: &str) {
     }
 }
 
+/// Where a shot's FE may come from, in turn: her hands, then the rest of what she carries.
+fn purses(player: u128) -> impl Iterator<Item = ItemPlace> {
+    [Hand::Main, Hand::Off]
+        .into_iter()
+        .map(move |hand| ItemPlace::PlayerHand { player, hand })
+        .chain(SLOTS.map(move |slot| ItemPlace::PlayerSlot { player, slot }))
+}
+
 /// Takes a shot's FE: from the wrench, or else from anything she carries.
 pub fn pay_shot(host: &mut dyn ServerHost, p: &Caster) -> bool {
     if p.game_mode == 1 || p.free {
         return true;
     }
     let cost = cost_of(host, p, SHOT_FE);
-    let paid = take(host, &ItemPlace::PlayerHand { player: p.uuid, hand: Hand::Main }, cost)
-        || take(host, &ItemPlace::PlayerHand { player: p.uuid, hand: Hand::Off }, cost)
-        || SLOTS.into_iter().any(|slot| take(host, &ItemPlace::PlayerSlot { player: p.uuid, slot }, cost));
+    let paid = purses(p.uuid).any(|place| take(host, &place, cost));
     if !paid {
         say(host, p, "Out of FE: charge the wrench, or carry a charged Kappa Cell");
     }
@@ -164,19 +172,26 @@ fn covers(thousands: &str, cost: u32) -> bool {
     thousands.parse::<u64>().is_ok_and(|k| k * 1000 >= u64::from(cost))
 }
 
-/// Takes `cost` FE from her wrench, or else from her heart: all of it from one, or nothing.
-pub fn pay_wrench_or_heart(host: &mut dyn ServerHost, p: &Caster, cost: u32) -> bool {
-    let hands = [Hand::Main, Hand::Off].map(|hand| ItemPlace::PlayerHand { player: p.uuid, hand });
-    for place in hands {
-        if place.stack(host).is_some_and(|s| s.item().id(host) == ITEM) && take(host, &place, cost) {
-            return true;
-        }
-    }
+/// The wrenches she carries, those in her hands first: put away, one still powers her cells.
+fn wrenches(host: &mut dyn ServerHost, player: u128) -> Vec<ItemPlace> {
+    purses(player).filter(|place| place.stack(host).is_some_and(|s| s.item().id(host) == ITEM)).collect()
+}
+
+/// Whether her heart has `cost` FE to take.
+fn heart_holds(host: &mut dyn ServerHost, p: &Caster, cost: u32) -> bool {
     let Some(e) = host.entity(p.entity_id as u32) else { return false };
     let tags = e.tags(host).unwrap_or_default();
     // What was asked of it a moment ago is not off its count yet.
-    let asked = tags.iter().any(|t| t.starts_with(HEART_COST_TAG));
-    !asked && tags.iter().any(|t| t.strip_prefix(HEART_FE_TAG).is_some_and(|k| covers(k, cost))) && e.add_tag(host, &format!("{HEART_COST_TAG}{cost}"))
+    !tags.iter().any(|t| t.starts_with(HEART_COST_TAG)) && tags.iter().any(|t| t.strip_prefix(HEART_FE_TAG).is_some_and(|k| covers(k, cost)))
+}
+
+fn pay_heart(host: &mut dyn ServerHost, p: &Caster, cost: u32) -> bool {
+    heart_holds(host, p, cost) && host.entity(p.entity_id as u32).is_some_and(|e| e.add_tag(host, &format!("{HEART_COST_TAG}{cost}")))
+}
+
+/// Takes `cost` FE from her wrench, or else from her heart: all of it from one, or nothing.
+pub fn pay_wrench_or_heart(host: &mut dyn ServerHost, p: &Caster, cost: u32) -> bool {
+    wrenches(host, p.uuid).iter().any(|place| take(host, place, cost)) || pay_heart(host, p, cost)
 }
 
 fn fire(host: &mut dyn ServerHost, p: &Caster) {
@@ -235,14 +250,26 @@ fn call(host: &mut dyn ServerHost, p: &Caster, victim: u32) {
             return;
         }
     }
-    let cost = cost_of(host, p, LASER_FE);
-    if p.game_mode != 1 && !p.free && !cells(host, p.uuid).iter().any(|(slot, _)| holds(host, &ItemPlace::PlayerSlot { player: p.uuid, slot: *slot }, cost)) {
-        say(host, p, "The summoned cells need a charged Kappa Cell in your inventory");
-        return;
-    }
-    if p.game_mode != 1 && !p.free && !crate::vexp::take_tenths(host, p.uuid, CALL_TENTHS) {
-        say(host, p, "Summoning the cells takes 3 VEXP");
-        return;
+    if p.game_mode != 1 && !p.free {
+        let fe = cost_of(host, p, CALL_FE);
+        // Enough for a laser after it. Found before the VEXP goes, and taken after: a call that
+        // fails costs nothing.
+        let needs = fe + cost_of(host, p, LASER_FE);
+        let mut items: Vec<ItemPlace> = cells(host, p.uuid).into_iter().map(|(slot, _)| ItemPlace::PlayerSlot { player: p.uuid, slot }).collect();
+        items.extend(wrenches(host, p.uuid));
+        let purse = items.into_iter().find(|place| holds(host, place, needs));
+        if purse.is_none() && !heart_holds(host, p, needs) {
+            say(host, p, "The summoned cells need FE in a Kappa Cell, the wrench or your heart");
+            return;
+        }
+        if !crate::vexp::take_tenths(host, p.uuid, CALL_TENTHS) {
+            say(host, p, "Summoning the cells takes 3 VEXP");
+            return;
+        }
+        match purse {
+            Some(place) => take(host, &place, fe),
+            None => pay_heart(host, p, fe),
+        };
     }
     if let Ok(mut s) = STATE.lock() {
         s.out.insert(p.uuid, Machines {
@@ -272,7 +299,8 @@ fn holds(host: &mut dyn ServerHost, place: &ItemPlace, cost: u32) -> bool {
     stack.count() == 1 && amount >= cost
 }
 
-/// One laser of the `i`th cell: from her `i`th best cell, or the next with power. Its damage.
+/// One laser of the `i`th cell: from her `i`th best cell, or the next with power, or else from the
+/// wrench or her heart, as a plain cell's. Its damage.
 fn power(host: &mut dyn ServerHost, p: &Caster, i: usize) -> Option<f32> {
     let cells = cells(host, p.uuid);
     if p.free || p.game_mode == 1 {
@@ -282,6 +310,7 @@ fn power(host: &mut dyn ServerHost, p: &Caster, i: usize) -> Option<f32> {
     (0..cells.len()).map(|k| cells[(i + k) % cells.len()]).find_map(|(slot, damage)| {
         take(host, &ItemPlace::PlayerSlot { player: p.uuid, slot }, cost).then_some(damage)
     })
+    .or_else(|| pay_wrench_or_heart(host, p, cost).then_some(TIERS[0].1))
 }
 
 /// Where the `i`th cell floats, about something `wide` with its middle at `middle`.
@@ -392,7 +421,7 @@ pub fn tick(host: &mut dyn ServerHost, drawn: &mut Vec<(String, Drawn)>) {
             }
         }
         if spent {
-            left(host, p, "Your Kappa Cells are empty");
+            left(host, p, "Your Kappa Cells, wrench and heart are out of FE");
             continue;
         }
         for i in 0..CELLS {
@@ -437,6 +466,15 @@ mod tests {
         assert_eq!(price(40_000, false, true), 40_000);
         assert_eq!(price(40_000, true, false), 30_000);
         assert_eq!(price(40_000, true, true), 25_000);
+    }
+
+    #[test]
+    fn calling_them_is_a_little() {
+        assert!(SHOT_FE < CALL_FE && CALL_FE < LASER_FE);
+        assert_eq!(price(CALL_FE, true, false), 7_500);
+        // The wrench in hand pays before the cells do.
+        assert!(matches!(purses(7).next(), Some(ItemPlace::PlayerHand { hand: Hand::Main, .. })));
+        assert_eq!(purses(7).count(), 38);
     }
 
     #[test]

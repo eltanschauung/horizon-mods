@@ -184,7 +184,8 @@ pub static BOOK: &[Category] = &[
             ] },
             Entry { name: "Upgraded Wrench", icon: k!("upgraded_kappa_wrench"), pages: &[
                 Spot(k!("upgraded_kappa_wrench"), "Nitori's own: a wrench that holds FE and fires danmaku."),
-                Note("Use it in the air to fire.\n\nA hit calls three cells for 3 VEXP. Their lasers run on Kappa Cells you carry: better cells hit harder.\n\nSneak + left-click calls them back."),
+                Note("Use it in the air to fire.\n\nA hit calls three cells, whose lasers keep to what was hit.\n\nSneak + left-click calls them back."),
+                Note("Cell costs\n\nCalling them: 3 VEXP, 10,000 FE\nEach laser: 40,000 FE\n\nThe FE comes from Kappa Cells you carry, then the wrench, then your heart. Better cells hit harder."),
                 Note("Sneak and use it in the air to throw a Kappa Alloy. Where it lands stands a laser turret on a Kappa Cell, for 3 minutes. One at a time.\n\nAnother alloy upgrades and repairs it: monsters attack it."),
                 Note("Turret costs\n\nLevel 1: 50,000 FE, 2 PE\nLevel 2: 100,000 FE, 3 PE\nLevel 3: 200,000 FE, 4 PE\nLevel 4: 400,000 FE, 6 PE\n\nThe FE comes from the wrench, or else from your heart."),
                 Craft(k!("upgraded_kappa_wrench"), "Only Nitori can make it."),

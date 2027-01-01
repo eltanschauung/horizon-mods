@@ -17,8 +17,8 @@ const RATE: u32 = 20_000;
 const FIRE_TAG: &str = "thkaguyamod.wrench_fire";
 const RECALL_TAG: &str = "thkaguyamod.wrench_recall";
 const ALLOY_TAG: &str = "thkaguyamod.wrench_alloy";
-/// On a kappa who holds it: the thousands of FE in their heart. And what Touhou Items asks of that
-/// heart for a turret, in FE.
+/// On a kappa who carries it: the thousands of FE in their heart. And what Touhou Items asks of that
+/// heart for a turret or the cells, in FE.
 const HEART_FE_TAG: &str = "kappa_tech.heart_fe.";
 const HEART_COST_TAG: &str = "kappa_tech.heart_cost.";
 /// On a player with `/lunatic all`.
@@ -103,7 +103,8 @@ pub fn item_lines(stack: &ItemStack) -> Vec<String> {
         format!("§aEnergy: {}/{} FE", f(energy_of(stack)), f(CAPACITY)),
         "§7Works as a Kappa Wrench on pipes and blocks".to_owned(),
         "§7Use it in the air: danmaku, on its own FE, then on the FE you carry".to_owned(),
-        "§7A hit calls three cells round the target for 3 VEXP. Their lasers run on your Kappa Cells".to_owned(),
+        "§7A hit calls three cells round the target for 3 VEXP and 10,000 FE".to_owned(),
+        "§7They run on your Kappa Cells, then the wrench, then your heart".to_owned(),
         "§7Sneak + use in the air: throw a Kappa Alloy that sets up a laser turret".to_owned(),
         "§7Hit the turret with another to upgrade it, 3 times. It takes PE, and FE from the wrench or your heart".to_owned(),
         "§7Sneak + left-click: call the cells back".to_owned(),
@@ -140,7 +141,9 @@ pub fn tick(host: &mut dyn ServerHost) {
         let holds = crate::hearts::is_kappa(id)
             && [mod_api::Hand::Main, mod_api::Hand::Off]
                 .into_iter()
-                .any(|hand| (ItemPlace::PlayerHand { player: id, hand }).stack(host).is_some_and(|s| s.item().id(host) == UPGRADED_WRENCH));
+                .map(|hand| ItemPlace::PlayerHand { player: id, hand })
+                .chain((0..36).map(|slot| ItemPlace::PlayerSlot { player: id, slot }))
+                .any(|place| place.stack(host).is_some_and(|s| s.item().id(host) == UPGRADED_WRENCH));
         let shown = holds.then(|| format!("{HEART_FE_TAG}{}", crate::energies::of(host, id).heart_fe / 1000));
         for t in tags.iter().filter(|t| t.starts_with(HEART_FE_TAG) && Some(*t) != shown.as_ref()) {
             let _ = entity.remove_tag(host, t);

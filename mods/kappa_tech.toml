@@ -32,6 +32,14 @@ categories = ["technology", "storage"]
 tags = ["touhou", "energy", "pipes", "storage", "chests"]
 
 [[versions]]
+version = "0.29.3"
+published = "2027-01-01"
+game = "26.3"
+file = "kappa_tech-0.29.3.hmod"
+sha256 = "1ef1c6e106ca6e2c4234c195cbbac2a8e84075968a5fe0dda604ed1f1474f695"
+changelog = "The Kappa Guide has a page on what the wrench's cells cost, and the wrench shows what the heart can pay while it is carried."
+
+[[versions]]
 version = "0.29.2"
 published = "2027-01-01"
 game = "26.3"
