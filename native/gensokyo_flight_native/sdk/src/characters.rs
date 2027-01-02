@@ -1,5 +1,5 @@
 //! Which Lunatic character each player is. The engine knows; its character sync tick tells us
-//! (`src/mixins/characters.rs`), for the players the server half asks about.
+//! (`src/mixins/characters.rs`, and `characters-server.rs` on a dedicated server), for the players the server half asks about.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
