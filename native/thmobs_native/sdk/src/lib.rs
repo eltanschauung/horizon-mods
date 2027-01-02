@@ -193,8 +193,8 @@ fn named(m: &mobs::Mob) -> bool {
 const NAMED_EVERY: u32 = 6000;
 /// After that wait, the chance a named character the spawner picks really comes, in 100.
 const NAMED_CHANCE: u32 = 35;
-/// Yukari's chance to come through when a Yukari gap is used: 0.05%, 1 in 2,000.
-const YUKARI_FROM_GAP: u32 = 2_000;
+/// Yukari's chance to come through when a Yukari gap is used: 0.1%, 1 in 1,000.
+const YUKARI_FROM_GAP: u32 = 1_000;
 /// Players an operator has promised Yukari to: their next gap brings her for sure
 /// (`/thmobs yukari [player]`).
 static YUKARI_NEXT: LazyLock<Mutex<HashSet<u128>>> = LazyLock::new(Default::default);
@@ -3278,7 +3278,7 @@ impl Hooks for Mod {
         Flow::Cancel
     }
 
-    /// A Yukari gap used: once in 2,000, Yukari comes out of the gap after the player (a Giga Gap
+    /// A Yukari gap used: once in 1,000, Yukari comes out of the gap after the player (a Giga Gap
     /// brings Yukari Great Doll).
     fn player_teleported(&self, host: &mut dyn ServerHost, event: &mut PlayerTeleportedEvent<'_>) {
         let Some(level) = host.level(event.dimension) else {

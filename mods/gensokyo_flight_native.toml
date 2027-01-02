@@ -20,6 +20,14 @@ categories = ["movement", "magic"]
 tags = ["touhou", "flight", "lunatic"]
 
 [[versions]]
+version = "0.4.51"
+published = "2027-01-02"
+game = "26.3"
+file = "gensokyo_flight_native-0.4.51.hmod"
+sha256 = "06b996a8c32be9e50feebdc3ae413f3cd2f355ef5dc1f6987d508b5b3be49b06"
+changelog = "On a dedicated server too, each player's character sets their heart and how fast they fly. Before, a server knew nobody's character, and everyone had the plain heart."
+
+[[versions]]
 version = "0.4.50"
 published = "2026-12-31"
 game = "26.3"
